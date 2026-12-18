@@ -181,7 +181,7 @@ def test_aud06_release_identity():
     assert APP_VERSION == '1.2.1.dev0'
     assert tomllib.loads((root/'pyproject.toml').read_text())['project']['version'] == APP_VERSION
     assert req('GET','/openapi.json').json()['info']['version'] == APP_VERSION
-    assert '<title>GNINA Studio · GS25A-07 · 1.2.1.dev0' in page
+    assert '<title>DockForge · GS25A-07 · 1.2.1.dev0' in page
     assert 'GS25A-07 · 1.2.1.dev0 · Visualization workspace' in page
 
 

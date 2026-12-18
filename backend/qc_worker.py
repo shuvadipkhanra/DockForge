@@ -1,4 +1,4 @@
-"""Isolated RDKit/ProLIF scientific QC worker for GNINA Studio.
+"""Isolated RDKit/ProLIF scientific QC worker for DockForge.
 Never imported by the FastAPI process; executed via subprocess only.
 """
 import json

@@ -35,7 +35,7 @@ export GNINA_STUDIO_GNINA_SHA256="${GNINA_SHA}"
 export GNINA_STUDIO_GPU_UUID="${GPU_UUID}"
 
 echo "============================================================"
-echo " GNINA Studio — ENGINE MODE ENABLED"
+echo " DockForge — ENGINE MODE ENABLED"
 echo " Binary : ${GNINA_RESOLVED}"
 echo " SHA256 : ${GNINA_SHA}"
 echo " GPU    : ${GPU_UUID}"

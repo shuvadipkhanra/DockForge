@@ -1,4 +1,4 @@
-# GNINA Studio — v1.2.1.dev0 (GS25A-07)
+# DockForge — v1.2.1.dev0 (GS25A-07)
 
 **Development candidate only — owner version approval pending.** See `docs/GS25A-07-QUALIFICATION.md` for current evidence and acceptance commands. Use a disposable source copy and `bash scripts/check.sh` in the dedicated environment; strict `bash scripts/qualify.sh` remains blocked until source freeze and manifest regeneration. No dependency changes, permanent installation, data migration or scientific qualification are authorized by this milestone.
 
@@ -6,7 +6,7 @@
 
 ## Historical record (not current installation or acceptance instructions)
 
-# GNINA Studio — v1.0.0 (GS24A)
+# DockForge — v1.0.0 (GS24A)
 
 **Review and Visualization Edition — unaccepted release candidate.** Feature freeze maintained. The proposed label is assigned for packaging/identity verification, not for final release promotion. GS17A retained GS16A v0.8.5 and passed all 428 review-mode regressions; its dependency and browser gates remained open. See the original GS17A evidence and the separate GS18A evidence ZIP. The 87-file GS16A reconstruction matches its retained manifest; the last owner Git export in the chain was `08e82d6bf76707283a8f91ee097821f0933135ad`. No later owner Git checkpoint is independently established.
 

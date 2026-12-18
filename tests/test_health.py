@@ -9,7 +9,7 @@ async def request(path, host='127.0.0.1'):
 def test_health():
     r = asyncio.run(request('/api/v1/health'))
     assert r.status_code == 200
-    assert r.json() == {'status':'healthy','application':'GNINA Studio','version':'1.2.1.dev0','mode':'review','engine_execution':False}
+    assert r.json() == {'status':'healthy','application':'DockForge','version':'1.2.1.dev0','mode':'review','engine_execution':False}
 
 def test_index():
     r = asyncio.run(request('/'))
@@ -53,8 +53,8 @@ def test_release_identity_consistent():
     page = asyncio.run(request('/')).text
     assert metadata['project']['version'] == APP_VERSION == '1.2.1.dev0'
     assert schema['info']['version'] == APP_VERSION
-    assert schema['info']['title'] == 'GNINA Studio'
-    assert '<title>GNINA Studio · GS25A-07 · 1.2.1.dev0 · Visualization workspace Amber workspace</title>' in page
+    assert schema['info']['title'] == 'DockForge'
+    assert '<title>DockForge · GS25A-07 · 1.2.1.dev0 · Visualization workspace Amber workspace</title>' in page
 
 
 def test_current_milestone_metadata_and_visible_identity():
@@ -63,12 +63,12 @@ def test_current_milestone_metadata_and_visible_identity():
     page = asyncio.run(request('/')).text
     assert health_response.headers.get('X-Studio-Milestone') == APP_MILESTONE == 'GS25A-07'
     assert health_response.json()['version'] == APP_VERSION
-    assert '<title>GNINA Studio · GS25A-07 · 1.2.1.dev0' in page
+    assert '<title>DockForge · GS25A-07 · 1.2.1.dev0' in page
     assert 'GS25A-07 · 1.2.1.dev0 · Visualization workspace · Review workspace' in page
-    assert "modal('About GNINA Studio',studioAboutContent())" in page
-    assert f'GNINA Studio · v{APP_VERSION} · {APP_MILESTONE} (development candidate)' in page
+    assert "modal('About DockForge',studioAboutContent())" in page
+    assert f'DockForge · v{APP_VERSION} · {APP_MILESTONE} (development candidate)' in page
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    assert (root / 'RELEASE-NOTES.md').read_text().splitlines()[0] == f'# GNINA Studio — v{APP_VERSION} ({APP_MILESTONE})'
+    assert (root / 'RELEASE-NOTES.md').read_text().splitlines()[0] == f'# DockForge — v{APP_VERSION} ({APP_MILESTONE})'
     for name in ('README.md', 'PROJECT-GOALS.md', 'docs/API.md', 'docs/ARCHITECTURE.md', 'docs/TESTING.md', 'docs/DEVELOPMENT-STATUS.md', 'docs/AMBERFLOW-INTEGRATION.md'):
         assert f'**Current build: {APP_MILESTONE} / v{APP_VERSION}' in (root / name).read_text(), name

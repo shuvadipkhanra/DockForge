@@ -14,12 +14,12 @@ test('both About entry points render the same current development identity and q
  const make=(tag,text)=>({tag,text,children:[],append(...items){this.children.push(...items)}});
  const calls=[];const c={el:make,modal:(title,content)=>calls.push({title,content})};
  vm.createContext(c);vm.runInContext(fragment,c);c.showStudioAbout();
- assert.equal(calls.length,1);assert.equal(calls[0].title,'About GNINA Studio');
- const identity='GNINA Studio · v1.2.1.dev0 · GS25A-07 (development candidate)';
+ assert.equal(calls.length,1);assert.equal(calls[0].title,'About DockForge');
+ const identity='DockForge · v1.2.1.dev0 · GS25A-07 (development candidate)';
  for(const box of [calls[0].content,c.studioAboutContent()]){
   const text=box.children.map(n=>n.text).join(' ');assert.ok(text.includes(identity));
   assert.match(text,/Scientific execution, association and scientific validation are not established/);
   assert.doesNotMatch(text,/Retained backend source identity|GS25A-04-FIX01/);
  }
- assert.match(src,/category\('About',\[el\('h3','About GNINA Studio'\),studioAboutContent\(\)\]/);
+ assert.match(src,/category\('About',\[el\('h3','About DockForge'\),studioAboutContent\(\)\]/);
 });

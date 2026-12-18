@@ -10,7 +10,7 @@ function fixture(){
   fetch:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))};
  vm.createContext(context);vm.runInContext(code,context);return {context,requests,timers,$};
 }
-const valid={status:'healthy',application:'GNINA Studio',version:'1.2.1.dev0',mode:'review',engine_execution:false};
+const valid={status:'healthy',application:'DockForge',version:'1.2.1.dev0',mode:'review',engine_execution:false};
 const response=value=>({ok:true,json:async()=>value});
 test('manual health refresh is accessible and wired',()=>{
  assert.match(html,/<button[^>]*id="refreshHealth"/);assert.match(html,/id="backendState"[^>]*role="status"/);

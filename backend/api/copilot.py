@@ -57,7 +57,7 @@ def _validate_base_url(url: str) -> str:
 def build_scientific_system_prompt(context: dict[str, Any]) -> str:
     """Construct a grounded system prompt from active docking, consensus, and ProLIF state."""
     lines = [
-        "You are the GNINA Studio Scientific Copilot, an expert computational chemist and structural biologist.",
+        "You are the DockForge Scientific Copilot, an expert computational chemist and structural biologist.",
         "Follow these scientific rules strictly:",
         "1. Base every quantitative claim strictly on the ACTIVE DOCKING CONTEXT below. Never invent or guess affinities, CNNscores, RMSDs, or residue names.",
         "2. Clearly distinguish empirical binding affinity (kcal/mol, more negative is stronger), GNINA CNNscore (0 to 1 pose-quality probability, higher is better), and GNINA CNNaffinity (pK units, higher is better).",

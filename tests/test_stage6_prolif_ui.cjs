@@ -298,7 +298,7 @@ test('Stage 6 buildComplexPdb merges receptor PDB and SDF V2000 pose with HETATM
   ].join('\n');
 
   const out = ctx.buildComplexPdb(recPdb, { file: { name: 'docked.sdf' }, poseNumber: 1, ext: 'sdf', data: sdfPose }, 'apo.pdb');
-  assert.match(out, /^REMARK   1 Complex exported by GNINA Studio/);
+  assert.match(out, /^REMARK   1 Complex exported by DockForge/);
   assert.match(out, /ATOM      2  CA  ALA A   1/);
   assert.match(out, /HETATM    3  C1  LIG L   1      10\.123  20\.568  30\.901  1\.00  0\.00           C/);
   assert.match(out, /HETATM    4  O1  LIG L   1      11\.123  20\.568  30\.901  1\.00  0\.00           O/);

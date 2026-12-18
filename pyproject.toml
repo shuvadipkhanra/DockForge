@@ -1,0 +1,9 @@
+[project]
+name = 'gnina-studio-foundation'
+version = '1.2.1.dev0'
+requires-python = '>=3.12'
+dependencies = ['fastapi', 'uvicorn', 'pydantic']
+[project.optional-dependencies]
+test = ['httpx', 'pytest']
+[tool.pytest.ini_options]
+testpaths = ['tests']

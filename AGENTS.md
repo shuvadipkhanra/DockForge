@@ -1,0 +1,2 @@
+# Development rules
+Keep AmberFlow and GNINA Studio independent. Keep source and research data separate. Do not modify AmberFlow or global Python configuration. Use clean Python paths in project scripts. Record exact environment versions and test evidence. Distinguish software checks from scientific acceptance. No engine execution or scientific claims are authorized by this foundation. Do not silently substitute inputs or present fixtures as measured results.

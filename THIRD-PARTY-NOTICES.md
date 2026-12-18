@@ -1,0 +1,8 @@
+# Third-party attribution and license status
+
+- Mol* contributors: the supplied offline JavaScript/CSS bundle and its existing MIT notice are preserved byte-for-byte. See `vendor/molstar/MOLSTAR-LICENSE`. The JavaScript bundle contains additional embedded third-party copyright/license notices, which are retained unmodified. The exact bundled version is not independently established; do not invent one.
+- FastAPI, Uvicorn, Pydantic; test-only HTTPX and pytest: existing dependency names in `pyproject.toml`. These packages and their transitive dependencies are **not** included in this ZIP; their installed distribution metadata and licenses belong to the existing environment. See `DEPENDENCY-STATUS.md` for measured versions. No new dependencies or downloaded fonts, assets or icon libraries. The application icon is the original bundled `frontend/favicon.svg`.
+- Python and Conda are external prerequisites, not bundled. The standard-library desktop launcher does not change them. ProLIF, GNINA, CUDA, Amber24, PLUMED, AmberFlow and REINVENT4 are not redistributed or installed by this package.
+- No top-level owner application license was present in the authenticated 87-file baseline. No application license or permission for public redistribution is inferred. This is an internal owner review package. Complete upstream/bundled dependency attribution and application redistribution rights must be reviewed before public distribution. Existing embedded notices are not evidence that a complete licensing audit has passed.
+
+GS19A: upstream ProLIF licensing is discussed in `release/PROLIF-COMPATIBILITY.md`; ProLIF and its logo are not bundled. This assessment is not a redistribution clearance.

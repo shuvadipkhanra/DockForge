@@ -1,0 +1,132 @@
+"""Scientific QC endpoints (pre-docking input checks and post-docking pose validation)."""
+import asyncio
+import json
+from pathlib import Path
+import subprocess
+
+from fastapi import APIRouter, HTTPException, Request
+
+from backend.api.projects import bounded_body, decode_json, require_json, write_guard
+from backend.api.prolif import _prolif_python
+from backend.engine.proc import SAFE_PATH
+
+router = APIRouter(tags=['Scientific QC'])
+
+WORKER_SCRIPT = Path(__file__).resolve().parent.parent / 'qc_worker.py'
+MAX_BODY = 16 * 1024 * 1024
+MAX_STDOUT_BYTES = 2 * 1024 * 1024
+QC_TIMEOUT = 30
+
+
+def _run_qc_worker(python_exe: Path, payload: dict) -> dict:
+    argv = [str(python_exe), '-E', '-B', str(WORKER_SCRIPT)]
+    env = {'PATH': SAFE_PATH, 'LANG': 'C.UTF-8'}
+    raw = json.dumps(payload).encode('utf-8')
+    try:
+        done = subprocess.run(
+            argv, input=raw, capture_output=True, timeout=QC_TIMEOUT,
+            check=False, shell=False, env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504, 'Scientific QC timed out') from None
+    except OSError:
+        raise HTTPException(503, 'Scientific QC worker could not be started') from None
+
+    if done.returncode != 0:
+        err_lines = done.stderr.decode('utf-8', errors='replace').strip().splitlines()
+        msg = err_lines[-1][:240] if err_lines else 'Scientific QC failed'
+        raise HTTPException(422, f'Scientific QC worker error: {msg}')
+    if len(done.stdout) > MAX_STDOUT_BYTES:
+        raise HTTPException(413, 'Scientific QC output exceeds maximum size')
+    try:
+        parsed = json.loads(done.stdout.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(502, 'Scientific QC worker returned malformed JSON') from None
+    if not isinstance(parsed, dict):
+        raise HTTPException(502, 'Scientific QC worker returned unexpected payload')
+    return parsed
+
+
+def _require_qc_python() -> Path:
+    try:
+        python_exe = _prolif_python()
+    except ValueError as exc:
+        raise HTTPException(503, str(exc)) from None
+    if python_exe is None:
+        raise HTTPException(503, 'Scientific QC runtime is disabled; set GNINA_STUDIO_PROLIF_PYTHON to enable.')
+    return python_exe
+
+
+@router.post('/qc/inputs')
+async def qc_inputs(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'QC input request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    rec = payload.get('receptor_pdb')
+    lig = payload.get('ligand_data')
+    if not (isinstance(rec, str) and rec.strip()) and not (isinstance(lig, str) and lig.strip()):
+        raise HTTPException(422, 'Provide receptor_pdb and/or ligand_data')
+    worker_payload = {
+        'mode': 'inputs',
+        'receptor_pdb': rec if isinstance(rec, str) else '',
+        'ligand_data': lig if isinstance(lig, str) else '',
+        'ligand_ext': str(payload.get('ligand_ext') or 'sdf')[:12],
+    }
+    return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)
+
+
+@router.post('/qc/pose')
+async def qc_pose(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'QC pose request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    rec = payload.get('receptor_pdb')
+    pose = payload.get('pose_data')
+    if not isinstance(rec, str) or not rec.strip() or not isinstance(pose, str) or not pose.strip():
+        raise HTTPException(422, 'receptor_pdb and pose_data are required')
+    worker_payload = {
+        'mode': 'pose',
+        'receptor_pdb': rec,
+        'pose_data': pose,
+        'pose_ext': str(payload.get('pose_ext') or 'sdf')[:12],
+        'reference_data': payload.get('reference_data') if isinstance(payload.get('reference_data'), str) else '',
+        'reference_ext': str(payload.get('reference_ext') or 'mol2')[:12],
+    }
+    return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)
+
+
+@router.post('/qc/descriptors')
+async def qc_descriptors(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'QC descriptors request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    ligands = payload.get('ligands')
+    if not isinstance(ligands, list) or not ligands:
+        raise HTTPException(422, 'ligands must be a non-empty list')
+    cleaned = []
+    for item in ligands[:500]:
+        if not isinstance(item, dict):
+            continue
+        lid = str(item.get('id') or '').strip()[:120]
+        data = item.get('data')
+        if lid and isinstance(data, str) and data.strip():
+            cleaned.append({
+                'id': lid,
+                'data': data,
+                'ext': str(item.get('ext') or 'sdf')[:12],
+            })
+    if not cleaned:
+        raise HTTPException(422, 'Provide at least one valid ligand entry')
+    return await asyncio.to_thread(_run_qc_worker, python_exe, {'mode': 'descriptors', 'ligands': cleaned})

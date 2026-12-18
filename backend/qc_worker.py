@@ -1,0 +1,472 @@
+"""Isolated RDKit/ProLIF scientific QC worker for GNINA Studio.
+Never imported by the FastAPI process; executed via subprocess only.
+"""
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+WATER_RES = {'HOH', 'WAT', 'DOD', 'H2O', 'SOL', 'TIP3', 'TIP'}
+VDW_RADII = {
+    'H': 1.20, 'C': 1.70, 'N': 1.55, 'O': 1.52, 'F': 1.47,
+    'P': 1.80, 'S': 1.80, 'CL': 1.75, 'BR': 1.85, 'I': 1.98,
+    'MG': 1.73, 'ZN': 1.39, 'FE': 1.40, 'CA': 1.97, 'MN': 1.40,
+}
+
+
+def _elem_from_pdb_line(line: str) -> str:
+    el = line[76:78].strip().upper() if len(line) >= 78 else ''
+    if el:
+        return el
+    atom = line[12:16].strip().upper()
+    digits = ''.join(ch for ch in atom if ch.isalpha())
+    if not digits:
+        return 'C'
+    if digits.startswith(('CL', 'BR', 'MG', 'ZN', 'FE', 'CA', 'MN', 'NA')):
+        return digits[:2]
+    return digits[0]
+
+
+def _check_receptor_pdb(pdb_text: str) -> dict:
+    atoms = 0
+    hydrogens = 0
+    waters = set()
+    hetatms = set()
+    altlocs = set()
+    chains = set()
+    for line in pdb_text.splitlines():
+        rec = line[:6].strip()
+        if rec not in ('ATOM', 'HETATM'):
+            continue
+        resn = line[17:20].strip().upper()
+        chain = (line[21:22].strip() or 'A')
+        resi = line[22:26].strip()
+        alt = line[16:17].strip()
+        el = _elem_from_pdb_line(line)
+        if rec == 'ATOM':
+            atoms += 1
+            chains.add(chain)
+            if el == 'H':
+                hydrogens += 1
+            if alt and alt not in ('A', '1'):
+                altlocs.add(f'{resn}{resi}.{chain}')
+        else:
+            if resn in WATER_RES:
+                waters.add(f'{chain}:{resi}')
+            else:
+                hetatms.add(f'{resn}({chain}:{resi})')
+
+    checks = []
+    if atoms == 0:
+        checks.append({'id': 'receptor_atoms', 'label': 'Receptor atoms', 'status': 'fail',
+                       'detail': 'No ATOM records found in receptor PDB.'})
+    else:
+        checks.append({'id': 'receptor_atoms', 'label': 'Receptor structure', 'status': 'pass',
+                       'detail': f'{atoms} protein atoms across {len(chains)} chain(s).'})
+    if waters:
+        checks.append({'id': 'receptor_waters', 'label': 'Crystallographic waters', 'status': 'warn',
+                       'detail': f'{len(waters)} water molecule(s) present (consider removing unless structurally conserved).'})
+    else:
+        checks.append({'id': 'receptor_waters', 'label': 'Crystallographic waters', 'status': 'pass',
+                       'detail': 'No water molecules present.'})
+    if hetatms:
+        sample = ', '.join(sorted(hetatms)[:4]) + ('...' if len(hetatms) > 4 else '')
+        checks.append({'id': 'receptor_hetatm', 'label': 'HETATM / co-ligands', 'status': 'warn',
+                       'detail': f'{len(hetatms)} non-water HETATM group(s): {sample}'})
+    else:
+        checks.append({'id': 'receptor_hetatm', 'label': 'HETATM / co-ligands', 'status': 'pass',
+                       'detail': 'No stray HETATM ligands or ions.'})
+    if altlocs:
+        checks.append({'id': 'receptor_altloc', 'label': 'Alternate conformations', 'status': 'warn',
+                       'detail': f'{len(altlocs)} residue(s) have alternate conformations (altloc).'})
+    if atoms > 0 and hydrogens == 0:
+        checks.append({'id': 'receptor_h', 'label': 'Polar hydrogens', 'status': 'warn',
+                       'detail': 'No hydrogens detected (GNINA adds implicit/polar H, but explicit H is recommended for ProLIF).'})
+    elif atoms > 0:
+        checks.append({'id': 'receptor_h', 'label': 'Polar hydrogens', 'status': 'pass',
+                       'detail': f'{hydrogens} hydrogen atom(s) present.'})
+    return {
+        'atoms': atoms, 'chains': sorted(chains), 'waters': len(waters),
+        'hetatms': len(hetatms), 'altlocs': len(altlocs), 'hydrogens': hydrogens,
+        'checks': checks,
+    }
+
+
+def _load_rdkit_mol(text: str, ext: str, meta: dict | None = None):
+    from rdkit import Chem
+    ext = (ext or '').lower().lstrip('.')
+    mol = None
+    relaxed = False
+    if ext in ('sdf', 'sd', 'mol'):
+        suppl = Chem.SDMolSupplier()
+        suppl.SetData(text, removeHs=False, sanitize=True)
+        for m in suppl:
+            if m is not None:
+                mol = m
+                break
+        if mol is None:
+            mol = Chem.MolFromMolBlock(text, removeHs=False, sanitize=True)
+        if mol is None:
+            mol = Chem.MolFromMolBlock(text, removeHs=False, sanitize=False)
+            if mol is not None:
+                relaxed = True
+    elif ext == 'mol2':
+        mol = Chem.MolFromMol2Block(text, removeHs=False, sanitize=True, cleanupSubstructures=True)
+        if mol is None:
+            mol = Chem.MolFromMol2Block(text, removeHs=False, sanitize=True, cleanupSubstructures=False)
+        if mol is None:
+            # Fallback 1: MDAnalysis -> RDKit converter (handles Tripos/Sybyl MOL2 quirks)
+            try:
+                import MDAnalysis as mda
+                with tempfile.TemporaryDirectory(prefix='gnina-qc-mol2-') as tmp:
+                    fp = Path(tmp) / 'lig.mol2'
+                    fp.write_text(text, encoding='utf-8')
+                    u = mda.Universe(str(fp))
+                    mol = u.atoms.convert_to('RDKIT')
+                    if mol is not None:
+                        relaxed = True
+            except Exception:
+                mol = None
+        if mol is None:
+            # Fallback 2: relaxed sanitization (skip Kekulize/valence strictness)
+            mol = Chem.MolFromMol2Block(text, removeHs=False, sanitize=False, cleanupSubstructures=False)
+            if mol is not None:
+                try:
+                    ops = Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_KEKULIZE ^ Chem.SanitizeFlags.SANITIZE_PROPERTIES
+                    Chem.SanitizeMol(mol, sanitizeOps=ops)
+                except Exception:
+                    pass
+                relaxed = True
+    elif ext == 'pdb':
+        mol = Chem.MolFromPDBBlock(text, removeHs=False, sanitize=True)
+        if mol is None:
+            mol = Chem.MolFromPDBBlock(text, removeHs=False, sanitize=False)
+            if mol is not None:
+                relaxed = True
+    else:
+        mol = Chem.MolFromMolBlock(text, removeHs=False, sanitize=True) or Chem.MolFromMol2Block(text, removeHs=False, sanitize=True)
+    if mol is not None and relaxed:
+        try:
+            mol.UpdatePropertyCache(strict=False)
+            Chem.FastFindRings(mol)
+        except Exception:
+            pass
+    if meta is not None:
+        meta['relaxed'] = relaxed
+    return mol
+
+
+def _check_ligand(lig_text: str, ext: str) -> dict:
+    from rdkit import Chem
+    from rdkit.Chem import Descriptors
+    checks = []
+    meta = {'relaxed': False}
+    mol = _load_rdkit_mol(lig_text, ext, meta)
+    if mol is None:
+        checks.append({'id': 'lig_parse', 'label': 'Ligand sanitization', 'status': 'fail',
+                       'detail': 'RDKit could not parse or sanitize the ligand (check valence/format).'})
+        return {'valid': False, 'checks': checks}
+    if meta.get('relaxed'):
+        checks.append({'id': 'lig_parse', 'label': 'Ligand sanitization', 'status': 'warn',
+                       'detail': 'Parsed with relaxed MOL2/PDB sanitization (verify Tripos bond orders/protonation).'})
+
+    frags = Chem.GetMolFrags(mol)
+    if len(frags) > 1:
+        checks.append({'id': 'lig_frags', 'label': 'Disconnected fragments', 'status': 'warn',
+                       'detail': f'{len(frags)} disconnected components detected (possible salt or counterion).'})
+    else:
+        checks.append({'id': 'lig_frags', 'label': 'Single component', 'status': 'pass',
+                       'detail': 'Single connected molecule (no salts/counterions).'})
+
+    has_conf = mol.GetNumConformers() > 0
+    is_3d = False
+    if has_conf:
+        conf = mol.GetConformer()
+        zs = [conf.GetAtomPosition(i).z for i in range(mol.GetNumAtoms())]
+        is_3d = (max(zs) - min(zs)) > 1e-3 if zs else False
+    if not has_conf or not is_3d:
+        checks.append({'id': 'lig_3d', 'label': '3D coordinates', 'status': 'warn',
+                       'detail': 'Coordinates appear flat (2D) or missing; verify 3D conformer before docking.'})
+    else:
+        checks.append({'id': 'lig_3d', 'label': '3D coordinates', 'status': 'pass',
+                       'detail': 'Valid 3D coordinates detected.'})
+
+    n_h = sum(1 for a in mol.GetAtoms() if a.GetAtomicNum() == 1)
+    if n_h == 0:
+        checks.append({'id': 'lig_h', 'label': 'Explicit hydrogens', 'status': 'warn',
+                       'detail': 'No explicit hydrogens detected; check protonation state at target pH.'})
+    else:
+        checks.append({'id': 'lig_h', 'label': 'Explicit hydrogens', 'status': 'pass',
+                       'detail': f'{n_h} explicit hydrogen(s) present.'})
+
+    heavy = mol.GetNumHeavyAtoms()
+    try:
+        mw = round(float(Descriptors.MolWt(mol)), 2)
+    except Exception:
+        mw = None
+    return {'valid': True, 'heavy_atoms': heavy, 'hydrogens': n_h, 'mw': mw, 'checks': checks}
+
+
+def _compute_clashes(receptor_pdb: str, pose_mol) -> dict:
+    if pose_mol is None or pose_mol.GetNumConformers() == 0:
+        return {'clash_count': 0, 'min_distance': None, 'worst_pair': None, 'status': 'warn'}
+    conf = pose_mol.GetConformer()
+    lig_atoms = []
+    min_x = min_y = min_z = float('inf')
+    max_x = max_y = max_z = float('-inf')
+    for i, a in enumerate(pose_mol.GetAtoms()):
+        if a.GetAtomicNum() <= 1:
+            continue
+        pos = conf.GetAtomPosition(i)
+        el = a.GetSymbol().upper()
+        r = VDW_RADII.get(el, 1.70)
+        lig_atoms.append((pos.x, pos.y, pos.z, r, f'{el}{i+1}'))
+        if pos.x < min_x: min_x = pos.x
+        if pos.x > max_x: max_x = pos.x
+        if pos.y < min_y: min_y = pos.y
+        if pos.y > max_y: max_y = pos.y
+        if pos.z < min_z: min_z = pos.z
+        if pos.z > max_z: max_z = pos.z
+    if not lig_atoms:
+        return {'clash_count': 0, 'min_distance': None, 'worst_pair': None, 'status': 'warn'}
+
+    pad = 4.5
+    clash_count = 0
+    min_dist = float('inf')
+    worst_pair = None
+    for line in receptor_pdb.splitlines():
+        if not line.startswith('ATOM'):
+            continue
+        el = _elem_from_pdb_line(line)
+        if el == 'H':
+            continue
+        try:
+            rx = float(line[30:38])
+            ry = float(line[38:46])
+            rz = float(line[46:54])
+        except ValueError:
+            continue
+        if rx < min_x - pad or rx > max_x + pad or ry < min_y - pad or ry > max_y + pad or rz < min_z - pad or rz > max_z + pad:
+            continue
+        rr = VDW_RADII.get(el, 1.70)
+        res_lbl = f'{line[17:20].strip()}{line[22:26].strip()}.{line[21:22].strip() or "A"}:{line[12:16].strip()}'
+        for lx, ly, lz, lr, llbl in lig_atoms:
+            d = math.sqrt((rx - lx) ** 2 + (ry - ly) ** 2 + (rz - lz) ** 2)
+            if d < min_dist:
+                min_dist = d
+                worst_pair = f'{llbl}–{res_lbl}'
+            if d < 0.75 * (rr + lr):
+                clash_count += 1
+
+    return {
+        'clash_count': clash_count,
+        'min_distance': round(min_dist, 2) if min_dist < float('inf') else None,
+        'worst_pair': worst_pair,
+        'status': 'pass' if clash_count == 0 else ('warn' if clash_count <= 2 else 'fail'),
+    }
+
+
+def _compute_rmsd(pose_mol, ref_mol) -> dict:
+    from rdkit import Chem
+    from rdkit.Chem import rdMolAlign, rdFMCS
+    if pose_mol is None or ref_mol is None:
+        return {'rmsd_angstrom': None, 'method': 'unavailable'}
+    try:
+        p_noh = Chem.RemoveHs(pose_mol, sanitize=False)
+        p_noh.UpdatePropertyCache(strict=False)
+        Chem.FastFindRings(p_noh)
+    except Exception:
+        p_noh = pose_mol
+    try:
+        r_noh = Chem.RemoveHs(ref_mol, sanitize=False)
+        r_noh.UpdatePropertyCache(strict=False)
+        Chem.FastFindRings(r_noh)
+    except Exception:
+        r_noh = ref_mol
+    if p_noh.GetNumConformers() == 0 or r_noh.GetNumConformers() == 0:
+        return {'rmsd_angstrom': None, 'method': 'no_3d'}
+    # 1) Direct symmetry-aware CalcRMS (no superposition — true redocking RMSD)
+    try:
+        if p_noh.GetNumAtoms() == r_noh.GetNumAtoms() and p_noh.HasSubstructMatch(r_noh):
+            val = float(rdMolAlign.CalcRMS(p_noh, r_noh))
+            return {'rmsd_angstrom': round(val, 3), 'method': 'symmetry_heavy_atom'}
+    except Exception:
+        pass
+    # 2) MCS fallback for differing atom order or minor protonation/tautomer differences
+    try:
+        mcs = rdFMCS.FindMCS([p_noh, r_noh], timeout=3)
+        if mcs.numAtoms >= 4:
+            patt = Chem.MolFromSmarts(mcs.smartsString)
+            pm = p_noh.GetSubstructMatch(patt)
+            rm = r_noh.GetSubstructMatch(patt)
+            if pm and rm and len(pm) == len(rm):
+                pc = p_noh.GetConformer()
+                rc = r_noh.GetConformer()
+                sq = 0.0
+                for pi, ri in zip(pm, rm):
+                    dp = pc.GetAtomPosition(pi) - rc.GetAtomPosition(ri)
+                    sq += dp.x * dp.x + dp.y * dp.y + dp.z * dp.z
+                val = math.sqrt(sq / len(pm))
+                return {'rmsd_angstrom': round(val, 3), 'method': f'mcs_{len(pm)}_atoms'}
+    except Exception:
+        pass
+    return {'rmsd_angstrom': None, 'method': 'mismatch'}
+
+
+def _compute_ifp_recovery(receptor_pdb: str, pose_mol, ref_mol) -> dict | None:
+    try:
+        import prolif as plf
+        from rdkit import Chem, RDLogger
+        RDLogger.DisableLog('rdApp.*')
+        worker_dir = str(Path(__file__).resolve().parent)
+        if worker_dir not in sys.path:
+            sys.path.insert(0, worker_dir)
+        from prolif_worker import _load_receptor
+    except Exception:
+        return None
+    if pose_mol is None or ref_mol is None:
+        return None
+
+    def _to_plf_lig(mol):
+        try:
+            mol.UpdatePropertyCache(strict=False)
+            Chem.FastFindRings(mol)
+        except Exception:
+            pass
+        try:
+            m_h = Chem.AddHs(mol, addCoords=True)
+        except Exception:
+            m_h = mol
+        return plf.Molecule.from_rdkit(m_h)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix='gnina-qc-ifp-') as tmp:
+            rec_path = Path(tmp) / 'rec.pdb'
+            rec_path.write_text(receptor_pdb, encoding='utf-8')
+            rec_rd, _offset = _load_receptor(rec_path)
+            prot = plf.Molecule.from_rdkit(rec_rd)
+            ref_plf = _to_plf_lig(ref_mol)
+            pose_plf = _to_plf_lig(pose_mol)
+            fp = plf.Fingerprint()
+            fp.run_from_iterable([ref_plf, pose_plf], prot, progress=False)
+            ref_set = {(str(res), str(itype)) for (_, res), itypes in fp.ifp[0].items() for itype in itypes}
+            pose_set = {(str(res), str(itype)) for (_, res), itypes in fp.ifp[1].items() for itype in itypes}
+            if not ref_set:
+                return {'native_contacts': 0, 'recovered_contacts': 0, 'recovery_pct': None, 'tanimoto': None}
+            inter = ref_set & pose_set
+            union = ref_set | pose_set
+            return {
+                'native_contacts': len(ref_set),
+                'recovered_contacts': len(inter),
+                'recovery_pct': round(100.0 * len(inter) / len(ref_set), 1),
+                'tanimoto': round(len(inter) / len(union), 3) if union else 0.0,
+            }
+    except Exception:
+        return None
+
+
+
+def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
+    from rdkit.Chem import Descriptors, Lipinski, QED, rdMolDescriptors
+
+    mol = _load_rdkit_mol(ligand_data, ligand_ext)
+    if mol is None:
+        return {'ok': False, 'error': 'Could not parse ligand structure'}
+
+    mw = round(float(Descriptors.MolWt(mol)), 2)
+    clogp = round(float(Descriptors.MolLogP(mol)), 2)
+    tpsa = round(float(Descriptors.TPSA(mol)), 2)
+    hbd = int(Lipinski.NumHDonors(mol))
+    hba = int(Lipinski.NumHAcceptors(mol))
+    rot_bonds = int(Lipinski.NumRotatableBonds(mol))
+    heavy_atoms = int(mol.GetNumHeavyAtoms())
+    qed = round(float(QED.qed(mol)), 3)
+    formula = str(rdMolDescriptors.CalcMolFormula(mol))
+    ro5_violations = int(mw > 500.0) + int(clogp > 5.0) + int(hbd > 5) + int(hba > 10)
+
+    pains_alerts: list[str] = []
+    try:
+        from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams
+
+        params = FilterCatalogParams()
+        params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS)
+        catalog = FilterCatalog(params)
+        for entry in catalog.GetMatches(mol):
+            desc = str(entry.GetDescription() or '').strip()
+            if desc and desc not in pains_alerts:
+                pains_alerts.append(desc)
+    except Exception:
+        pass
+
+    return {
+        'ok': True,
+        'formula': formula,
+        'mw': mw,
+        'clogp': clogp,
+        'tpsa': tpsa,
+        'hbd': hbd,
+        'hba': hba,
+        'rot_bonds': rot_bonds,
+        'heavy_atoms': heavy_atoms,
+        'qed': qed,
+        'ro5_violations': ro5_violations,
+        'pains_count': len(pains_alerts),
+        'pains_alerts': pains_alerts,
+    }
+
+def main() -> int:
+    payload = json.loads(sys.stdin.read())
+    mode = payload.get('mode')
+    if mode == 'descriptors':
+        ligands = payload.get('ligands')
+        if not isinstance(ligands, list):
+            print(json.dumps({'results': {}}))
+            return 0
+        results = {}
+        for item in ligands[:500]:
+            if not isinstance(item, dict):
+                continue
+            lid = str(item.get('id') or '').strip()
+            data = str(item.get('data') or '')
+            ext = str(item.get('ext') or 'sdf')
+            if not lid or not data.strip():
+                continue
+            try:
+                results[lid] = _compute_descriptors(data, ext)
+            except Exception as exc:
+                results[lid] = {'ok': False, 'error': str(exc)}
+        print(json.dumps({'results': results}))
+        return 0
+    if mode == 'inputs':
+        out = {}
+        rec = payload.get('receptor_pdb')
+        if isinstance(rec, str) and rec.strip():
+            out['receptor'] = _check_receptor_pdb(rec)
+        lig = payload.get('ligand_data')
+        if isinstance(lig, str) and lig.strip():
+            out['ligand'] = _check_ligand(lig, payload.get('ligand_ext', 'sdf'))
+        print(json.dumps(out))
+        return 0
+    if mode == 'pose':
+        rec = str(payload.get('receptor_pdb') or '')
+        pose_mol = _load_rdkit_mol(str(payload.get('pose_data') or ''), payload.get('pose_ext', 'sdf'))
+        ref_data = payload.get('reference_data')
+        ref_mol = _load_rdkit_mol(str(ref_data), payload.get('reference_ext', 'mol2')) if isinstance(ref_data, str) and ref_data.strip() else None
+        def _safe(fn, default=None):
+            try:
+                return fn()
+            except Exception:
+                return default
+        out = {
+            'clashes': _safe(lambda: _compute_clashes(rec, pose_mol), {'clash_count': 0, 'min_distance': None, 'worst_pair': None, 'status': 'warn'}),
+            'rmsd': _safe(lambda: _compute_rmsd(pose_mol, ref_mol)) if ref_mol is not None else None,
+            'ifp_recovery': _safe(lambda: _compute_ifp_recovery(rec, pose_mol, ref_mol)) if ref_mol is not None else None,
+        }
+        print(json.dumps(out))
+        return 0
+    raise ValueError(f'Unknown QC mode: {mode}')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

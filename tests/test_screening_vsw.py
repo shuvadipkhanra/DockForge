@@ -85,7 +85,9 @@ def test_default_vsw_preset_has_three_glide_tiers():
     assert [t["tier"] for t in preset["tiers"]] == [1, 2, 3]
     assert preset["tiers"][0]["engine"] == "vina"
     assert preset["tiers"][1]["engine"] == "gnina"
-    assert preset["tiers"][2]["cnn_scoring"] == "refinement"
+    assert preset["tiers"][2]["cnn_scoring"] == "rescore"
+    assert preset["tiers"][1]["rank_by"] == "cnn_vs"
+    assert preset["tiers"][2]["rank_by"] == "cnn_vs"
 
 
 def test_select_tier_survivors_percent_and_top_n():
@@ -188,3 +190,28 @@ def test_sequential_three_tier_funnel_and_pause_resume(tmp_path):
     exported_sdf = store.export_top_hits_sdf(cid)
     assert "DockForge_Tier3_Affinity" in exported_sdf
     assert "molB" in exported_sdf
+
+
+def test_select_tier_survivors_ranks_by_cnn_vs():
+    scored = [
+        {"id": 1, "idx": 1, "score": -9.5, "cnn_score": 0.30, "cnn_affinity": 7.0},  # CNN_VS = 2.10 (wrong pose)
+        {"id": 2, "idx": 2, "score": -7.8, "cnn_score": 0.90, "cnn_affinity": 6.8},  # CNN_VS = 6.12 (true pose)
+    ]
+    surv, elim = select_tier_survivors(scored, keep_percent=50.0, rank_by="cnn_vs")
+    assert surv == [2]
+    assert elim == [1]
+
+
+def test_vina_hydrogen_detection_distinguishes_raw_and_protonated_pdb(tmp_path):
+    from backend.engine.vina import _structure_has_hydrogens
+
+    raw_pdb = tmp_path / "raw.pdb"
+    raw_pdb.write_text("ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n")
+    assert _structure_has_hydrogens(raw_pdb) is False
+
+    h_pdb = tmp_path / "with_h.pdb"
+    h_pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  H   ALA A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+    )
+    assert _structure_has_hydrogens(h_pdb) is True

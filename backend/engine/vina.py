@@ -127,6 +127,46 @@ def _obabel_input_format(path: Path) -> str:
     raise VinaPrepError(f'Unsupported structure extension for Open Babel conversion: {path.name}')
 
 
+
+def _structure_has_hydrogens(path: Path) -> bool:
+    """Return True if a PDB/SDF/MOL2/mmCIF structure already contains explicit hydrogens."""
+    text = _read_structure_text(path)
+    ext = path.name.lower()
+    if ext.endswith(('.pdb', '.pdb.gz', '.pdbqt')):
+        for line in text.splitlines():
+            if line.startswith(('ATOM  ', 'HETATM')) and len(line) >= 16:
+                elem = line[76:78].strip().upper() if len(line) >= 78 else ''
+                aname = line[12:16].strip().upper()
+                if elem in ('H', 'D', 'HD') or aname.startswith('H') or (len(aname) >= 2 and aname[0].isdigit() and aname[1] == 'H'):
+                    return True
+        return False
+    if ext.endswith(('.sdf', '.sdf.gz', '.mol')):
+        lines = text.splitlines()
+        for line in lines[4:]:
+            if line.startswith(('M  END', '$$$$')):
+                break
+            parts = line.split()
+            if len(parts) >= 4 and parts[3] in ('H', 'D'):
+                return True
+        return False
+    if ext.endswith('.mol2'):
+        in_atoms = False
+        for line in text.splitlines():
+            s = line.strip()
+            if s.startswith('@<TRIPOS>ATOM'):
+                in_atoms = True
+                continue
+            if s.startswith('@<TRIPOS>'):
+                in_atoms = False
+                continue
+            if in_atoms and s:
+                parts = s.split()
+                if len(parts) >= 6 and (parts[5].upper().startswith('H') or parts[1].upper().startswith('H')):
+                    return True
+        return False
+    return True
+
+
 def prepare_pdbqt_inputs(
     receptor_path: Path,
     ligand_path: Path,
@@ -143,7 +183,7 @@ def prepare_pdbqt_inputs(
     else:
         fmt = _obabel_input_format(receptor_path)
         proc = subprocess.run(
-            [str(obabel_bin), f'-i{fmt}', str(receptor_path), '-opdbqt', '-O', str(rec_out), '-xr'],
+            [str(obabel_bin), f'-i{fmt}', str(receptor_path), '-opdbqt', '-O', str(rec_out), '-xr', *([] if _structure_has_hydrogens(receptor_path) else ['-p', '7.4'])],
             capture_output=True, text=True, timeout=120,
         )
         if proc.returncode != 0 or not rec_out.is_file() or rec_out.stat().st_size == 0:
@@ -154,7 +194,7 @@ def prepare_pdbqt_inputs(
     else:
         fmt = _obabel_input_format(ligand_path)
         proc = subprocess.run(
-            [str(obabel_bin), f'-i{fmt}', str(ligand_path), '-opdbqt', '-O', str(lig_out)],
+            [str(obabel_bin), f'-i{fmt}', str(ligand_path), '-opdbqt', '-O', str(lig_out), *([] if _structure_has_hydrogens(ligand_path) else ['-p', '7.4'])],
             capture_output=True, text=True, timeout=120,
         )
         if proc.returncode != 0 or not lig_out.is_file() or lig_out.stat().st_size == 0:

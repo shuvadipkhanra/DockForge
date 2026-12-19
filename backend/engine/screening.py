@@ -84,7 +84,7 @@ def default_vsw_preset(hardware: dict | None = None) -> dict:
                 'cpu_threads': gnina_cpu,
                 'keep_percent': 25.0,
                 'keep_top_n': None,
-                'rank_by': 'affinity',
+                'rank_by': 'cnn_vs',
             },
             {
                 'tier': 3,
@@ -94,12 +94,12 @@ def default_vsw_preset(hardware: dict | None = None) -> dict:
                 'run_mode': 'dock',
                 'exhaustiveness': 16,
                 'num_modes': 9,
-                'cnn_scoring': 'refinement',
+                'cnn_scoring': 'rescore',
                 'device': device,
                 'cpu_threads': gnina_cpu,
                 'keep_percent': 100.0,
                 'keep_top_n': 10,
-                'rank_by': 'affinity',
+                'rank_by': 'cnn_vs',
             },
         ],
     }
@@ -338,6 +338,14 @@ def select_tier_survivors(
         return [], []
 
     def sort_key(item: dict):
+        if rank_by == 'cnn_vs':
+            cvs = item.get('cnn_vs')
+            if cvs is None and item.get('cnn_score') is not None and item.get('cnn_affinity') is not None:
+                cvs = float(item['cnn_score']) * float(item['cnn_affinity'])
+            if cvs is not None:
+                return (-float(cvs), float(item.get('score') or 999.0), item['idx'])
+        if rank_by == 'cnn_affinity' and item.get('cnn_affinity') is not None:
+            return (-float(item['cnn_affinity']), float(item.get('score') or 999.0), item['idx'])
         if rank_by == 'cnn_score' and item.get('cnn_score') is not None:
             return (-float(item['cnn_score']), float(item.get('score') or 999.0), item['idx'])
         score = item.get('score')
@@ -380,10 +388,14 @@ def _extract_top_pose_from_sdf_gz(gz_path: Path) -> dict:
     aff = _f(tags.get('minimizedAffinity') or tags.get('Vina_affinity') or tags.get('affinity'))
     cnn_s = _f(tags.get('CNNscore') or tags.get('CNN_score'))
     cnn_a = _f(tags.get('CNNaffinity') or tags.get('CNN_affinity'))
+    cnn_vs = _f(tags.get('CNN_VS'))
+    if cnn_vs is None and cnn_s is not None and cnn_a is not None:
+        cnn_vs = round(cnn_s * cnn_a, 4)
     return {
         'affinity': aff,
         'cnn_score': cnn_s,
         'cnn_affinity': cnn_a,
+        'cnn_vs': cnn_vs,
         'pose_sdf': first + '\n$$$$\n',
     }
 
@@ -874,7 +886,7 @@ class ScreeningStore:
                 next_stage = tier_order[pos + 1]
                 score_col = f'score_t{cur_stage}' if cur_stage in (1, 2, 3) else 'score_t1'
                 done_ligs = con.execute(
-                    f"SELECT id, idx, {score_col} AS score, cnn_score FROM campaign_ligands WHERE campaign_id = ? AND stage_reached = ? AND status = 'succeeded'",
+                    f"SELECT id, idx, {score_col} AS score, cnn_score, cnn_affinity FROM campaign_ligands WHERE campaign_id = ? AND stage_reached = ? AND status = 'succeeded'",
                     (cid, cur_stage),
                 ).fetchall()
                 survivor_ids, eliminated_ids = select_tier_survivors(

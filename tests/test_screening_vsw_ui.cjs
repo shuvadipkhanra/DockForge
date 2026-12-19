@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.html'), 'utf8');
 
@@ -31,4 +32,12 @@ test('Screening campaign monitor, pause/resume/cancel, and SDF export controls e
 test('switchRight includes screening pane and refreshes campaigns', () => {
   assert.match(html, /\['viewer','results','config','files','screening'\]/);
   assert.match(html, /k==='screening'&&typeof refreshScreeningCampaigns==='function'/);
+});
+
+test('frontend/index.html inline script parses with zero JS syntax errors', () => {
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length >= 1);
+  for (const [, body] of scripts) {
+    if (body.trim()) new vm.Script(body);
+  }
 });

@@ -7492,10 +7492,7 @@ function buildScreeningPayload(){
  }else{
   const ligFiles=(p.files||[]).filter(f=>f.role==='ligands'&&typeof f.data==='string'&&f.data.trim());
   if(!ligFiles.length)throw Error('Upload a multi-record .sdf ligand file (or switch to SMILES/CSV) in the Input tab.');
-  payload.ligand_sdf=ligFiles.map(f=>f.data.trim().endsWith('$$$$')?f.data:(f.data.trimEnd()+'
-$$$$
-')).join('
-');
+  payload.ligand_sdf=ligFiles.map(f=>f.data.trim().endsWith('$$$$')?f.data:(f.data.trimEnd()+'\n$$$$\n')).join('\n');
  }
 
  payload.prefilter={

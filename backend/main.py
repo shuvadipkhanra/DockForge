@@ -16,6 +16,7 @@ from backend.api.engine_jobs import router as engine_jobs_router
 from backend.api.engines import router as engines_router
 from backend.api.consensus import router as consensus_router
 from backend.api.copilot import router as copilot_router
+from backend.api.screening import router as screening_router
 from backend.api.prolif import router as prolif_router
 from backend.api.qc import router as qc_router
 from backend.api.depict import router as depict_router
@@ -42,6 +43,7 @@ app.include_router(depict_router, prefix=API_PREFIX)
 app.include_router(engines_router, prefix=API_PREFIX)
 app.include_router(consensus_router, prefix=API_PREFIX)
 app.include_router(copilot_router, prefix=API_PREFIX)
+app.include_router(screening_router, prefix=API_PREFIX)
 
 @app.get('/', include_in_schema=False)
 def index():

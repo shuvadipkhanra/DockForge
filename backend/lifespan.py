@@ -7,6 +7,7 @@ from backend.api.projects import db_path
 from backend.api.workspace import workspace_preference_lifespan
 from backend.demo_jobs import demo_lifespan
 from backend.engine.settings import DISABLED_MESSAGE, EngineConfigError, load_settings
+from backend.engine.screening import ScreeningStore, screening_worker
 from backend.engine.store import STORAGE_ERRORS, EngineJobStore, engine_worker
 
 LOGGER = logging.getLogger(__name__)
@@ -16,7 +17,14 @@ LOGGER = logging.getLogger(__name__)
 async def engine_lifespan(app):
     app.state.engine_jobs = None
     app.state.engine_status = DISABLED_MESSAGE
+    screening_store = ScreeningStore(db_path().parent)
+    try:
+        screening_store.initialize()
+    except Exception:
+        screening_store = None
+    app.state.screening_store = screening_store
     task = None
+    screen_task = None
     store = None
     try:
         settings = load_settings()
@@ -35,9 +43,15 @@ async def engine_lifespan(app):
             else:
                 app.state.engine_jobs = store
                 task = asyncio.create_task(engine_worker(store))
+                if screening_store is not None:
+                    screen_task = asyncio.create_task(screening_worker(screening_store, store))
     try:
         yield
     finally:
+        if screen_task is not None:
+            screen_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await screen_task
         if task is not None:
             task.cancel()
             with suppress(asyncio.CancelledError):

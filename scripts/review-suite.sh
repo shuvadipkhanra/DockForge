@@ -67,6 +67,7 @@ excluded_review_tests=(
   tests/test_vina_chemistry_qc.py
   tests/test_hardware_profile.py
   tests/test_virtual_scoring.py
+  tests/test_screening_vsw.py
   tests/test_stage4_results_ui.cjs
   tests/test_stage6_prolif_ui.cjs
   tests/test_multi_engine_stage3_ui.cjs

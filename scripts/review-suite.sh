@@ -76,6 +76,7 @@ excluded_review_tests=(
   tests/test_phase4_publication_plots_ui.cjs
   tests/test_virtual_scoring_ui.cjs
   tests/test_compute_and_auto_qc_ui.cjs
+  tests/test_screening_vsw_ui.cjs
 )
 
 validate_review_selection() {

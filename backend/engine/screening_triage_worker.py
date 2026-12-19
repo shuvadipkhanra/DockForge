@@ -3,7 +3,7 @@ import json
 import sys
 
 
-def _evaluate_rdkit_triage(mol, prefilter: dict) -> tuple[dict, str, str]:
+def _evaluate_rdkit_triage(mol, prefilter):
     from rdkit.Chem import Descriptors, FilterCatalog, Lipinski, rdMolDescriptors
 
     mw = round(float(Descriptors.MolWt(mol)), 2)

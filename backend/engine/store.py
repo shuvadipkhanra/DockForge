@@ -32,6 +32,7 @@ from backend.engine.vina import (
     compute_autobox_from_file,
     prepare_pdbqt_inputs,
     vina_pdbqt_to_sdf_gz,
+    vina_score_only_to_sdf_gz,
 )
 from backend.engine.gpu import GpuUnavailableError, find_gpu
 from backend.engine.proc import KILL, TERM, child_env, cmdline_has, process_alive, signal_group, start_ticks
@@ -437,6 +438,7 @@ class EngineJobStore:
                             seed=spec.seed,
                             cpu_threads=spec.cpu_threads,
                             scoring=spec.scoring,
+                            run_mode=spec.run_mode,
                         )
                     else:
                         argv = build_argv(run_binary, job_dir, spec)
@@ -636,13 +638,27 @@ class EngineJobStore:
                         _rdkit_py = _prolif_python()
                     except Exception:
                         _rdkit_py = None
-                    vina_pdbqt_to_sdf_gz(
-                        job_dir / 'work' / 'docked.pdbqt',
-                        output_path(job_dir),
-                        obabel_bin,
-                        template_ligand=_tpl_lig,
-                        rdkit_python=_rdkit_py,
-                    )
+                    if (rec.get('spec') or {}).get('run_mode') == 'score_only':
+                        _lig_pdbqt = next(
+                            (p for p in sorted((job_dir / 'work').glob('ligand*.pdbqt')) if p.is_file()),
+                            job_dir / 'work' / 'ligand.pdbqt',
+                        )
+                        vina_score_only_to_sdf_gz(
+                            _lig_pdbqt,
+                            job_dir / 'logs' / 'stdout.log',
+                            output_path(job_dir),
+                            obabel_bin,
+                            template_ligand=_tpl_lig,
+                            rdkit_python=_rdkit_py,
+                        )
+                    else:
+                        vina_pdbqt_to_sdf_gz(
+                            job_dir / 'work' / 'docked.pdbqt',
+                            output_path(job_dir),
+                            obabel_bin,
+                            template_ligand=_tpl_lig,
+                            rdkit_python=_rdkit_py,
+                        )
                 except VinaPrepError:
                     vina_convert_error = True
             else:

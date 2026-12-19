@@ -17,9 +17,9 @@ ALLOWED_FLAGS = frozenset({
     '--exhaustiveness', '--num_modes', '--scoring',
     '--cnn_scoring', '--cnn', '--pose_sort_order', '--seed',
     '--flexres', '--flexdist', '--flexdist_ligand', '--flex_max',
-    '--no_gpu', '--cpu',
+    '--no_gpu', '--cpu', '--minimize', '--score_only',
 })
-BOOL_FLAGS = frozenset({'--no_gpu'})
+BOOL_FLAGS = frozenset({'--no_gpu', '--minimize', '--score_only'})
 VALUE_FLAGS = ALLOWED_FLAGS - BOOL_FLAGS
 SIGNED_NUM_RE = re.compile(r'^-?\d+(?:\.\d+)?$')
 
@@ -81,6 +81,10 @@ def build_argv(binary, job_dir, spec):
         argv += ['--no_gpu']
     if spec.cpu_threads is not None:
         argv += ['--cpu', format_number(spec.cpu_threads)]
+    if spec.run_mode == 'minimize':
+        argv += ['--minimize']
+    elif spec.run_mode == 'score_only':
+        argv += ['--score_only']
 
     argv += ['-o', str(output_path(job))]
     check_argv(argv, binary, job)

@@ -66,12 +66,15 @@ excluded_review_tests=(
   tests/test_copilot_phase5.py
   tests/test_vina_chemistry_qc.py
   tests/test_hardware_profile.py
+  tests/test_virtual_scoring.py
   tests/test_stage4_results_ui.cjs
   tests/test_stage6_prolif_ui.cjs
   tests/test_multi_engine_stage3_ui.cjs
   tests/test_multi_engine_stage4_ui.cjs
   tests/test_multi_engine_stage5_queue_ui.cjs
   tests/test_phase4_publication_plots_ui.cjs
+  tests/test_virtual_scoring_ui.cjs
+  tests/test_compute_and_auto_qc_ui.cjs
 )
 
 validate_review_selection() {

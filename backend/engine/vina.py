@@ -17,7 +17,13 @@ VINA_ALLOWED_FLAGS = frozenset({
     '--center_x', '--center_y', '--center_z',
     '--size_x', '--size_y', '--size_z',
     '--exhaustiveness', '--num_modes', '--seed', '--cpu', '--scoring',
+    '--local_only', '--score_only',
 })
+VINA_BOOL_FLAGS = frozenset({'--local_only', '--score_only'})
+VINA_STDOUT_AFFINITY_RE = re.compile(
+    r'(?:Estimated Free Energy of Binding|Affinity)\s*:\s*([-+]?\d+(?:\.\d+)?)',
+    re.IGNORECASE,
+)
 VINA_REMARK_RE = re.compile(
     r'^REMARK\s+VINA\s+RESULT:\s*([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)',
     re.IGNORECASE,
@@ -170,6 +176,7 @@ def build_vina_argv(
     seed: int | None = None,
     cpu_threads: int | None = None,
     scoring: str | None = None,
+    run_mode: str | None = None,
 ) -> list[str]:
     """Build and verify a closed-allowlist AutoDock Vina argument list."""
     argv = [
@@ -193,7 +200,12 @@ def build_vina_argv(
         argv += ['--cpu', format_number(cpu_threads)]
     if scoring == 'vinardo':
         argv += ['--scoring', 'vinardo']
-    argv += ['--out', str(out_pdbqt)]
+    if run_mode == 'minimize':
+        argv += ['--local_only', '--out', str(out_pdbqt)]
+    elif run_mode == 'score_only':
+        argv += ['--score_only']
+    else:
+        argv += ['--out', str(out_pdbqt)]
     check_vina_argv(argv, binary, job_dir)
     return argv
 
@@ -210,6 +222,9 @@ def check_vina_argv(argv: list[str], binary: str | Path, job_dir: str | Path) ->
         flag = argv[idx]
         if flag not in VINA_ALLOWED_FLAGS:
             raise CommandError(f'Vina flag not allowed: {flag}')
+        if flag in VINA_BOOL_FLAGS:
+            idx += 1
+            continue
         if idx + 1 >= len(argv):
             raise CommandError('Flag without value')
         val = argv[idx + 1]
@@ -312,3 +327,44 @@ def vina_pdbqt_to_sdf_gz(
         except OSError:
             pass
     return len(scores)
+
+
+def parse_vina_stdout_affinity(stdout_text: str) -> float | None:
+    """Extract binding affinity (kcal/mol) printed by Vina --score_only."""
+    for line in stdout_text.splitlines():
+        m = VINA_STDOUT_AFFINITY_RE.search(line)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def vina_score_only_to_sdf_gz(
+    ligand_pdbqt: Path,
+    stdout_log: Path,
+    out_sdf_gz: Path,
+    obabel_bin: str | Path,
+    *,
+    template_ligand: Path | None = None,
+    rdkit_python: str | Path | None = None,
+) -> Path:
+    """Package a Vina --score_only result into the standard RDKit-repaired docked.sdf.gz."""
+    if not stdout_log.is_file():
+        raise VinaPrepError('Vina stdout log missing for score_only result')
+    affinity = parse_vina_stdout_affinity(stdout_log.read_text(encoding='utf-8', errors='replace'))
+    if affinity is None:
+        raise VinaPrepError('Could not parse Vina --score_only affinity from stdout')
+    if not ligand_pdbqt.is_file():
+        raise VinaPrepError('Prepared ligand PDBQT missing for score_only result')
+    raw_pdbqt = ligand_pdbqt.read_text(encoding='utf-8', errors='replace')
+    scored_pdbqt = ligand_pdbqt.parent / 'scored.pdbqt'
+    scored_pdbqt.write_text(
+        f'MODEL 1\nREMARK VINA RESULT: {affinity:.3f} 0.000 0.000\n{raw_pdbqt.rstrip()}\nENDMDL\n',
+        encoding='utf-8',
+    )
+    return vina_pdbqt_to_sdf_gz(
+        scored_pdbqt,
+        out_sdf_gz,
+        obabel_bin,
+        template_ligand=template_ligand,
+        rdkit_python=rdkit_python,
+    )

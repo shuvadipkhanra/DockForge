@@ -26,6 +26,7 @@ CNN_MODELS = (
 POSE_SORT_ORDERS = ('CNNscore', 'CNNaffinity', 'Energy')
 DEVICE_MODES = ('gpu', 'cpu')
 ENGINES = ('gnina', 'vina')
+RUN_MODES = ('dock', 'minimize', 'score_only')
 CPU_THREADS_RANGE = (1, 64)
 EXHAUSTIVENESS_RANGE = (1, 64)
 NUM_MODES_RANGE = (1, 100)
@@ -41,7 +42,7 @@ OPTIONAL = (
     'autobox_add', 'exhaustiveness', 'num_modes', 'scoring',
     'cnn_scoring', 'cnn', 'pose_sort_order', 'seed',
     'flexres', 'flexdist', 'flex_max', 'project_id',
-    'device', 'cpu_threads', 'engine',
+    'device', 'cpu_threads', 'engine', 'run_mode',
 )
 BOX_KEYS = ('center_x', 'center_y', 'center_z', 'size_x', 'size_y', 'size_z')
 MAX_B64_CHARS = 4 * ((MAX_INPUT_BYTES + 2) // 3) + 4
@@ -79,6 +80,7 @@ class JobSpec:
     device: object = None           # None ('gpu' default), 'gpu', or 'cpu'
     cpu_threads: object = None      # None or int
     engine: object = None           # None ('gnina' default), 'gnina', or 'vina'
+    run_mode: object = None         # None ('dock' default), 'dock', 'minimize', or 'score_only'
 
     def public(self):
         out = {
@@ -86,7 +88,7 @@ class JobSpec:
             'exhaustiveness': self.exhaustiveness,
             'cnn_scoring': self.cnn_scoring,
         }
-        for key in ('box', 'num_modes', 'scoring', 'cnn', 'pose_sort_order', 'seed', 'flexres', 'flexdist', 'flex_max', 'project_id', 'device', 'cpu_threads', 'engine'):
+        for key in ('box', 'num_modes', 'scoring', 'cnn', 'pose_sort_order', 'seed', 'flexres', 'flexdist', 'flex_max', 'project_id', 'device', 'cpu_threads', 'engine', 'run_mode'):
             val = getattr(self, key)
             if val is not None:
                 out[key] = val
@@ -208,6 +210,7 @@ def parse_request(value):
     device = value.get('device')
     cpu_threads = value.get('cpu_threads')
     engine = value.get('engine')
+    run_mode = value.get('run_mode')
 
     if 'autobox_add' in value:
         add = _number(add, 'autobox_add', AUTOBOX_ADD_RANGE, False)
@@ -252,6 +255,9 @@ def parse_request(value):
     if 'engine' in value and engine is not None:
         if not isinstance(engine, str) or engine not in ENGINES:
             raise SpecError('engine must be one of: ' + ', '.join(ENGINES))
+    if 'run_mode' in value and run_mode is not None:
+        if not isinstance(run_mode, str) or run_mode not in RUN_MODES:
+            raise SpecError('run_mode must be one of: ' + ', '.join(RUN_MODES))
 
     return JobSpec(
         files=files,
@@ -271,4 +277,5 @@ def parse_request(value):
         device=device,
         cpu_threads=cpu_threads,
         engine=engine,
+        run_mode=run_mode,
     )

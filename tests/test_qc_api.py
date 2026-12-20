@@ -122,8 +122,8 @@ def test_qc_rmsd_batch_validation_and_scoring_gap(monkeypatch):
     gen = subprocess.run([str(sci_py), '-c', mol_script], capture_output=True, text=True, check=True)
     mols = json.loads(gen.stdout)
 
-    client = TestClient(app)
-    headers = {'X-Studio-Request': 'review-project'}
+    client = TestClient(app, base_url=BASE)
+    headers = HEADERS
 
     # Missing reference -> 422
     r_bad = client.post('/api/v1/qc/rmsd-batch', headers=headers, json={'poses': [{'id': '0', 'data': mols['ref'], 'ext': 'sdf'}]})

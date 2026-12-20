@@ -59,6 +59,7 @@ excluded_review_tests=(
   tests/test_fullinput_error_integrity.py
   tests/test_prolif_runtime.py
   tests/test_qc_api.py
+  tests/test_prep_api.py
   tests/test_depict_api.py
   tests/test_multi_engine_stage1.py
   tests/test_multi_engine_stage2.py

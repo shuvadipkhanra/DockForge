@@ -19,6 +19,7 @@ from backend.api.copilot import router as copilot_router
 from backend.api.screening import router as screening_router
 from backend.api.prolif import router as prolif_router
 from backend.api.qc import router as qc_router
+from backend.api.prep import router as prep_router
 from backend.api.depict import router as depict_router
 from backend.lifespan import app_lifespan
 from backend.api.workspace import router as workspace_router
@@ -39,6 +40,7 @@ app.include_router(demo_jobs_router, prefix=API_PREFIX)
 app.include_router(engine_jobs_router, prefix=API_PREFIX)
 app.include_router(prolif_router, prefix=API_PREFIX)
 app.include_router(qc_router, prefix=API_PREFIX)
+app.include_router(prep_router, prefix=API_PREFIX)
 app.include_router(depict_router, prefix=API_PREFIX)
 app.include_router(engines_router, prefix=API_PREFIX)
 app.include_router(consensus_router, prefix=API_PREFIX)

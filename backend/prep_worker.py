@@ -1,0 +1,583 @@
+"""Isolated Protein & Ligand Preparation worker (runs inside dockforge-sci)."""
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+METALS_AND_COFACTORS = frozenset({
+    'MG', 'MN', 'ZN', 'FE', 'FE2', 'CA', 'CU', 'CU1', 'CO', 'NI', 'NA', 'K',
+    'HEM', 'HEC', 'HEA', 'FAD', 'FMN', 'NAD', 'NAI', 'NAP', 'NDP', 'ATP', 'ADP',
+    'AMP', 'GTP', 'GDP', 'GMP', 'SAM', 'SAH', 'PLP', 'TPP', 'COA', 'ACO', 'B12',
+    'SF4', 'FES', 'F3S', 'MO', 'W', 'V',
+})
+WATER_RESNAMES = frozenset({'HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'TIP3', 'SOL'})
+
+
+def _check_capabilities() -> dict:
+    caps = {}
+    for mod in ('pdbfixer', 'pdb2pqr', 'propka', 'rdkit'):
+        try:
+            __import__(mod)
+            caps[mod] = True
+        except Exception:
+            caps[mod] = False
+    caps['obabel'] = bool(shutil.which('obabel'))
+    return caps
+
+
+def _extract_reference_coords(ref_text: str, ref_ext: str) -> list[tuple[float, float, float]]:
+    if not ref_text or not ref_text.strip():
+        return []
+    try:
+        from rdkit import Chem
+        ext = (ref_ext or 'mol2').lower().lstrip('.')
+        mol = None
+        if ext == 'mol2':
+            mol = Chem.MolFromMol2Block(ref_text, sanitize=False, removeHs=True)
+        elif ext in ('sdf', 'mol'):
+            mol = Chem.MolFromMolBlock(ref_text, sanitize=False, removeHs=True)
+        elif ext == 'pdb':
+            mol = Chem.MolFromPDBBlock(ref_text, sanitize=False, removeHs=True)
+        if mol is not None and mol.GetNumConformers() > 0:
+            conf = mol.GetConformer()
+            return [
+                (float(conf.GetAtomPosition(i).x), float(conf.GetAtomPosition(i).y), float(conf.GetAtomPosition(i).z))
+                for i in range(mol.GetNumAtoms())
+            ]
+    except Exception:
+        pass
+    return []
+
+
+def _min_dist_to_coords(pt: tuple[float, float, float], coords: list[tuple[float, float, float]]) -> float:
+    x, y, z = pt
+    best = float('inf')
+    for cx, cy, cz in coords:
+        d2 = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2
+        if d2 < best:
+            best = d2
+    return math.sqrt(best) if best < float('inf') else float('inf')
+
+
+def _preclean_pdb(
+    pdb_text: str,
+    *,
+    remove_water: bool = True,
+    keep_binding_site_waters: bool = False,
+    water_cutoff: float = 5.0,
+    remove_heterogens: bool = True,
+    keep_metals_cofactors: bool = True,
+    ref_coords: list[tuple[float, float, float]] | None = None,
+) -> tuple[str, list[str], dict]:
+    """Resolve altlocs, strip waters/buffer heterogens, and separate preserved cofactors/waters."""
+    raw_lines = pdb_text.splitlines()
+    # First pass: resolve altlocs per (record, chain, resseq, icode, atom_name) by highest occupancy
+    best_altloc: dict[tuple, tuple[float, str]] = {}
+    for line in raw_lines:
+        rec = line[:6].strip()
+        if rec not in ('ATOM', 'HETATM') or len(line) < 54:
+            continue
+        alt = line[16]
+        if alt == ' ':
+            continue
+        key = (rec, line[21], line[22:27], line[12:16])
+        try:
+            occ = float(line[54:60])
+        except ValueError:
+            occ = 0.0
+        prev = best_altloc.get(key)
+        if prev is None or occ > prev[0] or (occ == prev[0] and alt < prev[1]):
+            best_altloc[key] = (occ, alt)
+
+    # Identify water residues within cutoff of reference ligand
+    kept_water_keys: set[tuple[str, str]] = set()
+    if keep_binding_site_waters and ref_coords:
+        for line in raw_lines:
+            if line[:6].strip() != 'HETATM' or len(line) < 54:
+                continue
+            resn = line[17:20].strip().upper()
+            if resn not in WATER_RESNAMES:
+                continue
+            try:
+                pt = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+            except ValueError:
+                continue
+            if _min_dist_to_coords(pt, ref_coords) <= water_cutoff:
+                kept_water_keys.add((line[21], line[22:27]))
+
+    protein_lines: list[str] = []
+    preserved_het_lines: list[str] = []
+    stats = {
+        'altlocs_resolved': 0,
+        'waters_removed': 0,
+        'waters_kept': 0,
+        'buffer_hetatms_removed': 0,
+        'cofactors_kept': 0,
+    }
+    seen_waters_removed: set[tuple[str, str]] = set()
+    seen_waters_kept: set[tuple[str, str]] = set()
+    seen_het_removed: set[tuple[str, str, str]] = set()
+    seen_cof_kept: set[tuple[str, str, str]] = set()
+
+    for line in raw_lines:
+        rec = line[:6].strip()
+        if rec in ('ATOM', 'HETATM') and len(line) >= 54:
+            alt = line[16]
+            if alt != ' ':
+                key = (rec, line[21], line[22:27], line[12:16])
+                chosen = best_altloc.get(key, (0.0, alt))[1]
+                if alt != chosen:
+                    stats['altlocs_resolved'] += 1
+                    continue
+                line = line[:16] + ' ' + line[17:]
+            resn = line[17:20].strip().upper()
+            chain = line[21]
+            resseq = line[22:27]
+            if rec == 'HETATM':
+                if resn in WATER_RESNAMES:
+                    wkey = (chain, resseq)
+                    if remove_water and wkey not in kept_water_keys:
+                        seen_waters_removed.add(wkey)
+                        continue
+                    seen_waters_kept.add(wkey)
+                    preserved_het_lines.append(line)
+                    continue
+                if remove_heterogens:
+                    if keep_metals_cofactors and resn in METALS_AND_COFACTORS:
+                        seen_cof_kept.add((resn, chain, resseq))
+                        preserved_het_lines.append(line)
+                    else:
+                        seen_het_removed.add((resn, chain, resseq))
+                    continue
+                preserved_het_lines.append(line)
+                continue
+            protein_lines.append(line)
+        elif rec in ('TER',):
+            protein_lines.append(line)
+
+    stats['waters_removed'] = len(seen_waters_removed)
+    stats['waters_kept'] = len(seen_waters_kept)
+    stats['buffer_hetatms_removed'] = len(seen_het_removed)
+    stats['cofactors_kept'] = len(seen_cof_kept)
+    cleaned_protein = '\n'.join(protein_lines) + '\nEND\n'
+    return cleaned_protein, preserved_het_lines, stats
+
+
+def _count_pdb_atoms(pdb_text: str) -> tuple[int, int]:
+    heavy = 0
+    hydrogens = 0
+    for line in pdb_text.splitlines():
+        if line[:6].strip() not in ('ATOM', 'HETATM'):
+            continue
+        elem = line[76:78].strip().upper() if len(line) >= 78 else ''
+        if not elem:
+            name = line[12:16].strip()
+            elem = ''.join(ch for ch in name if ch.isalpha())[:1].upper()
+        if elem == 'H':
+            hydrogens += 1
+        else:
+            heavy += 1
+    return heavy, hydrogens
+
+
+def _merge_preserved_hetatms(pdb_text: str, preserved_het_lines: list[str]) -> str:
+    if not preserved_het_lines:
+        return pdb_text
+    out_lines = [l for l in pdb_text.splitlines() if l.strip() != 'END']
+    if out_lines and not out_lines[-1].startswith('TER'):
+        out_lines.append('TER')
+    out_lines.extend(preserved_het_lines)
+    out_lines.append('END')
+    return '\n'.join(out_lines) + '\n'
+
+
+def prepare_receptor(payload: dict) -> dict:
+    pdb_text = str(payload.get('receptor_pdb') or '')
+    if not pdb_text.strip():
+        raise ValueError('receptor_pdb is required')
+    ph = max(1.0, min(13.0, float(payload.get('ph', 7.4))))
+    remove_water = bool(payload.get('remove_water', True))
+    keep_binding_site_waters = bool(payload.get('keep_binding_site_waters', False))
+    water_cutoff = max(1.0, min(12.0, float(payload.get('water_cutoff', 5.0))))
+    remove_heterogens = bool(payload.get('remove_heterogens', True))
+    keep_metals_cofactors = bool(payload.get('keep_metals_cofactors', True))
+    fix_missing_atoms = bool(payload.get('fix_missing_atoms', True))
+    add_hydrogens = bool(payload.get('add_hydrogens', True))
+
+    ref_coords = _extract_reference_coords(
+        str(payload.get('reference_data') or ''),
+        str(payload.get('reference_ext') or 'mol2'),
+    )
+    heavy_before, h_before = _count_pdb_atoms(pdb_text)
+
+    cleaned_pdb, preserved_hets, stats = _preclean_pdb(
+        pdb_text,
+        remove_water=remove_water,
+        keep_binding_site_waters=keep_binding_site_waters,
+        water_cutoff=water_cutoff,
+        remove_heterogens=remove_heterogens,
+        keep_metals_cofactors=keep_metals_cofactors,
+        ref_coords=ref_coords,
+    )
+    steps: list[str] = ['preclean_altlocs_waters_hetatms']
+    warnings: list[str] = []
+    repaired_atoms = 0
+    nonstandard_replaced = 0
+    current_pdb = cleaned_pdb
+
+    # Step 2: Repair missing side-chain/heavy atoms via PDBFixer (without hallucinating missing loops)
+    if fix_missing_atoms:
+        try:
+            import io
+            from pdbfixer import PDBFixer
+            from openmm.app import PDBFile
+
+            fixer = PDBFixer(pdbfile=io.StringIO(current_pdb))
+            fixer.findNonstandardResidues()
+            nonstandard_replaced = len(fixer.nonstandardResidues)
+            if nonstandard_replaced:
+                fixer.replaceNonstandardResidues()
+            fixer.missingResidues = {}
+            fixer.findMissingAtoms()
+            repaired_atoms = sum(len(v) for v in fixer.missingAtoms.values()) + sum(
+                len(v) for v in fixer.missingTerminals.values()
+            )
+            fixer.addMissingAtoms()
+            buf = io.StringIO()
+            PDBFile.writeFile(fixer.topology, fixer.positions, buf, keepIds=True)
+            current_pdb = buf.getvalue()
+            steps.append('pdbfixer_missing_atoms')
+        except Exception as exc:
+            warnings.append(f'PDBFixer skipped: {str(exc)[:160]}')
+
+    # Step 3: pH-aware protonation (PDB2PQR + PROPKA -> fallback PDBFixer -> fallback OpenBabel)
+    protonation_method = 'none'
+    if add_hydrogens:
+        protonated = False
+        # 3a) PDB2PQR + PROPKA
+        with tempfile.TemporaryDirectory(prefix='df_prep_rec_') as td:
+            in_pdb = Path(td) / 'in.pdb'
+            out_pqr = Path(td) / 'out.pqr'
+            out_pdb = Path(td) / 'out.pdb'
+            in_pdb.write_text(current_pdb, encoding='utf-8')
+            try:
+                res = subprocess.run(
+                    [
+                        sys.executable, '-m', 'pdb2pqr',
+                        '--ff=AMBER',
+                        '--titration-state-method=propka',
+                        f'--with-ph={ph:.2f}',
+                        '--keep-chain',
+                        '--drop-water',
+                        '--pdb-output', str(out_pdb),
+                        str(in_pdb),
+                        str(out_pqr),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                    shell=False,
+                )
+                if res.returncode == 0 and out_pdb.exists() and out_pdb.stat().st_size > 100:
+                    cand = out_pdb.read_text(encoding='utf-8', errors='replace')
+                    _, h_cand = _count_pdb_atoms(cand)
+                    if h_cand > 0:
+                        current_pdb = cand
+                        protonation_method = f'pdb2pqr_propka_ph{ph:.1f}'
+                        steps.append(protonation_method)
+                        protonated = True
+            except Exception as exc:
+                warnings.append(f'PDB2PQR/PROPKA fallback triggered: {str(exc)[:140]}')
+
+        # 3b) Fallback: PDBFixer.addMissingHydrogens(pH)
+        if not protonated:
+            try:
+                import io
+                from pdbfixer import PDBFixer
+                from openmm.app import PDBFile
+
+                fixer = PDBFixer(pdbfile=io.StringIO(current_pdb))
+                fixer.addMissingHydrogens(ph)
+                buf = io.StringIO()
+                PDBFile.writeFile(fixer.topology, fixer.positions, buf, keepIds=True)
+                cand = buf.getvalue()
+                _, h_cand = _count_pdb_atoms(cand)
+                if h_cand > 0:
+                    current_pdb = cand
+                    protonation_method = f'pdbfixer_ph{ph:.1f}'
+                    steps.append(protonation_method)
+                    protonated = True
+            except Exception as exc:
+                warnings.append(f'PDBFixer protonation skipped: {str(exc)[:140]}')
+
+        # 3c) Fallback: OpenBabel -p <ph>
+        if not protonated and shutil.which('obabel'):
+            try:
+                res = subprocess.run(
+                    ['obabel', '-ipdb', '-opdb', '-p', f'{ph:.2f}'],
+                    input=current_pdb,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                    shell=False,
+                )
+                if res.returncode == 0 and res.stdout.strip():
+                    current_pdb = res.stdout
+                    protonation_method = f'obabel_ph{ph:.1f}'
+                    steps.append(protonation_method)
+                    protonated = True
+            except Exception as exc:
+                warnings.append(f'OpenBabel protonation skipped: {str(exc)[:140]}')
+
+        if not protonated:
+            warnings.append('Could not add hydrogens with any available protonation backend.')
+
+    final_pdb = _merge_preserved_hetatms(current_pdb, preserved_hets)
+    heavy_after, h_after = _count_pdb_atoms(final_pdb)
+    stats.update({
+        'ph': ph,
+        'repaired_atoms': repaired_atoms,
+        'nonstandard_replaced': nonstandard_replaced,
+        'heavy_atoms_before': heavy_before,
+        'heavy_atoms_after': heavy_after,
+        'hydrogens_before': h_before,
+        'hydrogens_after': h_after,
+        'protonation_method': protonation_method,
+    })
+    return {
+        'prepared_pdb': final_pdb,
+        'stats': stats,
+        'steps': steps,
+        'warnings': warnings,
+    }
+
+
+def _load_ligands(text: str, ext: str):
+    from rdkit import Chem
+
+    e = (ext or 'sdf').lower().lstrip('.')
+    mols = []
+    if e in ('sdf', 'mol'):
+        suppl = Chem.SDMolSupplier()
+        suppl.SetData(text, sanitize=True, removeHs=False)
+        for m in suppl:
+            if m is not None:
+                mols.append(m)
+        if not mols:
+            m = Chem.MolFromMolBlock(text, sanitize=False, removeHs=False)
+            if m is not None:
+                try:
+                    Chem.SanitizeMol(m)
+                except Exception:
+                    m.UpdatePropertyCache(strict=False)
+                mols.append(m)
+    elif e == 'mol2':
+        m = Chem.MolFromMol2Block(text, sanitize=True, removeHs=False)
+        if m is None:
+            m = Chem.MolFromMol2Block(text, sanitize=False, removeHs=False)
+            if m is not None:
+                m.UpdatePropertyCache(strict=False)
+        if m is not None:
+            mols.append(m)
+    elif e == 'pdb':
+        m = Chem.MolFromPDBBlock(text, sanitize=True, removeHs=False)
+        if m is None:
+            m = Chem.MolFromPDBBlock(text, sanitize=False, removeHs=False)
+            if m is not None:
+                m.UpdatePropertyCache(strict=False)
+        if m is not None:
+            mols.append(m)
+    elif e in ('smi', 'smiles', 'txt'):
+        for idx, line in enumerate(text.splitlines(), 1):
+            s = line.strip()
+            if not s or s.startswith('#'):
+                continue
+            parts = s.split()
+            m = Chem.MolFromSmiles(parts[0])
+            if m is not None:
+                m.SetProp('_Name', parts[1] if len(parts) > 1 else f'ligand_{idx}')
+                mols.append(m)
+    return mols
+
+
+def _is_3d(mol) -> bool:
+    if mol.GetNumConformers() == 0:
+        return False
+    conf = mol.GetConformer()
+    zs = [abs(conf.GetAtomPosition(i).z) for i in range(mol.GetNumAtoms())]
+    return any(z > 1e-4 for z in zs)
+
+
+def prepare_ligand(payload: dict) -> dict:
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    from rdkit.Chem.MolStandardize import rdMolStandardize
+
+    lig_text = str(payload.get('ligand_data') or '')
+    lig_ext = str(payload.get('ligand_ext') or 'sdf')
+    if not lig_text.strip():
+        raise ValueError('ligand_data is required')
+
+    ph = max(1.0, min(13.0, float(payload.get('ph', 7.4))))
+    desalt = bool(payload.get('desalt', True))
+    standardize = bool(payload.get('standardize', True))
+    protonate = bool(payload.get('protonate', True))
+    generate_3d = bool(payload.get('generate_3d', False))
+    minimize = bool(payload.get('minimize', False))
+
+    mols = _load_ligands(lig_text, lig_ext)
+    if not mols:
+        raise ValueError(f'Could not parse ligand ({lig_ext}) with RDKit')
+
+    lfc = rdMolStandardize.LargestFragmentChooser()
+    obabel_bin = shutil.which('obabel')
+    steps: list[str] = []
+    warnings: list[str] = []
+    out_blocks: list[str] = []
+    salts_removed = 0
+    embedded_count = 0
+    minimized_count = 0
+    total_heavy = 0
+    total_h = 0
+    formal_charges: list[int] = []
+    protonation_method = 'none'
+
+    for idx, mol in enumerate(mols):
+        name = mol.GetProp('_Name') if mol.HasProp('_Name') and mol.GetProp('_Name').strip() else f'ligand_{idx + 1}'
+        had_3d = _is_3d(mol)
+
+        if desalt:
+            n_frags = len(Chem.GetMolFrags(mol))
+            if n_frags > 1:
+                mol = lfc.choose(mol)
+                salts_removed += n_frags - 1
+                if 'desalt_largest_fragment' not in steps:
+                    steps.append('desalt_largest_fragment')
+
+        if standardize:
+            try:
+                mol = rdMolStandardize.Cleanup(mol)
+                if 'rdkit_standardize' not in steps:
+                    steps.append('rdkit_standardize')
+            except Exception as exc:
+                warnings.append(f'{name}: standardization partial ({str(exc)[:100]})')
+
+        # Protonation at physiological pH via OpenBabel -p <ph> (preserving 3D coords if present)
+        if protonate:
+            did_obabel = False
+            if obabel_bin:
+                try:
+                    # Strip Hs before OpenBabel pH ionization so protonation is freshly assigned
+                    mol_noh = Chem.RemoveHs(mol)
+                    mol_noh.SetProp('_Name', name)
+                    sdf_in = Chem.MolToMolBlock(mol_noh)
+                    res = subprocess.run(
+                        [obabel_bin, '-isdf', '-osdf', '-p', f'{ph:.2f}'],
+                        input=sdf_in,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        check=False,
+                        shell=False,
+                    )
+                    if res.returncode == 0 and res.stdout.strip():
+                        m_ph = Chem.MolFromMolBlock(res.stdout, sanitize=True, removeHs=False)
+                        if m_ph is not None:
+                            mol = m_ph
+                            protonation_method = f'obabel_ph{ph:.1f}'
+                            if protonation_method not in steps:
+                                steps.append(protonation_method)
+                            did_obabel = True
+                except Exception as exc:
+                    warnings.append(f'{name}: OpenBabel pH fallback ({str(exc)[:100]})')
+            if not did_obabel:
+                mol = Chem.AddHs(mol, addCoords=had_3d)
+                protonation_method = 'rdkit_addhs'
+                if protonation_method not in steps:
+                    steps.append(protonation_method)
+
+        need_3d = generate_3d or not _is_3d(mol)
+        if need_3d:
+            mol = Chem.AddHs(mol, addCoords=False)
+            params = AllChem.ETKDGv3()
+            params.randomSeed = 42
+            rc = AllChem.EmbedMolecule(mol, params)
+            if rc != 0:
+                rc = AllChem.EmbedMolecule(mol, randomSeed=42)
+            if rc == 0:
+                embedded_count += 1
+                if 'etkdgv3_3d' not in steps:
+                    steps.append('etkdgv3_3d')
+                try:
+                    if AllChem.MMFFHasAllMoleculeParams(mol):
+                        AllChem.MMFFOptimizeMolecule(mol, mmffVariant='MMFF94s', maxIters=500)
+                    else:
+                        AllChem.UFFOptimizeMolecule(mol, maxIters=500)
+                    minimized_count += 1
+                    if 'mmff94s_minimize' not in steps:
+                        steps.append('mmff94s_minimize')
+                except Exception:
+                    pass
+            else:
+                warnings.append(f'{name}: 3D embedding failed')
+        elif minimize:
+            try:
+                if AllChem.MMFFHasAllMoleculeParams(mol):
+                    AllChem.MMFFOptimizeMolecule(mol, mmffVariant='MMFF94s', maxIters=500)
+                else:
+                    AllChem.UFFOptimizeMolecule(mol, maxIters=500)
+                minimized_count += 1
+                if 'mmff94s_minimize' not in steps:
+                    steps.append('mmff94s_minimize')
+            except Exception as exc:
+                warnings.append(f'{name}: minimization skipped ({str(exc)[:100]})')
+
+        mol.SetProp('_Name', name)
+        total_heavy += int(mol.GetNumHeavyAtoms())
+        total_h += int(mol.GetNumAtoms() - mol.GetNumHeavyAtoms())
+        formal_charges.append(int(Chem.GetFormalCharge(mol)))
+        out_blocks.append(Chem.MolToMolBlock(mol) + '$$$$\n')
+
+    return {
+        'prepared_sdf': ''.join(out_blocks),
+        'stats': {
+            'ph': ph,
+            'molecules_prepared': len(out_blocks),
+            'salts_removed': salts_removed,
+            'embedded_3d': embedded_count,
+            'minimized': minimized_count,
+            'heavy_atoms': total_heavy,
+            'hydrogens': total_h,
+            'formal_charges': formal_charges,
+            'protonation_method': protonation_method,
+        },
+        'steps': steps,
+        'warnings': warnings,
+    }
+
+
+def main() -> int:
+    payload = json.loads(sys.stdin.read())
+    mode = str(payload.get('mode') or '').strip()
+    if mode == 'status':
+        print(json.dumps({'capabilities': _check_capabilities()}))
+        return 0
+    if mode == 'receptor':
+        print(json.dumps(prepare_receptor(payload)))
+        return 0
+    if mode == 'ligand':
+        print(json.dumps(prepare_ligand(payload)))
+        return 0
+    raise ValueError(f'Unknown prep mode: {mode}')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

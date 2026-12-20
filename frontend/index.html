@@ -2372,6 +2372,13 @@ function requestVisualizationResize(){requestAnimationFrame(()=>{try{viewer?.plu
 // presentation concern; forcing 3D in Docking must not overwrite Pose preferences.
 let workspaceSubsection=null;
 function effectiveVisualizationMode(){return workspaceSubsection==='docking'?'3d':vizPrefs.mode}
+function setDockSubsection(sub){
+ const targetMode=sub==='pose'?'Pose review':'Docking project';
+ const btn=document.querySelector('.modebar button[data-mode="'+targetMode+'"]');
+ if(btn&&!btn.disabled){btn.click();return true;}
+ if(typeof syncWorkspaceSubsection==='function'){syncWorkspaceSubsection(targetMode);return true;}
+ return false;
+}
 function syncWorkspaceSubsection(projectMode){
  workspaceSubsection=projectMode==='Pose review'?'pose':'docking';
  const work=$('projectWork'),docking=workspaceSubsection==='docking';
@@ -6780,9 +6787,9 @@ async function showProjectJobs(){
    const meta=el('div');meta.append(el('strong',job.id.slice(0,8)+' · '+job.status));
    const sub=el('div','Folder: engine-jobs/'+(p.id||'project')+'/'+job.id+' · '+(job.updated_at||''));sub.style.cssText='font-size:11px;color:#52606d;';
    meta.append(sub);row.append(meta);
-   if(job.status==='succeeded'&&typeof importEngineOutput==='function'){
+   if(job.status==='succeeded'&&typeof applyEngineOutput==='function'){
     const loadBtn=el('button','Load poses');loadBtn.type='button';
-    loadBtn.onclick=()=>{importEngineOutput(job);$('modal')?.close?.();};row.append(loadBtn);
+    loadBtn.onclick=()=>{applyEngineOutput(job.id,job);$('modal')?.close?.();};row.append(loadBtn);
    }
    box.append(row);
   }

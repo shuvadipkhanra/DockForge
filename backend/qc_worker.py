@@ -649,7 +649,7 @@ def _check_stereochemistry(pmol, ref_mol) -> dict:
             Chem.AssignStereochemistry(mc, force=True, cleanIt=True)
         except Exception:
             pass
-        no_h = Chem.RemoveHs(mc)
+        no_h = Chem.RemoveHs(mc, sanitize=False)
         centers = Chem.FindMolChiralCenters(no_h, includeUnassigned=False)
         iso_smi = Chem.MolToSmiles(no_h, isomericSmiles=True, canonical=True)
         flat_smi = Chem.MolToSmiles(no_h, isomericSmiles=False, canonical=True)
@@ -675,21 +675,107 @@ def _check_stereochemistry(pmol, ref_mol) -> dict:
         return {'chirality_preserved': None, 'ref_chiral_centers': 0, 'pose_chiral_centers': 0}
 
 
+def _find_obabel_exe() -> str | None:
+    import shutil
+    from pathlib import Path
+    cand = Path(sys.executable).resolve().parent / 'obabel'
+    if cand.exists():
+        return str(cand)
+    return shutil.which('obabel')
+
+
+def _normalize_ligand_to_smiles(ligand_data: str, ligand_ext: str) -> tuple[str, str]:
+    """Extract a clean, kekulizable canonical isomeric SMILES from SDF/MOL2/PDB/PDBQT."""
+    import subprocess
+    from rdkit import Chem
+
+    name = 'unbiased_ligand'
+    ext = str(ligand_ext or 'sdf').lower().lstrip('.')
+
+    # Tier 1: Direct RDKit load + strict sanitization
+    mol = _load_rdkit_mol(ligand_data, ext)
+    if mol is not None:
+        if mol.HasProp('_Name') and mol.GetProp('_Name').strip():
+            name = mol.GetProp('_Name').strip()
+        try:
+            mc = Chem.Mol(mol)
+            Chem.SanitizeMol(mc)
+            if mc.GetNumConformers() > 0:
+                Chem.AssignStereochemistryFrom3D(mc, replaceExistingTags=True)
+            smi = Chem.MolToSmiles(Chem.RemoveHs(mc), isomericSmiles=True, canonical=True)
+            if Chem.MolFromSmiles(smi) is not None:
+                return smi, name
+        except Exception:
+            pass
+
+    # Tier 2: OpenBabel SYBYL/MOL2/PDB -> Kekule SDF or canonical SMILES
+    obabel = _find_obabel_exe()
+    if obabel:
+        in_fmt = ext if ext in ('sdf', 'mol', 'mol2', 'pdb', 'pdbqt') else 'sdf'
+        try:
+            res = subprocess.run(
+                [obabel, f'-i{in_fmt}', '-osdf'],
+                input=ligand_data.encode('utf-8'),
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                ob_mol = Chem.MolFromMolBlock(res.stdout.decode('utf-8', errors='replace'), sanitize=True, removeHs=False)
+                if ob_mol is not None:
+                    if ob_mol.GetNumConformers() > 0:
+                        Chem.AssignStereochemistryFrom3D(ob_mol, replaceExistingTags=True)
+                    smi = Chem.MolToSmiles(Chem.RemoveHs(ob_mol), isomericSmiles=True, canonical=True)
+                    if Chem.MolFromSmiles(smi) is not None:
+                        return smi, name
+        except Exception:
+            pass
+        try:
+            res = subprocess.run(
+                [obabel, f'-i{in_fmt}', '-ocan'],
+                input=ligand_data.encode('utf-8'),
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                first_line = res.stdout.decode('utf-8', errors='replace').strip().splitlines()[0]
+                smi = first_line.split()[0].strip()
+                if smi and Chem.MolFromSmiles(smi) is not None:
+                    return smi, name
+        except Exception:
+            pass
+
+    # Tier 3: RDKit 3D bond-order perception (rdDetermineBonds)
+    if mol is not None:
+        try:
+            from rdkit.Chem import rdDetermineBonds
+            rw = Chem.RWMol(mol)
+            for b in list(rw.GetBonds()):
+                b.SetBondType(Chem.BondType.SINGLE)
+                b.SetIsAromatic(False)
+            for a in rw.GetAtoms():
+                a.SetIsAromatic(False)
+            det = rw.GetMol()
+            rdDetermineBonds.DetermineBondOrders(det, charge=0)
+            Chem.SanitizeMol(det)
+            if det.GetNumConformers() > 0:
+                Chem.AssignStereochemistryFrom3D(det, replaceExistingTags=True)
+            smi = Chem.MolToSmiles(Chem.RemoveHs(det), isomericSmiles=True, canonical=True)
+            if Chem.MolFromSmiles(smi) is not None:
+                return smi, name
+        except Exception:
+            pass
+
+    raise ValueError('Could not kekulize or normalize reference ligand to canonical SMILES; try converting it to SDF first.')
+
+
 def _generate_unbiased_conformer(ligand_data: str, ligand_ext: str = 'sdf', seed: int = 42) -> dict:
     """Strip 3D crystal coordinates via canonical SMILES and embed a fresh ETKDGv3 + MMFF94 conformer."""
     from rdkit import Chem
     from rdkit.Chem import AllChem
 
-    mol = _load_rdkit_mol(ligand_data, ligand_ext)
-    if mol is None:
-        raise ValueError('Could not parse ligand structure for unbiased conformer generation')
-    name = mol.GetProp('_Name') if mol.HasProp('_Name') else 'unbiased_ligand'
-    try:
-        if mol.GetNumConformers() > 0:
-            Chem.AssignStereochemistryFrom3D(mol, replaceExistingTags=True)
-    except Exception:
-        pass
-    smi = Chem.MolToSmiles(Chem.RemoveHs(mol), isomericSmiles=True, canonical=True)
+    smi, name = _normalize_ligand_to_smiles(ligand_data, ligand_ext)
     fresh = Chem.MolFromSmiles(smi)
     if fresh is None:
         raise ValueError('Could not rebuild molecule from canonical SMILES')
@@ -723,7 +809,6 @@ def _generate_unbiased_conformer(ligand_data: str, ligand_ext: str = 'sdf', seed
         'method': f'etkdgv3_{ff_used}',
         'sdf_data': sdf_text,
     }
-
 
 def main() -> int:
     payload = json.loads(sys.stdin.read())

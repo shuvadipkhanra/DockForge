@@ -51,7 +51,7 @@ fi
 PROLIF_PY="${GNINA_STUDIO_PROLIF_PYTHON:-}"
 if [[ -z "${PROLIF_PY}" ]]; then
   CONDA_ROOT="$(dirname "$(dirname "${CONDA_PREFIX:-${HOME}/miniconda3/envs/gnina-studio}")")"
-  for candidate_py in "${CONDA_ROOT}/envs/Pocket2Mol/bin/python" "${HOME}/miniconda3/envs/Pocket2Mol/bin/python"; do
+  for candidate_py in "${CONDA_ROOT}/envs/dockforge-sci/bin/python" "${HOME}/miniconda3/envs/dockforge-sci/bin/python" "${CONDA_ROOT}/envs/Pocket2Mol/bin/python" "${HOME}/miniconda3/envs/Pocket2Mol/bin/python"; do
     if [[ -x "${candidate_py}" ]]; then
       PROLIF_PY="${candidate_py}"
       break

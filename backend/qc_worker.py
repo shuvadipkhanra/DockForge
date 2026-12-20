@@ -368,6 +368,117 @@ def _compute_ifp_recovery(receptor_pdb: str, pose_mol, ref_mol) -> dict | None:
 
 
 
+
+def _compute_pose_geometry(pose_mol) -> dict | None:
+    """PoseBusters-style intramolecular ligand geometry QC (bond lengths, angles, internal clashes, ring flatness)."""
+    if pose_mol is None or pose_mol.GetNumConformers() == 0:
+        return None
+    import numpy as np
+    from rdkit import Chem
+    from rdkit.Chem import rdDistGeom
+
+    mol = Chem.RemoveHs(Chem.Mol(pose_mol))
+    n = mol.GetNumAtoms()
+    if n < 2 or mol.GetNumConformers() == 0:
+        return None
+    conf = mol.GetConformer()
+    coords = np.array([[conf.GetAtomPosition(i).x, conf.GetAtomPosition(i).y, conf.GetAtomPosition(i).z] for i in range(n)], dtype=float)
+    pt = Chem.GetPeriodicTable()
+    cov_r = [float(pt.GetRcovalent(mol.GetAtomWithIdx(i).GetAtomicNum()) or 0.77) for i in range(n)]
+
+    try:
+        bm = rdDistGeom.GetMoleculeBoundsMatrix(mol)
+    except Exception:
+        bm = None
+
+    # 1) Bond length outliers (1-2 pairs)
+    bond_outliers = 0
+    for b in mol.GetBonds():
+        i, j = b.GetBeginAtomIdx(), b.GetEndAtomIdx()
+        d = float(np.linalg.norm(coords[i] - coords[j]))
+        if bm is not None:
+            lo, hi = (i, j) if i < j else (j, i)
+            lb, ub = float(bm[hi, lo]), float(bm[lo, hi])
+            if d < max(0.5, lb * 0.75) or d > ub * 1.25:
+                bond_outliers += 1
+        else:
+            r_sum = cov_r[i] + cov_r[j]
+            if d < 0.70 * r_sum or d > 1.35 * r_sum:
+                bond_outliers += 1
+
+    # 2) Bond angle / 1-3 distance outliers
+    angle_outliers = 0
+    if bm is not None:
+        seen_13 = set()
+        for atom in mol.GetAtoms():
+            nbrs = [nb.GetIdx() for nb in atom.GetNeighbors()]
+            for a_idx in range(len(nbrs)):
+                for b_idx in range(a_idx + 1, len(nbrs)):
+                    i, j = (nbrs[a_idx], nbrs[b_idx]) if nbrs[a_idx] < nbrs[b_idx] else (nbrs[b_idx], nbrs[a_idx])
+                    if (i, j) in seen_13:
+                        continue
+                    seen_13.add((i, j))
+                    d = float(np.linalg.norm(coords[i] - coords[j]))
+                    lb, ub = float(bm[j, i]), float(bm[i, j])
+                    if d < max(0.8, lb * 0.75) or d > ub * 1.25:
+                        angle_outliers += 1
+
+    # 3) Internal steric clashes (topological distance >= 4)
+    dmat = Chem.GetDistanceMatrix(mol)
+    internal_clashes = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            if dmat[i, j] >= 4:
+                d = float(np.linalg.norm(coords[i] - coords[j]))
+                if d < 0.70 * (cov_r[i] + cov_r[j]):
+                    internal_clashes += 1
+
+    # 4) Aromatic ring planarity (max out-of-plane deviation <= 0.25 A)
+    nonplanar_rings = 0
+    max_oop = 0.0
+    ring_count = 0
+    for ring in mol.GetRingInfo().AtomRings():
+        if len(ring) in (5, 6) and all(mol.GetAtomWithIdx(idx).GetIsAromatic() for idx in ring):
+            ring_count += 1
+            pts = coords[list(ring)]
+            centered = pts - pts.mean(axis=0)
+            _, _, vh = np.linalg.svd(centered, full_matrices=False)
+            normal = vh[-1]
+            oop = float(np.max(np.abs(centered @ normal)))
+            if oop > max_oop:
+                max_oop = oop
+            if oop > 0.25:
+                nonplanar_rings += 1
+
+    issues = []
+    if bond_outliers:
+        issues.append(f'{bond_outliers} bond length outlier(s)')
+    if angle_outliers:
+        issues.append(f'{angle_outliers} bond angle outlier(s)')
+    if internal_clashes:
+        issues.append(f'{internal_clashes} internal steric clash(es)')
+    if nonplanar_rings:
+        issues.append(f'{nonplanar_rings} non-planar aromatic ring(s) (max {max_oop:.2f} A)')
+
+    checks_passed = (
+        int(bond_outliers == 0)
+        + int(angle_outliers == 0)
+        + int(internal_clashes == 0)
+        + int(nonplanar_rings == 0)
+    )
+    status = 'pass' if checks_passed == 4 else ('fail' if (bond_outliers > 0 or internal_clashes > 0) else 'warn')
+    return {
+        'status': status,
+        'bond_length_outliers': bond_outliers,
+        'bond_angle_outliers': angle_outliers,
+        'internal_clashes': internal_clashes,
+        'nonplanar_rings': nonplanar_rings,
+        'max_ring_oop_angstrom': round(max_oop, 3) if ring_count > 0 else None,
+        'checks_passed': checks_passed,
+        'checks_total': 4,
+        'issues': issues,
+    }
+
 def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
     from rdkit.Chem import Descriptors, Lipinski, QED, rdMolDescriptors
 
@@ -463,6 +574,7 @@ def main() -> int:
             'clashes': _safe(lambda: _compute_clashes(rec, pose_mol), {'clash_count': 0, 'min_distance': None, 'worst_pair': None, 'status': 'warn'}),
             'rmsd': _safe(lambda: _compute_rmsd(pose_mol, ref_mol)) if ref_mol is not None else None,
             'ifp_recovery': _safe(lambda: _compute_ifp_recovery(rec, pose_mol, ref_mol)) if ref_mol is not None else None,
+            'geometry': _safe(lambda: _compute_pose_geometry(pose_mol)),
         }
         print(json.dumps(out))
         return 0

@@ -294,22 +294,39 @@ def _compute_rmsd(pose_mol, ref_mol) -> dict:
             return {'rmsd_angstrom': round(val, 3), 'method': 'symmetry_heavy_atom'}
     except Exception:
         pass
-    # 2) MCS fallback for differing atom order or minor protonation/tautomer differences
+    # 2) Symmetry-aware MCS fallback (handles differing atom order and MOL2/SDF bond-order perception)
     try:
         mcs = rdFMCS.FindMCS([p_noh, r_noh], timeout=3)
+        if mcs.numAtoms < min(p_noh.GetNumAtoms(), r_noh.GetNumAtoms()):
+            mcs_any = rdFMCS.FindMCS(
+                [p_noh, r_noh],
+                bondCompare=rdFMCS.BondCompare.CompareAny,
+                ringMatchesRingOnly=True,
+                timeout=3,
+            )
+            if mcs_any.numAtoms > mcs.numAtoms:
+                mcs = mcs_any
         if mcs.numAtoms >= 4:
             patt = Chem.MolFromSmarts(mcs.smartsString)
-            pm = p_noh.GetSubstructMatch(patt)
+            p_matches = p_noh.GetSubstructMatches(patt, uniquify=False, maxMatches=256)
             rm = r_noh.GetSubstructMatch(patt)
-            if pm and rm and len(pm) == len(rm):
+            if p_matches and rm:
                 pc = p_noh.GetConformer()
                 rc = r_noh.GetConformer()
-                sq = 0.0
-                for pi, ri in zip(pm, rm):
-                    dp = pc.GetAtomPosition(pi) - rc.GetAtomPosition(ri)
-                    sq += dp.x * dp.x + dp.y * dp.y + dp.z * dp.z
-                val = math.sqrt(sq / len(pm))
-                return {'rmsd_angstrom': round(val, 3), 'method': f'mcs_{len(pm)}_atoms'}
+                r_pts = [rc.GetAtomPosition(ri) for ri in rm]
+                best_sq = None
+                for pm in p_matches:
+                    if len(pm) != len(rm):
+                        continue
+                    sq = 0.0
+                    for pi, rp in zip(pm, r_pts):
+                        dp = pc.GetAtomPosition(pi) - rp
+                        sq += dp.x * dp.x + dp.y * dp.y + dp.z * dp.z
+                    if best_sq is None or sq < best_sq:
+                        best_sq = sq
+                if best_sq is not None:
+                    val = math.sqrt(best_sq / len(rm))
+                    return {'rmsd_angstrom': round(val, 3), 'method': f'mcs_sym_{len(rm)}_atoms'}
     except Exception:
         pass
     return {'rmsd_angstrom': None, 'method': 'mismatch'}

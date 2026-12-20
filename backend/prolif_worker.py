@@ -51,7 +51,10 @@ def _load_receptor(path: Path):
             mol,
             sanitizeOps=Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_PROPERTIES,
         )
-    mol = Chem.AddHs(mol, addCoords=True, addResidueInfo=True)
+    h_count = sum(1 for a in mol.GetAtoms() if a.GetAtomicNum() == 1)
+    heavy_count = mol.GetNumAtoms() - h_count
+    if heavy_count > 0 and h_count < max(10, int(heavy_count * 0.25)):
+        mol = Chem.AddHs(mol, addCoords=True, addResidueInfo=True)
 
     resnums = [
         atom.GetPDBResidueInfo().GetResidueNumber()

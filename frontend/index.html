@@ -1872,6 +1872,7 @@ function _syncMolRunFeedback(job,pct){
     if(!autoLoadedEngineJobs.has(job.id))await autoLoadEngineOutput(job);
     if(typeof setDockSubsection==='function')setDockSubsection('pose');
     if(typeof loadViewer==='function')loadViewer();
+    if(typeof scientificModeActive!=='undefined'&&scientificModeActive&&typeof prolifConfigured!=='undefined'&&prolifConfigured&&typeof runProlifAnalysis==='function')runProlifAnalysis({silent:true});
    });
    loadTop.className='primary';
    const chooseBtn=button('Choose pose',()=>{
@@ -2406,6 +2407,9 @@ function syncWorkspaceSubsection(projectMode){
  applyVisualizationMode();
  if(typeof syncSmartWorkspace==='function')syncSmartWorkspace();
  if(typeof syncPoseViewGating==='function')syncPoseViewGating();
+ if(!docking&&typeof scientificModeActive!=='undefined'&&scientificModeActive&&typeof prolifConfigured!=='undefined'&&prolifConfigured&&typeof runProlifAnalysis==='function'){
+  setTimeout(()=>runProlifAnalysis({silent:true}), 60);
+ }
 }
 function applyVisualizationMode(){
  const mode=effectiveVisualizationMode();$('visualPanels').dataset.mode=mode;if(typeof syncReviewInteractionsMode==='function')syncReviewInteractionsMode();

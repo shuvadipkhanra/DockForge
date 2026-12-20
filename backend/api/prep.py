@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import subprocess
+import threading
 import time
 import uuid
 
@@ -24,7 +25,7 @@ MAX_BATCH_ITEMS = 64
 MAX_STORED_JOBS = 20
 
 _BATCH_JOBS: dict[str, dict] = {}
-_BATCH_TASKS: dict[str, asyncio.Task] = {}
+_BATCH_THREADS: dict[str, threading.Thread] = {}
 
 
 def _now_hms() -> str:
@@ -49,7 +50,7 @@ def _prune_old_jobs() -> None:
     finished.sort()
     for _, jid in finished[: max(0, len(_BATCH_JOBS) - MAX_STORED_JOBS)]:
         _BATCH_JOBS.pop(jid, None)
-        _BATCH_TASKS.pop(jid, None)
+        _BATCH_THREADS.pop(jid, None)
 
 
 def _require_prep_python() -> Path:
@@ -132,7 +133,7 @@ def _snapshot_job(job: dict, include_data: bool = True) -> dict:
     }
 
 
-async def _run_batch_job(job_id: str, python_exe: Path) -> None:
+def _run_batch_job(job_id: str, python_exe: Path) -> None:
     job = _BATCH_JOBS.get(job_id)
     if job is None:
         return
@@ -149,7 +150,7 @@ async def _run_batch_job(job_id: str, python_exe: Path) -> None:
         job['logs'].append(f"[{_now_hms()}] Preparing {item['kind']} {item['name']}…")
         t0 = time.monotonic()
         try:
-            res = await asyncio.to_thread(_run_prep_worker, python_exe, item['worker_payload'])
+            res = _run_prep_worker(python_exe, item['worker_payload'])
             dt = round(time.monotonic() - t0, 2)
             item['duration_sec'] = dt
             item['stats'] = res.get('stats') or {}
@@ -376,7 +377,9 @@ async def prep_batch_start(request: Request):
         'logs': [f'[{_now_hms()}] Queued {len(items)} structure(s) for preparation.'],
     }
     _BATCH_JOBS[job_id] = job
-    _BATCH_TASKS[job_id] = asyncio.create_task(_run_batch_job(job_id, python_exe))
+    t = threading.Thread(target=_run_batch_job, args=(job_id, python_exe), daemon=True)
+    _BATCH_THREADS[job_id] = t
+    t.start()
     return _snapshot_job(job, include_data=False)
 
 

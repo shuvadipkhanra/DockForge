@@ -379,22 +379,45 @@ def _load_ligands(text: str, ext: str):
                 except Exception:
                     m.UpdatePropertyCache(strict=False)
                 mols.append(m)
-    elif e == 'mol2':
-        m = Chem.MolFromMol2Block(text, sanitize=True, removeHs=False)
-        if m is None:
-            m = Chem.MolFromMol2Block(text, sanitize=False, removeHs=False)
-            if m is not None:
-                m.UpdatePropertyCache(strict=False)
+    elif e in ('mol2', 'pdb'):
+        m = (
+            Chem.MolFromMol2Block(text, sanitize=True, removeHs=False)
+            if e == 'mol2'
+            else Chem.MolFromPDBBlock(text, sanitize=True, removeHs=False)
+        )
         if m is not None:
             mols.append(m)
-    elif e == 'pdb':
-        m = Chem.MolFromPDBBlock(text, sanitize=True, removeHs=False)
-        if m is None:
-            m = Chem.MolFromPDBBlock(text, sanitize=False, removeHs=False)
-            if m is not None:
-                m.UpdatePropertyCache(strict=False)
-        if m is not None:
-            mols.append(m)
+        else:
+            # OpenBabel natively perceives Tripos MOL2/PDB aromatic & amide bond orders into Kekule SDF
+            obabel_bin = shutil.which('obabel')
+            if obabel_bin:
+                try:
+                    res = subprocess.run(
+                        [obabel_bin, f'-i{e}', '-osdf'],
+                        input=text,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        check=False,
+                        shell=False,
+                    )
+                    if res.returncode == 0 and res.stdout.strip():
+                        suppl = Chem.SDMolSupplier()
+                        suppl.SetData(res.stdout, sanitize=True, removeHs=False)
+                        for om in suppl:
+                            if om is not None:
+                                mols.append(om)
+                except Exception:
+                    pass
+            if not mols:
+                m = (
+                    Chem.MolFromMol2Block(text, sanitize=False, removeHs=False)
+                    if e == 'mol2'
+                    else Chem.MolFromPDBBlock(text, sanitize=False, removeHs=False)
+                )
+                if m is not None:
+                    m.UpdatePropertyCache(strict=False)
+                    mols.append(m)
     elif e in ('smi', 'smiles', 'txt'):
         for idx, line in enumerate(text.splitlines(), 1):
             s = line.strip()
@@ -476,7 +499,7 @@ def prepare_ligand(payload: dict) -> dict:
             if obabel_bin:
                 try:
                     # Strip Hs before OpenBabel pH ionization so protonation is freshly assigned
-                    mol_noh = Chem.RemoveHs(mol)
+                    mol_noh = Chem.RemoveHs(mol, sanitize=False)
                     mol_noh.SetProp('_Name', name)
                     sdf_in = Chem.MolToMolBlock(mol_noh)
                     res = subprocess.run(

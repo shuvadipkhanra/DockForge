@@ -5487,7 +5487,7 @@ function openPrepModal(){
  if(!getRecs().length&&!getLigs().length){toast('Upload a receptor or ligand first to run structure preparation.');return;}
 
  const wrap=el('div');
- wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;width:100%;min-width:0;box-sizing:border-box;max-height:78vh;overflow-y:auto;align-items:start';
+ wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;width:100%;min-width:0;box-sizing:border-box;max-height:80vh;overflow-y:auto;align-items:start;padding-top:2px';
 
  const makeChk=(labelTxt, checked, disabled=false)=>{
   const lbl=el('label');
@@ -5542,7 +5542,7 @@ function openPrepModal(){
  addRecBtn.onclick=()=>addRecInput.click();
  recHead.append(el('strong','Receptor Preparation (Multi-Protein)'), addRecBtn, addRecInput);
  const recList=el('div');
- recList.style.cssText='max-height:92px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
+ recList.style.cssText='max-height:72px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
  const recPh=makePhRow('7.4');
  const cWater=makeChk('Strip crystallographic waters', true);
  const cSiteWater=makeChk('Keep binding-site waters (≤ 5 Å from reference)', false, !getRef());
@@ -5567,7 +5567,7 @@ function openPrepModal(){
  addLigBtn.onclick=()=>addLigInput.click();
  ligHead.append(el('strong','Ligand Preparation (Multi-Ligand)'), addLigBtn, addLigInput);
  const ligList=el('div');
- ligList.style.cssText='max-height:92px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
+ ligList.style.cssText='max-height:72px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
  const ligPh=makePhRow('7.4');
  const lDesalt=makeChk('Desalt / strip counterions (keep largest fragment)', true);
  const lStd=makeChk('Standardize valence & functional groups (RDKit)', true);
@@ -5612,7 +5612,7 @@ function openPrepModal(){
  monItems.style.cssText='display:grid;gap:4px;max-height:120px;overflow-y:auto';
 
  const monLog=el('pre','No batch run started yet.');
- monLog.style.cssText='margin:0;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;font-size:11px;line-height:1.45;max-height:110px;overflow-y:auto;white-space:pre-wrap;word-break:break-word';
+ monLog.style.cssText='margin:0;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;font-size:11px;line-height:1.45;max-height:88px;overflow-y:auto;white-space:pre-wrap;word-break:break-word';
 
  monBox.append(monHead, progTrack, monItems, monLog);
  wrap.append(monBox);

@@ -203,11 +203,45 @@ async def qc_redock_bench(request: Request):
             cleaned.append(entry)
     if not cleaned:
         raise HTTPException(422, 'Provide at least one valid pose entry')
+    cutoff = payload.get('cutoff_angstrom', 2.0)
+    try:
+        cutoff_val = max(1.0, min(5.0, float(cutoff)))
+    except (TypeError, ValueError):
+        cutoff_val = 2.0
     worker_payload = {
         'mode': 'redock_bench',
         'bench_name': str(payload.get('bench_name') or 'Cognate Re-Docking Bench')[:120],
         'reference_data': ref,
         'reference_ext': str(payload.get('reference_ext') or 'mol2')[:12],
+        'cutoff_angstrom': cutoff_val,
         'poses': cleaned,
+    }
+    rec_data = payload.get('receptor_data')
+    if isinstance(rec_data, str) and rec_data.strip():
+        worker_payload['receptor_data'] = rec_data
+    return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)
+
+
+@router.post('/qc/unbiased-conformer')
+async def qc_unbiased_conformer(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'Unbiased conformer request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    lig = payload.get('ligand_data')
+    if not isinstance(lig, str) or not lig.strip():
+        raise HTTPException(422, 'ligand_data is required')
+    try:
+        seed = int(payload.get('seed', 42))
+    except (TypeError, ValueError):
+        seed = 42
+    worker_payload = {
+        'mode': 'unbiased_conformer',
+        'ligand_data': lig,
+        'ligand_ext': str(payload.get('ligand_ext') or 'sdf')[:12],
+        'seed': seed,
     }
     return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)

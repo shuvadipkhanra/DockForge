@@ -544,9 +544,198 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
         'pains_alerts': pains_alerts,
     }
 
+
+_VDW_RADII = {
+    'C': 1.70, 'N': 1.55, 'O': 1.52, 'S': 1.80, 'P': 1.80,
+    'F': 1.47, 'CL': 1.75, 'BR': 1.85, 'I': 1.98, 'B': 1.92,
+    'SI': 2.10, 'SE': 1.90, 'FE': 2.00, 'ZN': 1.39, 'MG': 1.73,
+    'CA': 2.31, 'MN': 2.00, 'CU': 1.40, 'CO': 2.00, 'NA': 2.27, 'K': 2.75,
+}
+
+
+def _parse_receptor_heavy_atoms(receptor_data: str) -> list[tuple[float, float, float, float]]:
+    """Extract heavy-atom (x, y, z, vdw_radius) tuples from PDB/PDBQT text."""
+    atoms: list[tuple[float, float, float, float]] = []
+    if not receptor_data or not receptor_data.strip():
+        return atoms
+    for line in receptor_data.splitlines():
+        if not (line.startswith('ATOM  ') or line.startswith('HETATM')):
+            continue
+        if len(line) < 54:
+            continue
+        try:
+            x = float(line[30:38])
+            y = float(line[38:46])
+            z = float(line[46:54])
+        except ValueError:
+            continue
+        elem = line[76:78].strip().upper() if len(line) >= 78 else ''
+        if not elem:
+            atom_name = line[12:16].strip().upper()
+            elem = ''.join(ch for ch in atom_name if ch.isalpha())[:2]
+            if elem and elem[0] in ('C', 'N', 'O', 'S', 'P', 'H', 'F') and elem not in _VDW_RADII:
+                elem = elem[0]
+        if elem.startswith('H') or elem == 'D':
+            continue
+        rvdw = _VDW_RADII.get(elem, 1.70)
+        atoms.append((x, y, z, rvdw))
+    return atoms
+
+
+def _check_receptor_clashes(pmol, rec_atoms: list[tuple[float, float, float, float]]) -> dict:
+    """Flag ligand-receptor heavy-atom steric clashes where d_ij < 0.75 * (R_i + R_j)."""
+    if pmol is None or not rec_atoms:
+        return {'clash_count': None, 'min_vdw_ratio': None, 'clash_pass': None}
+    if pmol.GetNumConformers() == 0:
+        return {'clash_count': None, 'min_vdw_ratio': None, 'clash_pass': None}
+    conf = pmol.GetConformer()
+    lig_atoms = []
+    for atom in pmol.GetAtoms():
+        if atom.GetAtomicNum() <= 1:
+            continue
+        pos = conf.GetAtomPosition(atom.GetIdx())
+        sym = atom.GetSymbol().upper()
+        rvdw = _VDW_RADII.get(sym, 1.70)
+        lig_atoms.append((float(pos.x), float(pos.y), float(pos.z), rvdw))
+    if not lig_atoms:
+        return {'clash_count': None, 'min_vdw_ratio': None, 'clash_pass': None}
+
+    xs = [a[0] for a in lig_atoms]
+    ys = [a[1] for a in lig_atoms]
+    zs = [a[2] for a in lig_atoms]
+    pad = 4.5
+    min_x, max_x = min(xs) - pad, max(xs) + pad
+    min_y, max_y = min(ys) - pad, max(ys) + pad
+    min_z, max_z = min(zs) - pad, max(zs) + pad
+
+    nearby = [
+        ra for ra in rec_atoms
+        if min_x <= ra[0] <= max_x and min_y <= ra[1] <= max_y and min_z <= ra[2] <= max_z
+    ]
+    clash_count = 0
+    min_ratio = None
+    for lx, ly, lz, lr in lig_atoms:
+        for rx, ry, rz, rr in nearby:
+            dx = lx - rx
+            dy = ly - ry
+            dz = lz - rz
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 > 20.25:
+                continue
+            dist = d2 ** 0.5
+            ratio = dist / (lr + rr)
+            if min_ratio is None or ratio < min_ratio:
+                min_ratio = ratio
+            if ratio < 0.75:
+                clash_count += 1
+    return {
+        'clash_count': clash_count,
+        'min_vdw_ratio': round(float(min_ratio), 3) if min_ratio is not None else None,
+        'clash_pass': clash_count == 0,
+    }
+
+
+def _check_stereochemistry(pmol, ref_mol) -> dict:
+    """Verify tetrahedral (R/S) chirality and E/Z double-bond stereochemistry match reference."""
+    if pmol is None or ref_mol is None:
+        return {'chirality_preserved': None, 'ref_chiral_centers': 0, 'pose_chiral_centers': 0}
+    from rdkit import Chem
+
+    def _stereo_profile(m):
+        mc = Chem.Mol(m)
+        try:
+            if mc.GetNumConformers() > 0:
+                Chem.AssignStereochemistryFrom3D(mc, replaceExistingTags=True)
+            Chem.AssignStereochemistry(mc, force=True, cleanIt=True)
+        except Exception:
+            pass
+        no_h = Chem.RemoveHs(mc)
+        centers = Chem.FindMolChiralCenters(no_h, includeUnassigned=False)
+        iso_smi = Chem.MolToSmiles(no_h, isomericSmiles=True, canonical=True)
+        flat_smi = Chem.MolToSmiles(no_h, isomericSmiles=False, canonical=True)
+        return centers, iso_smi, flat_smi
+
+    try:
+        ref_centers, ref_iso, ref_flat = _stereo_profile(ref_mol)
+        pose_centers, pose_iso, pose_flat = _stereo_profile(pmol)
+        if not ref_centers and '/' not in ref_iso and '\\' not in ref_iso:
+            preserved = True
+        elif ref_flat == pose_flat:
+            preserved = (ref_iso == pose_iso)
+        else:
+            ref_tags = sorted(tag for _, tag in ref_centers)
+            pose_tags = sorted(tag for _, tag in pose_centers)
+            preserved = (ref_tags == pose_tags)
+        return {
+            'chirality_preserved': bool(preserved),
+            'ref_chiral_centers': len(ref_centers),
+            'pose_chiral_centers': len(pose_centers),
+        }
+    except Exception:
+        return {'chirality_preserved': None, 'ref_chiral_centers': 0, 'pose_chiral_centers': 0}
+
+
+def _generate_unbiased_conformer(ligand_data: str, ligand_ext: str = 'sdf', seed: int = 42) -> dict:
+    """Strip 3D crystal coordinates via canonical SMILES and embed a fresh ETKDGv3 + MMFF94 conformer."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    mol = _load_rdkit_mol(ligand_data, ligand_ext)
+    if mol is None:
+        raise ValueError('Could not parse ligand structure for unbiased conformer generation')
+    name = mol.GetProp('_Name') if mol.HasProp('_Name') else 'unbiased_ligand'
+    try:
+        if mol.GetNumConformers() > 0:
+            Chem.AssignStereochemistryFrom3D(mol, replaceExistingTags=True)
+    except Exception:
+        pass
+    smi = Chem.MolToSmiles(Chem.RemoveHs(mol), isomericSmiles=True, canonical=True)
+    fresh = Chem.MolFromSmiles(smi)
+    if fresh is None:
+        raise ValueError('Could not rebuild molecule from canonical SMILES')
+    mol3d = Chem.AddHs(fresh)
+    params = AllChem.ETKDGv3()
+    params.randomSeed = int(seed)
+    rc = AllChem.EmbedMolecule(mol3d, params)
+    if rc != 0:
+        params.useRandomCoords = True
+        rc = AllChem.EmbedMolecule(mol3d, params)
+    if rc != 0:
+        raise ValueError('ETKDGv3 3D conformer embedding failed')
+    ff_used = 'none'
+    try:
+        if AllChem.MMFFHasAllMoleculeParams(mol3d):
+            AllChem.MMFFOptimizeMolecule(mol3d, maxIters=200)
+            ff_used = 'mmff94'
+        else:
+            AllChem.UFFOptimizeMolecule(mol3d, maxIters=200)
+            ff_used = 'uff'
+    except Exception:
+        ff_used = 'none'
+    mol3d.SetProp('_Name', str(name)[:120])
+    mol3d.SetProp('Canonical_SMILES', smi)
+    sdf_text = Chem.MolToMolBlock(mol3d) + '\n$$$$\n'
+    return {
+        'ok': True,
+        'name': str(name)[:120],
+        'smiles': smi,
+        'seed': int(seed),
+        'method': f'etkdgv3_{ff_used}',
+        'sdf_data': sdf_text,
+    }
+
+
 def main() -> int:
     payload = json.loads(sys.stdin.read())
     mode = payload.get('mode')
+    if mode == 'unbiased_conformer':
+        lig_data = str(payload.get('ligand_data') or '')
+        lig_ext = str(payload.get('ligand_ext') or 'sdf')
+        seed = int(payload.get('seed') or 42)
+        if not lig_data.strip():
+            raise ValueError('ligand_data is required')
+        print(json.dumps(_generate_unbiased_conformer(lig_data, lig_ext, seed=seed)))
+        return 0
     if mode == 'redock_bench':
         ref_data = str(payload.get('reference_data') or '')
         ref_ext = str(payload.get('reference_ext') or 'mol2')
@@ -556,6 +745,10 @@ def main() -> int:
         poses = payload.get('poses')
         if not isinstance(poses, list) or not poses:
             raise ValueError('poses must be a non-empty list')
+        cutoff = float(payload.get('cutoff_angstrom') or 2.0)
+        cutoff = max(1.0, min(5.0, cutoff))
+        rec_data = str(payload.get('receptor_data') or '')
+        rec_atoms = _parse_receptor_heavy_atoms(rec_data) if rec_data.strip() else []
         records = []
         valid = []
         for idx, item in enumerate(poses[:500]):
@@ -568,6 +761,8 @@ def main() -> int:
             score = item.get('score')
             rmsd_val = None
             method = 'missing'
+            clash_info = {'clash_count': None, 'min_vdw_ratio': None, 'clash_pass': None}
+            stereo_info = {'chirality_preserved': None, 'ref_chiral_centers': 0, 'pose_chiral_centers': 0}
             if pdata.strip():
                 try:
                     pmol = _load_rdkit_mol(pdata, pext)
@@ -575,8 +770,22 @@ def main() -> int:
                     method = str(res.get('method') or 'symmetry_heavy_atom')
                     if isinstance(res.get('rmsd_angstrom'), (int, float)):
                         rmsd_val = round(float(res['rmsd_angstrom']), 3)
+                    if pmol is not None:
+                        clash_info = _check_receptor_clashes(pmol, rec_atoms)
+                        stereo_info = _check_stereochemistry(pmol, ref_mol)
                 except Exception:
                     method = 'error'
+            physics_pass = (clash_info['clash_pass'] is not False) and (stereo_info['chirality_preserved'] is not False)
+            if rmsd_val is None:
+                tier_verdict = 'no_data'
+            elif rmsd_val <= 2.0 and physics_pass:
+                tier_verdict = 'strict_pass'
+            elif rmsd_val <= 2.5 and physics_pass:
+                tier_verdict = 'accepted_pass'
+            elif rmsd_val <= cutoff and not physics_pass:
+                tier_verdict = 'physics_fail'
+            else:
+                tier_verdict = 'fail'
             rec = {
                 'id': pid,
                 'label': label,
@@ -584,7 +793,15 @@ def main() -> int:
                 'score': float(score) if isinstance(score, (int, float)) else None,
                 'rmsd_angstrom': rmsd_val,
                 'pass_2a': bool(rmsd_val is not None and rmsd_val <= 2.0),
+                'pass_25a': bool(rmsd_val is not None and rmsd_val <= 2.5),
                 'pass_3a': bool(rmsd_val is not None and rmsd_val <= 3.0),
+                'pass_cutoff': bool(rmsd_val is not None and rmsd_val <= cutoff and physics_pass),
+                'clash_count': clash_info['clash_count'],
+                'min_vdw_ratio': clash_info['min_vdw_ratio'],
+                'clash_pass': clash_info['clash_pass'],
+                'chirality_preserved': stereo_info['chirality_preserved'],
+                'physics_pass': physics_pass,
+                'tier_verdict': tier_verdict,
                 'method': method,
             }
             records.append(rec)
@@ -596,14 +813,24 @@ def main() -> int:
         best_rmsd = best['rmsd_angstrom'] if best else None
         n_valid = len(valid)
         sr_2a = round(100.0 * sum(1 for r in valid if r['pass_2a']) / n_valid, 1) if n_valid else None
+        sr_25a = round(100.0 * sum(1 for r in valid if r['pass_25a']) / n_valid, 1) if n_valid else None
         sr_3a = round(100.0 * sum(1 for r in valid if r['pass_3a']) / n_valid, 1) if n_valid else None
         if top1_rmsd is None or best_rmsd is None:
             diagnosis = 'no_data'
             recommendation = 'Verify docked pose coordinates and reference ligand atom connectivity.'
-        elif top1_rmsd <= 2.0:
+        elif top1_rmsd <= cutoff and top1['physics_pass']:
             diagnosis = 'success'
-            recommendation = 'Top-1 pose reproduces crystal binding mode (<= 2.0 A).'
-        elif best_rmsd <= 2.0:
+            tier_lbl = 'strict <= 2.0 A' if top1_rmsd <= 2.0 else f'accepted <= {cutoff:.1f} A'
+            recommendation = f'Top-1 pose reproduces crystal binding mode ({tier_lbl}) with clean physics.'
+        elif top1_rmsd <= cutoff and not top1['physics_pass']:
+            diagnosis = 'physics_fail'
+            reasons = []
+            if top1['clash_pass'] is False:
+                reasons.append(f"{top1['clash_count']} steric clash(es)")
+            if top1['chirality_preserved'] is False:
+                reasons.append('stereochemistry inversion')
+            recommendation = f"Top-1 RMSD is {top1_rmsd:.2f} A but failed physical plausibility ({', '.join(reasons)}); inspect pose."
+        elif best_rmsd <= cutoff:
             diagnosis = 'scoring_gap'
             recommendation = f"Sampling succeeded ({best['label']} at {best_rmsd:.2f} A), but scoring/CNN ranker missed Top-1; re-score or inspect pose stack."
         else:
@@ -614,12 +841,17 @@ def main() -> int:
             'summary': {
                 'total_poses': len(records),
                 'evaluated_poses': n_valid,
+                'cutoff_angstrom': round(cutoff, 2),
                 'top1_rmsd': top1_rmsd,
                 'best_rmsd': best_rmsd,
                 'best_pose_id': best['id'] if best else None,
                 'best_pose_label': best['label'] if best else None,
                 'success_rate_2a_pct': sr_2a,
+                'success_rate_25a_pct': sr_25a,
                 'success_rate_3a_pct': sr_3a,
+                'top1_physics_pass': top1['physics_pass'] if top1 else None,
+                'top1_tier_verdict': top1['tier_verdict'] if top1 else 'no_data',
+                'clash_checked': bool(rec_atoms),
                 'diagnosis': diagnosis,
                 'recommendation': recommendation,
             },

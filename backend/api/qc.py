@@ -5,6 +5,15 @@ from pathlib import Path
 import subprocess
 
 from fastapi import APIRouter, HTTPException, Request
+import threading
+from fastapi.responses import JSONResponse, PlainTextResponse
+from backend.api.projects import project_id as validate_project_id
+from backend.engine.redock_calibrate import (
+    CalibrationError,
+    RedockCalibrationStore,
+    export_calibration_csv,
+    make_engine_dock_fn,
+)
 
 from backend.api.projects import bounded_body, decode_json, require_json, write_guard
 from backend.api.prolif import _prolif_python
@@ -245,3 +254,94 @@ async def qc_unbiased_conformer(request: Request):
         'seed': seed,
     }
     return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)
+
+
+def _get_calibration_store(request: Request) -> RedockCalibrationStore:
+    store = getattr(request.app.state, 'redock_calibration_store', None)
+    if store is None:
+        screening = getattr(request.app.state, 'screening_store', None)
+        engine_jobs = getattr(request.app.state, 'engine_jobs', None)
+        if screening is not None and hasattr(screening, 'db_path'):
+            base_dir = Path(screening.db_path).parent
+        elif engine_jobs is not None and hasattr(engine_jobs, 'workspace'):
+            base_dir = Path(engine_jobs.workspace)
+        else:
+            base_dir = Path.cwd() / '.dockforge_state'
+        store = RedockCalibrationStore(base_dir / 'redock_calibrations.sqlite3')
+        request.app.state.redock_calibration_store = store
+    return store
+
+
+@router.post('/qc/redock-calibrate', status_code=201)
+async def create_redock_calibration(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    engine_jobs = getattr(request.app.state, 'engine_jobs', None)
+    if engine_jobs is None:
+        raise HTTPException(503, 'Docking engine store is not initialized')
+    raw = await bounded_body(request, MAX_BODY, 'Re-docking calibration request exceeds maximum size')
+    payload = decode_json(raw)
+    cal_store = _get_calibration_store(request)
+    try:
+        rec, runtime_inputs = await asyncio.to_thread(cal_store.create_calibration, payload)
+    except CalibrationError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+    dock_fn = make_engine_dock_fn(engine_jobs)
+    qc_fn = lambda wp: _run_qc_worker(python_exe, wp)
+
+    t = threading.Thread(
+        target=cal_store.execute_calibration,
+        args=(rec['id'], runtime_inputs),
+        kwargs={'dock_fn': dock_fn, 'qc_fn': qc_fn},
+        daemon=True,
+    )
+    t.start()
+    return rec
+
+
+@router.get('/qc/redock-calibrate')
+def list_redock_calibrations(request: Request, project_id_filter: str | None = None):
+    raw_pid = request.query_params.get('project_id') if project_id_filter is None else project_id_filter
+    if raw_pid is not None:
+        validate_project_id(raw_pid)
+    cal_store = _get_calibration_store(request)
+    return {'calibrations': cal_store.list(project_id=raw_pid)}
+
+
+@router.get('/qc/redock-calibrate/{calibration_id}')
+def get_redock_calibration(calibration_id: str, request: Request):
+    validate_project_id(calibration_id)
+    cal_store = _get_calibration_store(request)
+    rec = cal_store.get(calibration_id)
+    if rec is None:
+        raise HTTPException(404, 'Re-docking calibration not found')
+    return rec
+
+
+@router.get('/qc/redock-calibrate/{calibration_id}/report.json')
+def export_redock_calibration_json(calibration_id: str, request: Request):
+    validate_project_id(calibration_id)
+    cal_store = _get_calibration_store(request)
+    rec = cal_store.get(calibration_id)
+    if rec is None:
+        raise HTTPException(404, 'Re-docking calibration not found')
+    return JSONResponse(
+        content=rec,
+        headers={'Content-Disposition': f'attachment; filename="dockforge_redock_calibration_{calibration_id[:8]}.json"'},
+    )
+
+
+@router.get('/qc/redock-calibrate/{calibration_id}/report.csv')
+def export_redock_calibration_csv(calibration_id: str, request: Request):
+    validate_project_id(calibration_id)
+    cal_store = _get_calibration_store(request)
+    rec = cal_store.get(calibration_id)
+    if rec is None:
+        raise HTTPException(404, 'Re-docking calibration not found')
+    return PlainTextResponse(
+        export_calibration_csv(rec),
+        media_type='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="dockforge_redock_calibration_{calibration_id[:8]}.csv"'},
+    )

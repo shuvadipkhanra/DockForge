@@ -8233,7 +8233,7 @@ async function runMatrixDocking(){
  const r=await fetch('/api/v1/screening/matrix',{
   method:'POST',
   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-  body:JSON.stringify({project_id:p.id,name:$('matrixNameInput')?.value||'Selectivity Matrix',engine:$('vswEngineSelect')?.value||'gnina',receptors,ligands})
+  body:JSON.stringify({project_id:p.id,name:$('matrixNameInput')?.value||'Selectivity Matrix',engine:$('vswEngineSelect')?.value||$('vswModeSelect')?.value||'gnina',receptors,ligands})
  });
  const data=await r.json().catch(()=>({}));
  if(!r.ok){toast(data?.detail||'Matrix docking failed');return;}

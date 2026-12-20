@@ -8258,14 +8258,45 @@ async function pollActiveScreeningCampaign(){
 }
 
 let activeMatrixId=null,matrixPollTimer=null;
+function _mxUtf8ToBase64(str){
+ const bytes=new TextEncoder().encode(String(str||''));
+ let bin='';
+ for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return btoa(bin);
+}
+function _mxFileBase64(f){
+ if(!f)return '';
+ if(typeof f.data_base64==='string'&&f.data_base64.trim())return f.data_base64.trim();
+ if(typeof f.data==='string'&&f.data.trim())return _mxUtf8ToBase64(f.data);
+ return '';
+}
 function renderMatrixSelectors(){
  const recBox=$('matrixRecList'),ligBox=$('matrixLigList');
- if(!recBox||!ligBox||!p)return;
- const files=p.files||[];
- const recs=files.filter(f=>f.role==='receptor');
- const ligs=files.filter(f=>f.role==='ligands'||f.role==='output');
- recBox.innerHTML='<strong>Receptors ('+recs.length+')</strong><br>'+recs.map(f=>`<label style="display:block;font-size:12px"><input type="checkbox" class="mx-rec" value="${escapeHtml(f.id)}" checked> ${escapeHtml(f.name)}</label>`).join('');
- ligBox.innerHTML='<strong>Ligands ('+ligs.length+')</strong><br>'+ligs.map(f=>`<label style="display:block;font-size:12px"><input type="checkbox" class="mx-lig" value="${escapeHtml(f.id)}" checked> ${escapeHtml(f.name)}</label>`).join('');
+ if(!recBox||!ligBox)return;
+ const files=p?.files||[];
+ const recs=files.filter(f=>f&&f.role==='receptor');
+ const ligs=files.filter(f=>f&&f.role==='ligands');
+ const buildList=(box,title,items,cls)=>{
+  box.replaceChildren();
+  const hdr=el('strong',`${title} (${items.length})`);
+  box.append(hdr);
+  if(!items.length){
+   const empty=el('div','Load in Input tab first');
+   empty.style.fontSize='12px';empty.style.opacity='0.7';
+   box.append(empty);
+   return;
+  }
+  for(const f of items){
+   const lbl=document.createElement('label');
+   lbl.style.display='block';lbl.style.fontSize='12px';lbl.style.marginTop='3px';
+   const cb=document.createElement('input');
+   cb.type='checkbox';cb.className=cls;cb.value=String(f.id);cb.checked=true;
+   lbl.append(cb,document.createTextNode(' '+String(f.name||f.id)));
+   box.append(lbl);
+  }
+ };
+ buildList(recBox,'Receptors',recs,'mx-rec');
+ buildList(ligBox,'Ligands',ligs,'mx-lig');
 }
 function renderMatrixHeatmap(rec){
  const bar=$('matrixStatusBar'),wrap=$('matrixHeatmapWrap');
@@ -8300,25 +8331,50 @@ function renderMatrixHeatmap(rec){
  tbl.append(tbody);wrap.replaceChildren(tbl);
 }
 async function runMatrixDocking(){
- renderMatrixSelectors();
+ if(typeof sync==='function')sync();
  const files=p?.files||[];
  const recIds=[...document.querySelectorAll('.mx-rec:checked')].map(x=>x.value);
  const ligIds=[...document.querySelectorAll('.mx-lig:checked')].map(x=>x.value);
- const receptors=files.filter(f=>recIds.includes(f.id)).map(f=>({id:f.id,name:f.name}));
- const ligands=files.filter(f=>ligIds.includes(f.id)).map(f=>({id:f.id,name:f.name}));
+ const receptors=files.filter(f=>recIds.includes(String(f.id))).map(f=>({id:String(f.id),name:f.name,data_base64:_mxFileBase64(f)}));
+ const ligands=files.filter(f=>ligIds.includes(String(f.id))).map(f=>({id:String(f.id),name:f.name,data_base64:_mxFileBase64(f)}));
  if(!receptors.length||!ligands.length){toast('Select at least one receptor and one ligand for Matrix Docking.');return;}
- const r=await fetch('/api/v1/screening/matrix',{
-  method:'POST',
-  headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-  body:JSON.stringify({project_id:p.id,name:$('matrixNameInput')?.value||'Selectivity Matrix',engine:$('vswModeSelect')?.value||'gnina',receptors,ligands})
- });
- const data=await r.json().catch(()=>({}));
- if(!r.ok){toast(data?.detail||'Matrix docking failed');return;}
- activeMatrixId=data.matrix_id;
- renderMatrixHeatmap(data);
- toast('Matrix docking started ('+(data.counts?.total||0)+' cells).');
- clearTimeout(matrixPollTimer);
- matrixPollTimer=setTimeout(pollMatrixCampaign,3000);
+ const body={
+  project_id:p.id,
+  name:($('matrixNameInput')?.value||'Selectivity Matrix').trim()||'Selectivity Matrix',
+  engine:'gnina',
+  receptors,
+  ligands,
+ };
+ const boxMethod=p.config?.['Box / Reference / pocket method']||'Reference ligand';
+ if(boxMethod==='Reference ligand'){
+  const ref=(p.files||[]).find(f=>f&&f.role==='reference');
+  const b64=_mxFileBase64(ref);
+  if(ref&&b64)body.autobox_ligand={name:ref.name||'reference.sdf',data_base64:b64};
+  const pad=Number(p.config?.['Box / Autobox padding (Å)']);
+  if(Number.isFinite(pad)&&pad>0)body.autobox_add=pad;
+ }else{
+  const cx=Number(p.config?.['Box / Center X']),cy=Number(p.config?.['Box / Center Y']),cz=Number(p.config?.['Box / Center Z']);
+  const sx=Number(p.config?.['Box / Size X']),sy=Number(p.config?.['Box / Size Y']),sz=Number(p.config?.['Box / Size Z']);
+  if([cx,cy,cz,sx,sy,sz].every(Number.isFinite))body.box={center_x:cx,center_y:cy,center_z:cz,size_x:sx,size_y:sy,size_z:sz};
+ }
+ const btn=$('matrixRunBtn');
+ if(btn){btn.disabled=true;btn.textContent='Running…';}
+ try{
+  const r=await fetch('/api/v1/screening/matrix',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+   body:JSON.stringify(body)
+  });
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok){toast(data?.detail||'Matrix docking failed');return;}
+  activeMatrixId=data.matrix_id;
+  renderMatrixHeatmap(data);
+  toast('Matrix docking started ('+(data.counts?.total||0)+' cells).');
+  clearTimeout(matrixPollTimer);
+  matrixPollTimer=setTimeout(pollMatrixCampaign,3000);
+ }finally{
+  if(btn){btn.disabled=false;btn.textContent='Run Matrix';}
+ }
 }
 async function pollMatrixCampaign(){
  if(!activeMatrixId)return;

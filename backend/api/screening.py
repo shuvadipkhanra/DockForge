@@ -230,13 +230,21 @@ async def create_matrix_campaign(request: Request):
     if not isinstance(ligands, list) or not ligands:
         raise HTTPException(422, 'ligands must be a non-empty list')
     clean_recs = []
+    rec_b64 = {}
     for i, r in enumerate(receptors[:25]):
         if isinstance(r, dict) and str(r.get('name') or '').strip():
-            clean_recs.append({'id': str(r.get('id') or f'rec_{i}'), 'name': str(r['name']).strip()[:120]})
+            rid = str(r.get('id') or f'rec_{i}')
+            clean_recs.append({'id': rid, 'name': str(r['name']).strip()[:120]})
+            if isinstance(r.get('data_base64'), str) and r['data_base64'].strip():
+                rec_b64[rid] = r['data_base64'].strip()
     clean_ligs = []
+    lig_b64 = {}
     for i, l in enumerate(ligands[:100]):
         if isinstance(l, dict) and str(l.get('name') or '').strip():
-            clean_ligs.append({'id': str(l.get('id') or f'lig_{i}'), 'name': str(l['name']).strip()[:120]})
+            lid = str(l.get('id') or f'lig_{i}')
+            clean_ligs.append({'id': lid, 'name': str(l['name']).strip()[:120]})
+            if isinstance(l.get('data_base64'), str) and l['data_base64'].strip():
+                lig_b64[lid] = l['data_base64'].strip()
     if not clean_recs or not clean_ligs:
         raise HTTPException(422, 'Provide valid receptor and ligand entries')
 
@@ -249,17 +257,20 @@ async def create_matrix_campaign(request: Request):
             key = f"{r['id']}::{l['id']}"
             cid = None
             try:
-                camp = await asyncio.to_thread(
-                    store.create_campaign,
-                    {
-                        'project_id': pid,
-                        'name': f"{payload.get('name') or 'Matrix'} [{r['name']} × {l['name']}]"[:120],
-                        'mode': 'batch',
-                        'engine': engine,
-                        'receptor_name': r['name'],
-                        'ligands': [{'name': l['name'], 'smiles': l.get('smiles', '')}],
-                    },
-                )
+                camp_req = {
+                    'project_id': pid,
+                    'name': f"{payload.get('name') or 'Matrix'} [{r['name']} x {l['name']}]"[:120],
+                    'mode': 'batch',
+                    'receptor': {'name': r['name'], 'data_base64': rec_b64.get(r['id'], '')},
+                    'ligands': [{'name': l['name'], 'data_base64': lig_b64.get(l['id'], '')}],
+                }
+                if isinstance(payload.get('autobox_ligand'), dict):
+                    camp_req['autobox_ligand'] = payload['autobox_ligand']
+                if isinstance(payload.get('autobox_add'), (int, float)):
+                    camp_req['autobox_add'] = payload['autobox_add']
+                if isinstance(payload.get('box'), dict):
+                    camp_req['box'] = payload['box']
+                camp = await asyncio.to_thread(store.create_campaign, camp_req)
                 cid = camp.get('id')
                 if cid:
                     campaign_ids.append(cid)

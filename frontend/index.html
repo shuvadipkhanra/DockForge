@@ -4674,6 +4674,9 @@ function exportRedockBenchCsv(){
  URL.revokeObjectURL(url);
 }
 async function runRedockValidationBench(){
+ const bBtn=$('redockBenchRunBtn');
+ if(bBtn){bBtn.disabled=true;bBtn.textContent='Running…';}
+ try{
  if(!prolifConfigured){toast('Scientific QC runtime is not configured.');return null;}
  const ref=(p?.files||[]).find(f=>f.role==='reference'&&typeof f.data==='string'&&f.data.trim());
  if(!ref){toast('Upload a reference crystal ligand first.');return null;}
@@ -4715,6 +4718,9 @@ async function runRedockValidationBench(){
  _renderRedockBenchSummary(data);
  toast('Re-docking bench complete: '+data.summary.diagnosis);
  return data;
+ }finally{
+  if(bBtn){bBtn.disabled=false;bBtn.textContent='Run Validation Bench';}
+ }
 }
 async function runResultsRefRmsd(opts={}){
  if(!prolifConfigured){if(!opts.silent)toast('Scientific QC runtime is not configured.');return null;}
@@ -6197,6 +6203,9 @@ function syncQcUiVisibility(){
  if(typeof bindTriageControls==='function')bindTriageControls();
  const dBtn=$('descriptorsBtn');if(dBtn){dBtn.hidden=!(typeof prolifConfigured!=='undefined'&&prolifConfigured);if(!dBtn._descBound){dBtn._descBound=true;dBtn.onclick=()=>runResultsDescriptors();}}
  const rBtn=$('refRmsdBtn');if(rBtn){rBtn.hidden=!(typeof prolifConfigured!=='undefined'&&prolifConfigured);if(!rBtn._rmsdBound){rBtn._rmsdBound=true;rBtn.onclick=()=>runResultsRefRmsd({force:true});}}
+ const bBtn=$('redockBenchRunBtn');if(bBtn&&!bBtn._b){bBtn._b=true;bBtn.onclick=()=>runRedockValidationBench();}
+ const cBtn=$('redockBenchCsvBtn');if(cBtn&&!cBtn._b){cBtn._b=true;cBtn.onclick=()=>exportRedockBenchCsv();}
+ if(typeof _renderRedockBenchSummary==='function')_renderRedockBenchSummary(_lastRedockBench);
  const btn=$('runInputQcBtn');
  if(btn&&!btn._qcBound){btn._qcBound=true;btn.onclick=()=>runPreDockInputQc();}
  const bar=$('poseQcBar');
@@ -8328,6 +8337,7 @@ function bindMatrixControls(){
 if(typeof bindMatrixControls==='function')bindMatrixControls();
 async function refreshScreeningCampaigns(){
  if(typeof $!=='function')return;
+ if(typeof bindMatrixControls==='function')bindMatrixControls();
  loadVswPresets();
  syncVswModeUI();
  try{

@@ -5460,7 +5460,7 @@ function openPrepModal(){
  if(!rec&&!lig){toast('Upload a receptor or ligand first to run structure preparation.');return;}
 
  const wrap=el('div');
- wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;min-width:min(660px,88vw);max-width:780px;max-height:76vh;overflow-y:auto;align-items:start';
+ wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;width:100%;min-width:0;box-sizing:border-box;max-height:76vh;overflow-y:auto;align-items:start';
 
  const makeChk=(labelTxt, checked, disabled=false)=>{
   const lbl=el('label');
@@ -5484,7 +5484,7 @@ function openPrepModal(){
 
  // --- Receptor Prep Card ---
  const recBox=el('div');
- recBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc';
+ recBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc;min-width:0;box-sizing:border-box';
  const recHead=el('div');
  recHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
  recHead.append(el('strong','Receptor Preparation'), el('span', rec?rec.name:'No receptor loaded', 'muted'));
@@ -5541,7 +5541,7 @@ function openPrepModal(){
 
  // --- Ligand Prep Card ---
  const ligBox=el('div');
- ligBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc';
+ ligBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc;min-width:0;box-sizing:border-box';
  const ligHead=el('div');
  ligHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
  ligHead.append(el('strong','Ligand Preparation'), el('span', lig?lig.name:'No ligand loaded', 'muted'));
@@ -5598,6 +5598,8 @@ function openPrepModal(){
  wrap.append(note);
 
  modal('Structure Preparation (Receptor & Ligand)', wrap);
+ const dlg=$('modal');
+ if(dlg){dlg.style.width='min(760px, 92vw)';dlg.style.maxWidth='min(760px, 92vw)';dlg.addEventListener('close',()=>{dlg.style.width='';dlg.style.maxWidth='';},{once:true});}
 }
 
 function renderAutoQcStrip(state,items,errMsg){

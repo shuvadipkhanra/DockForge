@@ -64,17 +64,23 @@ def test_phase1_unbiased_conformer_and_physics_checks():
         [
             str(sci_py), '-c',
             (
-                "import json; from rdkit import Chem; from rdkit.Chem import AllChem; "
-                "m1 = Chem.AddHs(Chem.MolFromSmiles('C[C@H](N)C(=O)O')); "
-                "AllChem.EmbedMolecule(m1, AllChem.ETKDGv3()); "
-                "m2 = Chem.Mol(m1); conf = m2.GetConformer(); "
-                "for i in range(m2.GetNumAtoms()): "
-                "  p = conf.GetAtomPosition(i); conf.SetAtomPosition(i, (-p.x, p.y, p.z)); "
-                "m3 = Chem.Mol(m1); c3 = m3.GetConformer(); "
-                "for i in range(m3.GetNumAtoms()): "
-                "  p = c3.GetAtomPosition(i); c3.SetAtomPosition(i, (p.x + 2.2, p.y, p.z)); "
-                "p0 = m1.GetConformer().GetAtomPosition(0); "
-                "print(json.dumps({'ref': Chem.MolToMolBlock(m1), 'mirror': Chem.MolToMolBlock(m2), 'shifted': Chem.MolToMolBlock(m3), 'x0': p0.x, 'y0': p0.y, 'z0': p0.z}))"
+                "import json\n"
+                "from rdkit import Chem\n"
+                "from rdkit.Chem import AllChem\n"
+                "m1 = Chem.AddHs(Chem.MolFromSmiles('C[C@H](N)C(=O)O'))\n"
+                "AllChem.EmbedMolecule(m1, AllChem.ETKDGv3())\n"
+                "m2 = Chem.Mol(m1)\n"
+                "conf = m2.GetConformer()\n"
+                "for i in range(m2.GetNumAtoms()):\n"
+                "    p = conf.GetAtomPosition(i)\n"
+                "    conf.SetAtomPosition(i, (-p.x, p.y, p.z))\n"
+                "m3 = Chem.Mol(m1)\n"
+                "c3 = m3.GetConformer()\n"
+                "for i in range(m3.GetNumAtoms()):\n"
+                "    p = c3.GetAtomPosition(i)\n"
+                "    c3.SetAtomPosition(i, (p.x + 2.2, p.y, p.z))\n"
+                "p0 = m1.GetConformer().GetAtomPosition(0)\n"
+                "print(json.dumps({'ref': Chem.MolToMolBlock(m1), 'mirror': Chem.MolToMolBlock(m2), 'shifted': Chem.MolToMolBlock(m3), 'x0': p0.x, 'y0': p0.y, 'z0': p0.z}))\n"
             ),
         ],
         capture_output=True, text=True, check=True,

@@ -61,6 +61,7 @@ excluded_review_tests=(
   tests/test_qc_api.py
   tests/test_matrix_api.py
   tests/test_redock_bench_api.py
+  tests/test_redock_calibrate_api.py
   tests/test_prep_api.py
   tests/test_depict_api.py
   tests/test_multi_engine_stage1.py

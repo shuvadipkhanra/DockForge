@@ -730,6 +730,8 @@ function loadProject(q,legacy=false){
  p=q;if(legacy)p.updated=0;p.library=Array.isArray(p.library)?p.library:[];p.rankMetric=p.rankMetric||'CNNscore';
  resetProjectState();renderAll();$('saveState').textContent=legacy?'Browser copy · save to workspace':'Saved to workspace';
  if(!legacy)try{rememberStartupProject(p.id)}catch{}
+ if(typeof qcLastAutoSig!=='undefined')qcLastAutoSig='';
+ if(typeof scheduleAutoInputQc==='function')scheduleAutoInputQc(150);
 }
 function resetProjectState(){
  if(typeof closeReviewPreview==='function')closeReviewPreview();
@@ -5466,7 +5468,7 @@ function scheduleAutoInputQc(delayMs=350){
  renderAutoQcStrip('loading');
  qcInputDebounceTimer=setTimeout(()=>{
   qcInputDebounceTimer=null;
-  if(typeof runInputQc==='function')runInputQc({silent:true});
+  if(typeof runPreDockInputQc==='function')runPreDockInputQc();
  },delayMs);
 }
 if(typeof $==='function'&&$('autoQcToggleBtn')){
@@ -5479,7 +5481,7 @@ if(typeof $==='function'&&$('autoQcToggleBtn')){
  };
 }
 if(typeof $==='function'&&$('autoQcRecheckBtn')){
- $('autoQcRecheckBtn').onclick=()=>{if(typeof runInputQc==='function')runInputQc({silent:false});};
+ $('autoQcRecheckBtn').onclick=()=>{qcLastAutoSig='';if(typeof runPreDockInputQc==='function')runPreDockInputQc();};
 }
 function formatInputQcItems(data){
  const items=[];

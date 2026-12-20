@@ -63,6 +63,25 @@ def _evaluate_rdkit_triage(mol, prefilter):
     return props, 'passed', ''
 
 
+def _obabel_mol2_to_sdf(block: str) -> str:
+    import shutil, subprocess
+    obabel = shutil.which('obabel') or '/usr/bin/obabel'
+    try:
+        done = subprocess.run(
+            [obabel, '-imol2', '-osdf'],
+            input=block,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if done.returncode == 0 and done.stdout.strip():
+            return done.stdout
+    except Exception:
+        pass
+    return ''
+
+
 def _parse_block_to_mol_and_sdf(Chem, name: str, block: str):
     if '@<TRIPOS>MOLECULE' in block:
         mol = Chem.MolFromMol2Block(block, sanitize=True, removeHs=False)
@@ -73,6 +92,10 @@ def _parse_block_to_mol_and_sdf(Chem, name: str, block: str):
                     Chem.SanitizeMol(mol)
                 except Exception:
                     mol = None
+        if mol is None:
+            converted = _obabel_mol2_to_sdf(block)
+            if converted:
+                mol = Chem.MolFromMolBlock(converted, sanitize=True, removeHs=False)
         if mol is None:
             return None, name, ''
         lines = block.splitlines()

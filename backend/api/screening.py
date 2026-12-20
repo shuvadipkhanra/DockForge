@@ -1,3 +1,4 @@
+import base64
 """Virtual Screening & Multi-Ligand Batch Queue REST API."""
 import asyncio
 from pathlib import Path
@@ -257,12 +258,19 @@ async def create_matrix_campaign(request: Request):
             key = f"{r['id']}::{l['id']}"
             cid = None
             try:
+                raw_rec_b64 = rec_b64.get(r['id'], '')
+                raw_lig_b64 = lig_b64.get(l['id'], '')
+                if not raw_rec_b64 or not raw_lig_b64:
+                    raise RuntimeError('metadata_only_stub')
+                lig_text = base64.b64decode(raw_lig_b64).decode('utf-8', errors='replace')
                 camp_req = {
                     'project_id': pid,
                     'name': f"{payload.get('name') or 'Matrix'} [{r['name']} x {l['name']}]"[:120],
                     'mode': 'batch',
-                    'receptor': {'name': r['name'], 'data_base64': rec_b64.get(r['id'], '')},
-                    'ligands': [{'name': l['name'], 'data_base64': lig_b64.get(l['id'], '')}],
+                    'engine': engine,
+                    'prefilter': {'enabled': False},
+                    'receptor': {'name': r['name'], 'data_base64': raw_rec_b64},
+                    'ligand_sdf': lig_text,
                 }
                 if isinstance(payload.get('autobox_ligand'), dict):
                     camp_req['autobox_ligand'] = payload['autobox_ligand']
@@ -319,10 +327,11 @@ def get_matrix_campaign(matrix_id: str, request: Request):
         cst = str(camp.get('status') or 'queued').lower()
         if cst in ('completed', 'succeeded', 'done'):
             cell['status'] = 'completed'
-            hits = camp.get('hits') or camp.get('results') or []
+            hits = camp.get('ligands') or camp.get('hits') or camp.get('results') or []
             if hits and isinstance(hits, list):
-                for field in ('affinity', 'score', 'cnn_affinity', 'energy'):
-                    val = hits[0].get(field) if isinstance(hits[0], dict) else None
+                first = hits[0] if isinstance(hits[0], dict) else {}
+                for field in ('tier3_score', 'tier2_score', 'tier1_score', 'affinity', 'best_score', 'score', 'cnn_affinity', 'energy'):
+                    val = first.get(field)
                     if isinstance(val, (int, float)):
                         cell['score'] = float(val)
                         break

@@ -8317,7 +8317,7 @@ function renderMatrixHeatmap(rec){
   const tr=el('tr');tr.append(el('td',l.name));
   for(const r of receptors){
    const cell=cells[r.id+'::'+l.id]||{};
-   const td=el('td',cell.score!=null?Number(cell.score).toFixed(2):(cell.status||'queued'));
+   const td=el('td',cell.score!=null?Number(cell.score).toFixed(2):(cell.status||'queued'));if(cell.error)td.title=cell.error;
    if(typeof cell.score==='number'){
     const intensity=Math.max(0.12,Math.min(0.55,Math.abs(cell.score)/14));
     td.style.background=cell.score<=-7?`rgba(22,163,74,${intensity})`:`rgba(234,179,8,${intensity})`;

@@ -11,10 +11,11 @@ BASE = 'http://127.0.0.1:8505'
 HEADERS = {'Content-Type': 'application/json', 'X-Studio-Request': 'review-project'}
 
 
-def test_redock_bench_sampling_gap_and_csv_ready():
+def test_redock_bench_sampling_gap_and_csv_ready(monkeypatch):
     sci_py = Path.home() / 'miniconda3' / 'envs' / 'dockforge-sci' / 'bin' / 'python'
     if not sci_py.exists():
         pytest.skip('dockforge-sci python environment not present')
+    monkeypatch.setenv('GNINA_STUDIO_PROLIF_PYTHON', str(sci_py))
     mol_script = (
         "from rdkit import Chem; from rdkit.Chem import AllChem; import json; "
         "m = Chem.MolFromSmiles('c1ccccc1O'); m = Chem.AddHs(m); AllChem.EmbedMolecule(m, AllChem.ETKDGv3()); "

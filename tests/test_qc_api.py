@@ -1,4 +1,5 @@
 """Tests for Scientific QC endpoints (/api/v1/qc/inputs and /api/v1/qc/pose)."""
+import pytest
 import stat
 from fastapi.testclient import TestClient
 

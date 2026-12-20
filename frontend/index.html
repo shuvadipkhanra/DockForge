@@ -4584,7 +4584,7 @@ async function runResultsDescriptors(){
   if(btn){btn.disabled=false;btn.textContent='Descriptors';}
  }
 }
-let _lastAutoRmsdSig='';
+var _lastAutoRmsdSig='';
 function _extractRowPoseIndex(row, fallbackZeroIdx){
  if(!row||typeof row!=='object')return fallbackZeroIdx;
  const key=Object.keys(row).find(k=>/^(pose|mode|record|rank|model)$/i.test(k.trim()));
@@ -4648,7 +4648,7 @@ function maybeAutoRunResultsRefRmsd(){
  _lastAutoRmsdSig=sig;
  void runResultsRefRmsd({silent:true});
 }
-let _lastRedockBench=null;
+var _lastRedockBench=null;
 function _renderRedockBenchSummary(payload){
  const elOut=$('redockBenchSummary');
  if(!elOut)return;

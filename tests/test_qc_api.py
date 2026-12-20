@@ -102,7 +102,7 @@ def test_qc_worker_descriptors_and_pains():
 
 
 def test_qc_rmsd_batch_validation_and_scoring_gap(monkeypatch):
-    import shutil
+    from pathlib import Path
     sci_py = Path.home() / 'miniconda3' / 'envs' / 'dockforge-sci' / 'bin' / 'python'
     if not sci_py.exists():
         pytest.skip('dockforge-sci python environment not present')

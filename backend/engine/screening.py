@@ -315,12 +315,12 @@ def prepare_and_triage_ligands(
         for idx, (name, block) in enumerate(blocks, start=1):
             if rdkit_ok:
                 if '@<TRIPOS>MOLECULE' in block:
-                mol = Chem.MolFromMol2Block(block, sanitize=True, removeHs=False)
-                if mol is not None:
-                    mol.SetProp('_Name', name)
-                    block = Chem.MolToMolBlock(mol) + '\n$$$$\n'
-            else:
-                mol = Chem.MolFromMolBlock(block, sanitize=True, removeHs=False)
+                    mol = Chem.MolFromMol2Block(block, sanitize=True, removeHs=False)
+                    if mol is not None:
+                        mol.SetProp('_Name', name)
+                        block = Chem.MolToMolBlock(mol) + '\n$$$$\n'
+                else:
+                    mol = Chem.MolFromMolBlock(block, sanitize=True, removeHs=False)
                 if mol is None:
                     ligands.append({
                         'idx': idx, 'name': name, 'smiles': '', 'sdf_text': '',

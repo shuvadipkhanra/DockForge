@@ -1,4 +1,5 @@
 """Isolated RDKit 2D SMILES-to-SVG depiction worker."""
+from __future__ import annotations
 import json
 import sys
 

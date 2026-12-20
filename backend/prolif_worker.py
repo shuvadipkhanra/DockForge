@@ -3,6 +3,7 @@
 This module is never imported by the gnina-studio FastAPI process; it runs only
 inside the owner-configured ProLIF Python interpreter in a sanitized subprocess.
 """
+from __future__ import annotations
 import argparse
 import gzip
 from html import escape

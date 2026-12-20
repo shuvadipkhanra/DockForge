@@ -1,4 +1,5 @@
 """Subprocess worker for Stage 0 RDKit ligand triage and 3D conformer generation."""
+from __future__ import annotations
 import json
 import sys
 

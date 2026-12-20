@@ -1,6 +1,7 @@
 """Isolated RDKit/ProLIF scientific QC worker for DockForge.
 Never imported by the FastAPI process; executed via subprocess only.
 """
+from __future__ import annotations
 import json
 import math
 import sys

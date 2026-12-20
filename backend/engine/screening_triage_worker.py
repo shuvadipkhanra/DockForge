@@ -63,6 +63,34 @@ def _evaluate_rdkit_triage(mol, prefilter):
     return props, 'passed', ''
 
 
+def _parse_block_to_mol_and_sdf(Chem, name: str, block: str):
+    if '@<TRIPOS>MOLECULE' in block:
+        mol = Chem.MolFromMol2Block(block, sanitize=True, removeHs=False)
+        if mol is None:
+            mol = Chem.MolFromMol2Block(block, sanitize=False, removeHs=False)
+            if mol is not None:
+                try:
+                    Chem.SanitizeMol(mol)
+                except Exception:
+                    mol = None
+        if mol is None:
+            return None, name, ''
+        lines = block.splitlines()
+        mol2_name = ''
+        for i, ln in enumerate(lines):
+            if ln.strip() == '@<TRIPOS>MOLECULE' and i + 1 < len(lines):
+                cand = lines[i + 1].strip()
+                if cand and not cand.startswith('#'):
+                    mol2_name = cand[:120]
+                break
+        clean_name = mol2_name or (name if not name.startswith('#') else 'mol2_ligand')
+        mol.SetProp('_Name', clean_name)
+        sdf_out = Chem.MolToMolBlock(mol) + '\n$$$$\n'
+        return mol, clean_name, sdf_out
+    mol = Chem.MolFromMolBlock(block, sanitize=True, removeHs=False)
+    return mol, name, block
+
+
 def main() -> int:
     from rdkit import Chem
     from rdkit.Chem import AllChem
@@ -117,11 +145,12 @@ def main() -> int:
     elif sdf_blocks:
         for idx, pair in enumerate(sdf_blocks, start=1):
             name, block = pair[0], pair[1]
-            mol = Chem.MolFromMolBlock(block, sanitize=True, removeHs=False)
+            mol, clean_name, sdf_out = _parse_block_to_mol_and_sdf(Chem, name, block)
             if mol is None:
+                fmt = 'MOL2' if '@<TRIPOS>MOLECULE' in block else 'SDF'
                 ligands.append({
-                    'idx': idx, 'name': name, 'smiles': '', 'sdf_text': '',
-                    'triage_status': 'filtered', 'triage_reason': 'Unparseable SDF molecule',
+                    'idx': idx, 'name': clean_name, 'smiles': '', 'sdf_text': '',
+                    'triage_status': 'filtered', 'triage_reason': f'Unparseable {fmt} molecule',
                     'mw': None, 'clogp': None, 'hbd': None, 'hba': None,
                     'tpsa': None, 'rotatable_bonds': None, 'pains_alert': '',
                 })
@@ -129,7 +158,7 @@ def main() -> int:
             smi = Chem.MolToSmiles(Chem.RemoveHs(mol))
             props, t_status, t_reason = _evaluate_rdkit_triage(mol, pf)
             ligands.append({
-                'idx': idx, 'name': name, 'smiles': smi, 'sdf_text': block,
+                'idx': idx, 'name': clean_name, 'smiles': smi, 'sdf_text': sdf_out,
                 'triage_status': t_status, 'triage_reason': t_reason,
                 **props,
             })

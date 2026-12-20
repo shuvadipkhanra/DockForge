@@ -106,11 +106,26 @@ def default_vsw_preset(hardware: dict | None = None) -> dict:
 
 
 def _split_sdf_blocks(sdf_text: str) -> list[tuple[str, str]]:
-    """Split a multi-record SDF into [(name, sdf_block), ...]."""
+    """Split a multi-record SDF or Tripos MOL2 text into [(name, block), ...]."""
     out: list[tuple[str, str]] = []
+    if '@<TRIPOS>MOLECULE' in sdf_text and '$$$$' not in sdf_text:
+        parts = sdf_text.split('@<TRIPOS>MOLECULE')
+        for idx, chunk in enumerate(parts[1:], start=1):
+            body = chunk.strip('\r\n')
+            if not body.strip():
+                continue
+            lines = body.splitlines()
+            mol_name = lines[0].strip() if lines else ''
+            name = (mol_name if mol_name and not mol_name.startswith('#') else f'lig_{idx}')[:120]
+            out.append((name, '@<TRIPOS>MOLECULE\n' + body + '\n'))
+        return out
     for idx, raw in enumerate(sdf_text.split('$$$$'), start=1):
         block = raw.strip('\r\n')
         if not block.strip():
+            continue
+        if '@<TRIPOS>MOLECULE' in block:
+            for m_name, m_block in _split_sdf_blocks(block):
+                out.append((m_name, m_block))
             continue
         first_line = block.splitlines()[0].strip() if block.splitlines() else ''
         name = (first_line or f'lig_{idx}')[:120]
@@ -299,6 +314,12 @@ def prepare_and_triage_ligands(
                 return ext
         for idx, (name, block) in enumerate(blocks, start=1):
             if rdkit_ok:
+                if '@<TRIPOS>MOLECULE' in block:
+                mol = Chem.MolFromMol2Block(block, sanitize=True, removeHs=False)
+                if mol is not None:
+                    mol.SetProp('_Name', name)
+                    block = Chem.MolToMolBlock(mol) + '\n$$$$\n'
+            else:
                 mol = Chem.MolFromMolBlock(block, sanitize=True, removeHs=False)
                 if mol is None:
                     ligands.append({

@@ -16,7 +16,7 @@ def test_matrix_create_poll_and_export_csv(tmp_path):
             '/api/v1/screening/matrix',
             headers=HEADERS,
             json={
-                'project_id': 'proj-matrix-1',
+                'project_id': '11111111-1111-4111-8111-111111111111',
                 'name': 'Kinase Selectivity',
                 'engine': 'gnina',
                 'receptors': [

@@ -547,6 +547,85 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
 def main() -> int:
     payload = json.loads(sys.stdin.read())
     mode = payload.get('mode')
+    if mode == 'redock_bench':
+        ref_data = str(payload.get('reference_data') or '')
+        ref_ext = str(payload.get('reference_ext') or 'mol2')
+        ref_mol = _load_rdkit_mol(ref_data, ref_ext) if ref_data.strip() else None
+        if ref_mol is None:
+            raise ValueError('Could not parse reference crystal ligand')
+        poses = payload.get('poses')
+        if not isinstance(poses, list) or not poses:
+            raise ValueError('poses must be a non-empty list')
+        records = []
+        valid = []
+        for idx, item in enumerate(poses[:500]):
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get('id') or f'pose_{idx + 1}').strip()[:120]
+            label = str(item.get('label') or pid).strip()[:120]
+            pdata = str(item.get('data') or '')
+            pext = str(item.get('ext') or 'sdf')
+            score = item.get('score')
+            rmsd_val = None
+            method = 'missing'
+            if pdata.strip():
+                try:
+                    pmol = _load_rdkit_mol(pdata, pext)
+                    res = _compute_rmsd(pmol, ref_mol) if pmol is not None else {'rmsd_angstrom': None, 'method': 'parse_error'}
+                    method = str(res.get('method') or 'symmetry_heavy_atom')
+                    if isinstance(res.get('rmsd_angstrom'), (int, float)):
+                        rmsd_val = round(float(res['rmsd_angstrom']), 3)
+                except Exception:
+                    method = 'error'
+            rec = {
+                'id': pid,
+                'label': label,
+                'rank': idx + 1,
+                'score': float(score) if isinstance(score, (int, float)) else None,
+                'rmsd_angstrom': rmsd_val,
+                'pass_2a': bool(rmsd_val is not None and rmsd_val <= 2.0),
+                'pass_3a': bool(rmsd_val is not None and rmsd_val <= 3.0),
+                'method': method,
+            }
+            records.append(rec)
+            if rmsd_val is not None:
+                valid.append(rec)
+        top1 = records[0] if records else None
+        best = min(valid, key=lambda r: r['rmsd_angstrom']) if valid else None
+        top1_rmsd = top1['rmsd_angstrom'] if top1 else None
+        best_rmsd = best['rmsd_angstrom'] if best else None
+        n_valid = len(valid)
+        sr_2a = round(100.0 * sum(1 for r in valid if r['pass_2a']) / n_valid, 1) if n_valid else None
+        sr_3a = round(100.0 * sum(1 for r in valid if r['pass_3a']) / n_valid, 1) if n_valid else None
+        if top1_rmsd is None or best_rmsd is None:
+            diagnosis = 'no_data'
+            recommendation = 'Verify docked pose coordinates and reference ligand atom connectivity.'
+        elif top1_rmsd <= 2.0:
+            diagnosis = 'success'
+            recommendation = 'Top-1 pose reproduces crystal binding mode (<= 2.0 A).'
+        elif best_rmsd <= 2.0:
+            diagnosis = 'scoring_gap'
+            recommendation = f"Sampling succeeded ({best['label']} at {best_rmsd:.2f} A), but scoring/CNN ranker missed Top-1; re-score or inspect pose stack."
+        else:
+            diagnosis = 'sampling_gap'
+            recommendation = f"Sampling gap (best {best['label']} is {best_rmsd:.2f} A); increase exhaustiveness, autobox padding, or conformer sampling."
+        print(json.dumps({
+            'bench_name': str(payload.get('bench_name') or 'Cognate Re-Docking Bench')[:120],
+            'summary': {
+                'total_poses': len(records),
+                'evaluated_poses': n_valid,
+                'top1_rmsd': top1_rmsd,
+                'best_rmsd': best_rmsd,
+                'best_pose_id': best['id'] if best else None,
+                'best_pose_label': best['label'] if best else None,
+                'success_rate_2a_pct': sr_2a,
+                'success_rate_3a_pct': sr_3a,
+                'diagnosis': diagnosis,
+                'recommendation': recommendation,
+            },
+            'poses': records,
+        }))
+        return 0
     if mode == 'rmsd_batch':
         ref_data = str(payload.get('reference_data') or '')
         ref_ext = str(payload.get('reference_ext') or 'mol2')

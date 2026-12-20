@@ -168,3 +168,46 @@ async def qc_rmsd_batch(request: Request):
         'poses': cleaned,
     }
     return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)
+
+
+@router.post('/qc/redock-bench')
+async def qc_redock_bench(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'QC re-docking bench request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    ref = payload.get('reference_data')
+    if not isinstance(ref, str) or not ref.strip():
+        raise HTTPException(422, 'reference_data is required')
+    poses = payload.get('poses')
+    if not isinstance(poses, list) or not poses:
+        raise HTTPException(422, 'poses must be a non-empty list')
+    cleaned = []
+    for idx, item in enumerate(poses[:500]):
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get('id') or f'pose_{idx + 1}').strip()[:120]
+        data = item.get('data')
+        if pid and isinstance(data, str) and data.strip():
+            entry = {
+                'id': pid,
+                'label': str(item.get('label') or pid).strip()[:120],
+                'data': data,
+                'ext': str(item.get('ext') or 'sdf')[:12],
+            }
+            if isinstance(item.get('score'), (int, float)):
+                entry['score'] = float(item['score'])
+            cleaned.append(entry)
+    if not cleaned:
+        raise HTTPException(422, 'Provide at least one valid pose entry')
+    worker_payload = {
+        'mode': 'redock_bench',
+        'bench_name': str(payload.get('bench_name') or 'Cognate Re-Docking Bench')[:120],
+        'reference_data': ref,
+        'reference_ext': str(payload.get('reference_ext') or 'mol2')[:12],
+        'poses': cleaned,
+    }
+    return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)

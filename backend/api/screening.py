@@ -106,3 +106,246 @@ def export_screening_hits(campaign_id: str, request: Request):
         media_type='chemical/x-mdl-sdfile',
         headers={'Content-Disposition': f'attachment; filename="dockforge_hits_{campaign_id[:8]}.sdf"'},
     )
+
+import csv
+import io
+import json
+import sqlite3
+import threading
+import time
+import uuid
+
+_MATRIX_LOCK = threading.Lock()
+_MATRIX_RUNS: dict[str, dict] = {}
+
+
+def _matrix_db_path(store) -> Path | None:
+    db = getattr(store, 'db_path', None) or getattr(store, 'path', None)
+    if db is not None:
+        return Path(db).parent / 'matrix_campaigns.sqlite3'
+    return None
+
+
+def _ensure_matrix_table(db_path: Path | None):
+    if db_path is None:
+        return
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(str(db_path)) as con:
+        con.execute(
+            'CREATE TABLE IF NOT EXISTS matrix_campaigns ('
+            '  matrix_id TEXT PRIMARY KEY,'
+            '  project_id TEXT NOT NULL,'
+            '  payload_json TEXT NOT NULL,'
+            '  updated_at REAL NOT NULL'
+            ')'
+        )
+        con.commit()
+
+
+def _save_matrix_record(store, rec: dict):
+    mid = rec['matrix_id']
+    with _MATRIX_LOCK:
+        _MATRIX_RUNS[mid] = rec
+    db_path = _matrix_db_path(store)
+    if db_path is None:
+        return
+    _ensure_matrix_table(db_path)
+    with sqlite3.connect(str(db_path)) as con:
+        con.execute(
+            'INSERT OR REPLACE INTO matrix_campaigns (matrix_id, project_id, payload_json, updated_at) '
+            'VALUES (?, ?, ?, ?)',
+            (mid, rec.get('project_id', ''), json.dumps(rec), time.time()),
+        )
+        con.commit()
+
+
+def _load_matrix_record(store, mid: str) -> dict | None:
+    with _MATRIX_LOCK:
+        if mid in _MATRIX_RUNS:
+            return _MATRIX_RUNS[mid]
+    db_path = _matrix_db_path(store)
+    if db_path is None or not db_path.exists():
+        return None
+    with sqlite3.connect(str(db_path)) as con:
+        row = con.execute('SELECT payload_json FROM matrix_campaigns WHERE matrix_id = ?', (mid,)).fetchone()
+    if not row:
+        return None
+    rec = json.loads(row[0])
+    with _MATRIX_LOCK:
+        _MATRIX_RUNS[mid] = rec
+    return rec
+
+
+def _compute_matrix_summary(rec: dict) -> dict:
+    receptors = rec.get('receptors', [])
+    ligands = rec.get('ligands', [])
+    cells = rec.get('cells', {})
+    counts = {'total': len(receptors) * len(ligands), 'completed': 0, 'running': 0, 'queued': 0, 'failed': 0}
+    selectivity = []
+    for lig in ligands:
+        lid = lig['id']
+        scores = []
+        for r in receptors:
+            rid = r['id']
+            cell = cells.get(f'{rid}::{lid}', {})
+            st = cell.get('status', 'queued')
+            if st in counts:
+                counts[st] += 1
+            score = cell.get('score')
+            if isinstance(score, (int, float)):
+                scores.append((rid, r['name'], float(score)))
+        scores.sort(key=lambda x: x[2])
+        best_target = scores[0][1] if scores else None
+        best_score = scores[0][2] if scores else None
+        delta = round(scores[1][2] - scores[0][2], 2) if len(scores) >= 2 else None
+        selectivity.append({
+            'ligand_id': lid,
+            'ligand_name': lig['name'],
+            'best_receptor': best_target,
+            'best_score': best_score,
+            'delta_selectivity': delta,
+        })
+    done_all = counts['total'] > 0 and (counts['completed'] + counts['failed']) == counts['total']
+    rec['status'] = 'completed' if done_all and counts['failed'] < counts['total'] else ('failed' if done_all else 'running')
+    rec['counts'] = counts
+    rec['selectivity'] = selectivity
+    return rec
+
+
+@router.post('/screening/matrix', status_code=201)
+async def create_matrix_campaign(request: Request):
+    write_guard(request)
+    require_json(request)
+    store = _get_screening_store(request)
+    body = await bounded_body(request, MAX_SCREENING_BODY, 'Matrix docking request exceeds maximum size')
+    payload = decode_json(body)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    pid = project_id(str(payload.get('project_id') or ''))
+    receptors = payload.get('receptors')
+    ligands = payload.get('ligands')
+    if not isinstance(receptors, list) or not receptors:
+        raise HTTPException(422, 'receptors must be a non-empty list')
+    if not isinstance(ligands, list) or not ligands:
+        raise HTTPException(422, 'ligands must be a non-empty list')
+    clean_recs = []
+    for i, r in enumerate(receptors[:25]):
+        if isinstance(r, dict) and str(r.get('name') or '').strip():
+            clean_recs.append({'id': str(r.get('id') or f'rec_{i}'), 'name': str(r['name']).strip()[:120]})
+    clean_ligs = []
+    for i, l in enumerate(ligands[:100]):
+        if isinstance(l, dict) and str(l.get('name') or '').strip():
+            clean_ligs.append({'id': str(l.get('id') or f'lig_{i}'), 'name': str(l['name']).strip()[:120]})
+    if not clean_recs or not clean_ligs:
+        raise HTTPException(422, 'Provide valid receptor and ligand entries')
+
+    mid = str(uuid.uuid4())
+    engine = str(payload.get('engine') or 'gnina').lower()[:24]
+    cells = {}
+    campaign_ids = []
+    for r in clean_recs:
+        for l in clean_ligs:
+            key = f"{r['id']}::{l['id']}"
+            cid = None
+            try:
+                camp = await asyncio.to_thread(
+                    store.create_campaign,
+                    {
+                        'project_id': pid,
+                        'name': f"{payload.get('name') or 'Matrix'} [{r['name']} × {l['name']}]"[:120],
+                        'mode': 'batch',
+                        'engine': engine,
+                        'receptor_name': r['name'],
+                        'ligands': [{'name': l['name'], 'smiles': l.get('smiles', '')}],
+                    },
+                )
+                cid = camp.get('id')
+                if cid:
+                    campaign_ids.append(cid)
+            except Exception:
+                cid = None
+            cells[key] = {
+                'receptor_id': r['id'],
+                'receptor_name': r['name'],
+                'ligand_id': l['id'],
+                'ligand_name': l['name'],
+                'campaign_id': cid,
+                'status': 'queued',
+                'score': None,
+            }
+
+    rec = {
+        'matrix_id': mid,
+        'project_id': pid,
+        'name': str(payload.get('name') or 'Matrix Docking')[:120],
+        'engine': engine,
+        'receptors': clean_recs,
+        'ligands': clean_ligs,
+        'cells': cells,
+        'campaign_ids': campaign_ids,
+        'status': 'running',
+    }
+    _compute_matrix_summary(rec)
+    _save_matrix_record(store, rec)
+    return rec
+
+
+@router.get('/screening/matrix/{matrix_id}')
+def get_matrix_campaign(matrix_id: str, request: Request):
+    project_id(matrix_id)
+    store = _get_screening_store(request)
+    rec = _load_matrix_record(store, matrix_id)
+    if rec is None:
+        raise HTTPException(404, 'Matrix docking campaign not found')
+    for key, cell in rec.get('cells', {}).items():
+        cid = cell.get('campaign_id')
+        if not cid:
+            continue
+        camp = store.get_campaign(cid)
+        if not camp:
+            continue
+        cst = str(camp.get('status') or 'queued').lower()
+        if cst in ('completed', 'succeeded', 'done'):
+            cell['status'] = 'completed'
+            hits = camp.get('hits') or camp.get('results') or []
+            if hits and isinstance(hits, list):
+                for field in ('affinity', 'score', 'cnn_affinity', 'energy'):
+                    val = hits[0].get(field) if isinstance(hits[0], dict) else None
+                    if isinstance(val, (int, float)):
+                        cell['score'] = float(val)
+                        break
+        elif cst in ('failed', 'error', 'cancelled'):
+            cell['status'] = 'failed'
+        elif cst in ('running', 'active'):
+            cell['status'] = 'running'
+    _compute_matrix_summary(rec)
+    _save_matrix_record(store, rec)
+    return rec
+
+
+@router.get('/screening/matrix/{matrix_id}/export.csv')
+def export_matrix_csv(matrix_id: str, request: Request):
+    project_id(matrix_id)
+    store = _get_screening_store(request)
+    rec = _load_matrix_record(store, matrix_id)
+    if rec is None:
+        raise HTTPException(404, 'Matrix docking campaign not found')
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    rec_names = [r['name'] for r in rec.get('receptors', [])]
+    writer.writerow(['Ligand', *rec_names, 'Best Receptor', 'Best Score', 'Delta Selectivity'])
+    sel_map = {s['ligand_id']: s for s in rec.get('selectivity', [])}
+    for lig in rec.get('ligands', []):
+        lid = lig['id']
+        row_vals = [lig['name']]
+        for r in rec.get('receptors', []):
+            cell = rec.get('cells', {}).get(f"{r['id']}::{lid}", {})
+            row_vals.append('' if cell.get('score') is None else cell.get('score'))
+        s = sel_map.get(lid, {})
+        row_vals.extend([s.get('best_receptor') or '', '' if s.get('best_score') is None else s.get('best_score'), '' if s.get('delta_selectivity') is None else s.get('delta_selectivity')])
+        writer.writerow(row_vals)
+    return PlainTextResponse(
+        buf.getvalue(),
+        media_type='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="dockforge_matrix_{matrix_id[:8]}.csv"'},
+    )

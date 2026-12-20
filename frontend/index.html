@@ -5428,14 +5428,17 @@ let qcInputReqSeq=0;
 let qcInputDebounceTimer=null;
 let qcInputAbortCtrl=null;
 
-async function stagePreparedProjectFile(role, name, textContent){
+let activePrepBatchId=null;
+let prepBatchPollTimer=null;
+let prepBatchStagedIds=new Set();
+
+async function stagePreparedProjectFile(role, name, textContent, {deferQc=false}={}){
  const bytes=new TextEncoder().encode(String(textContent||''));
  if(!bytes.length||bytes.length>15*1024*1024)throw Error('Prepared file is empty or exceeds 15 MiB.');
  const id=crypto.randomUUID();
  const record={id,name,role,size:bytes.length,data:textContent};
  const original={file_id:id,encoding:'base64',data_base64:bytesToBase64(bytes),sha256:await bytesSha256(bytes)};
  if(['receptor','ligands','reference'].includes(role)&&typeof invalidateResults==='function')invalidateResults();
- // Replace any earlier prepared artifact with the same filename, but keep raw uploads untouched
  p.files=(p.files||[]).filter(x=>!(x.role===role&&x.name===name));
  if(typeof pruneOriginalFiles==='function')pruneOriginalFiles(p);
  p.files.unshift(record);
@@ -5445,8 +5448,32 @@ async function stagePreparedProjectFile(role, name, textContent){
  if(typeof renderSelections==='function')renderSelections();
  if(typeof renderFiles==='function')renderFiles();
  if(typeof clearViewer==='function')clearViewer();
- if(typeof scheduleAutoInputQc==='function')scheduleAutoInputQc(150);
+ if(!deferQc&&typeof scheduleAutoInputQc==='function')scheduleAutoInputQc(150);
  return record;
+}
+async function addExtraPrepFiles(role, fileList){
+ const files=Array.from(fileList||[]);
+ if(!files.length)return 0;
+ let added=0;
+ for(const file of files){
+  if(file.size>15*1024*1024){toast(file.name+' exceeds 15 MiB limit (skipped).');continue;}
+  try{
+   const {record,original}=await readOriginalFile(file,role);
+   p.files=(p.files||[]).filter(x=>!(x.role===role&&x.name===record.name));
+   p.files.push(record);
+   (p.original_files??=[]).push(original);
+   added++;
+  }catch(e){toast('Could not read '+file.name);}
+ }
+ if(added){
+  if(typeof pruneOriginalFiles==='function')pruneOriginalFiles(p);
+  if(typeof dirty==='function')dirty();
+  if(typeof renderFilesLists==='function')renderFilesLists();
+  if(typeof renderSelections==='function')renderSelections();
+  if(typeof renderFiles==='function')renderFiles();
+  toast(`Added ${added} ${role==='receptor'?'receptor':'ligand'} file(s) to project.`);
+ }
+ return added;
 }
 function _prepStemName(filename, ext){
  const base=String(filename||'structure').replace(/\.[^.]+$/,'').replace(/_prepared$/i,'');
@@ -5454,13 +5481,13 @@ function _prepStemName(filename, ext){
 }
 function openPrepModal(){
  if(!prolifConfigured){toast('Preparation runtime is not configured.');return;}
- const rec=(p?.files||[]).find(f=>f.role==='receptor'&&typeof f.data==='string'&&f.data.trim())||null;
- const lig=(p?.files||[]).find(f=>f.role==='ligands'&&typeof f.data==='string'&&f.data.trim())||null;
- const ref=(p?.files||[]).find(f=>f.role==='reference'&&typeof f.data==='string'&&f.data.trim())||null;
- if(!rec&&!lig){toast('Upload a receptor or ligand first to run structure preparation.');return;}
+ const getRecs=()=>(p?.files||[]).filter(f=>f.role==='receptor'&&typeof f.data==='string'&&f.data.trim());
+ const getLigs=()=>(p?.files||[]).filter(f=>f.role==='ligands'&&typeof f.data==='string'&&f.data.trim());
+ const getRef=()=>(p?.files||[]).find(f=>f.role==='reference'&&typeof f.data==='string'&&f.data.trim())||null;
+ if(!getRecs().length&&!getLigs().length){toast('Upload a receptor or ligand first to run structure preparation.');return;}
 
  const wrap=el('div');
- wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;width:100%;min-width:0;box-sizing:border-box;max-height:76vh;overflow-y:auto;align-items:start';
+ wrap.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;width:100%;min-width:0;box-sizing:border-box;max-height:78vh;overflow-y:auto;align-items:start';
 
  const makeChk=(labelTxt, checked, disabled=false)=>{
   const lbl=el('label');
@@ -5471,7 +5498,6 @@ function openPrepModal(){
   lbl.append(inp, el('span', labelTxt));
   return {lbl, inp};
  };
-
  const makePhRow=(val='7.4')=>{
   const row=el('div');
   row.style.cssText='display:flex;align-items:center;gap:8px;font-size:12.5px';
@@ -5482,124 +5508,313 @@ function openPrepModal(){
   return {row, inp};
  };
 
+ const selectedRecIds=new Set(getRecs().filter(f=>!/_prepared\./i.test(f.name)).map(f=>f.id));
+ if(!selectedRecIds.size&&getRecs().length)selectedRecIds.add(getRecs()[0].id);
+ const selectedLigIds=new Set(getLigs().filter(f=>!/_prepared\./i.test(f.name)).map(f=>f.id));
+ if(!selectedLigIds.size&&getLigs().length)selectedLigIds.add(getLigs()[0].id);
+
+ const renderFileChecklist=(container, files, selSet, emptyTxt)=>{
+  container.replaceChildren();
+  if(!files.length){container.append(el('div',emptyTxt,'muted'));return;}
+  for(const f of files){
+   const lbl=el('label');
+   lbl.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 4px;border-radius:4px;cursor:pointer';
+   const cb=document.createElement('input');
+   cb.type='checkbox';cb.style.width='auto';cb.checked=selSet.has(f.id);
+   cb.onchange=()=>{if(cb.checked)selSet.add(f.id);else selSet.delete(f.id);updateBatchButtons();};
+   const tag=/_prepared\./i.test(f.name)?' (prepared)':'';
+   const nameSp=el('span', f.name+tag);
+   nameSp.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+   lbl.append(cb, nameSp);
+   container.append(lbl);
+  }
+ };
+
  // --- Receptor Prep Card ---
  const recBox=el('div');
  recBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc;min-width:0;box-sizing:border-box';
  const recHead=el('div');
- recHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
- recHead.append(el('strong','Receptor Preparation'), el('span', rec?rec.name:'No receptor loaded', 'muted'));
- recBox.append(recHead);
+ recHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+ const addRecInput=document.createElement('input');
+ addRecInput.type='file';addRecInput.multiple=true;addRecInput.accept='.pdb,.cif,.mmcif';addRecInput.hidden=true;
+ const addRecBtn=el('button','+ Add PDBs');
+ addRecBtn.type='button';addRecBtn.className='auto-qc-mini-btn';
+ addRecBtn.onclick=()=>addRecInput.click();
+ recHead.append(el('strong','Receptor Preparation (Multi-Protein)'), addRecBtn, addRecInput);
+ const recList=el('div');
+ recList.style.cssText='max-height:92px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
  const recPh=makePhRow('7.4');
  const cWater=makeChk('Strip crystallographic waters', true);
- const cSiteWater=makeChk('Keep binding-site waters (≤ 5 Å from reference)', false, !ref);
+ const cSiteWater=makeChk('Keep binding-site waters (≤ 5 Å from reference)', false, !getRef());
  const cHet=makeChk('Remove buffer heterogens / additives', true);
  const cCof=makeChk('Keep metals & cofactors (MG, ZN, FE, HEM, NAD…)', true);
  const cFix=makeChk('Repair missing heavy atoms & non-standard residues (PDBFixer)', true);
  const cHyd=makeChk('Assign pKa-aware protonation (PDB2PQR / PROPKA)', true);
- const recLog=el('div','','muted');
- recLog.style.cssText='font-size:12px;line-height:1.4';
- const recBtn=el('button','Prepare Receptor');
- recBtn.type='button';recBtn.disabled=!rec;
- recBtn.style.cssText='justify-self:start;padding:6px 12px';
- recBtn.onclick=async()=>{
-  if(!rec)return;
-  recBtn.disabled=true;
-  recLog.textContent='Preparing receptor (cleaning, repairing atoms, PROPKA protonation)…';
-  try{
-   const refExt=ref?(String(ref.name||'').split('.').pop()||'mol2'):'mol2';
-   const r=await fetch('/api/v1/prep/receptor',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-    body:JSON.stringify({
-     receptor_pdb:rec.data,
-     ph:Number(recPh.inp.value)||7.4,
-     remove_water:cWater.inp.checked,
-     keep_binding_site_waters:cSiteWater.inp.checked,
-     water_cutoff:5.0,
-     remove_heterogens:cHet.inp.checked,
-     keep_metals_cofactors:cCof.inp.checked,
-     fix_missing_atoms:cFix.inp.checked,
-     add_hydrogens:cHyd.inp.checked,
-     reference_data:ref?ref.data:'',
-     reference_ext:refExt,
-    }),
-   });
-   const data=await r.json().catch(()=>({}));
-   if(!r.ok)throw Error(data?.detail||('Receptor prep failed ('+r.status+')'));
-   const outName=_prepStemName(rec.name,'pdb');
-   await stagePreparedProjectFile('receptor', outName, data.prepared_pdb);
-   const s=data.stats||{};
-   recLog.textContent=`Saved ${outName}: altlocs resolved ${s.altlocs_resolved??0}, waters removed ${s.waters_removed??0} (kept ${s.waters_kept??0}), buffers removed ${s.buffer_hetatms_removed??0}, cofactors kept ${s.cofactors_kept??0}, repaired atoms ${s.repaired_atoms??0}, H atoms ${s.hydrogens_before??0}→${s.hydrogens_after??0} (${s.protonation_method||'none'}).`;
-   toast('Prepared receptor saved as '+outName+' (raw file preserved).');
-  }catch(err){
-   recLog.textContent='Error: '+(err?.message||String(err));
-   toast('Receptor preparation failed: '+(err?.message||String(err)));
-  }finally{recBtn.disabled=false;}
- };
- recBox.append(recPh.row, cWater.lbl, cSiteWater.lbl, cHet.lbl, cCof.lbl, cFix.lbl, cHyd.lbl, recBtn, recLog);
+ const recBtn=el('button','Prepare Selected Receptors');
+ recBtn.type='button';recBtn.style.cssText='justify-self:start;padding:6px 12px';
+ recBox.append(recHead, recList, recPh.row, cWater.lbl, cSiteWater.lbl, cHet.lbl, cCof.lbl, cFix.lbl, cHyd.lbl, recBtn);
  wrap.append(recBox);
 
  // --- Ligand Prep Card ---
  const ligBox=el('div');
  ligBox.style.cssText='border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:grid;gap:8px;background:#f8fafc;min-width:0;box-sizing:border-box';
  const ligHead=el('div');
- ligHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
- ligHead.append(el('strong','Ligand Preparation'), el('span', lig?lig.name:'No ligand loaded', 'muted'));
- ligBox.append(ligHead);
+ ligHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+ const addLigInput=document.createElement('input');
+ addLigInput.type='file';addLigInput.multiple=true;addLigInput.accept='.sdf,.mol,.mol2,.pdb,.smi,.smiles,.txt';addLigInput.hidden=true;
+ const addLigBtn=el('button','+ Add Ligands');
+ addLigBtn.type='button';addLigBtn.className='auto-qc-mini-btn';
+ addLigBtn.onclick=()=>addLigInput.click();
+ ligHead.append(el('strong','Ligand Preparation (Multi-Ligand)'), addLigBtn, addLigInput);
+ const ligList=el('div');
+ ligList.style.cssText='max-height:92px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;background:#fff;display:grid;gap:2px';
  const ligPh=makePhRow('7.4');
  const lDesalt=makeChk('Desalt / strip counterions (keep largest fragment)', true);
  const lStd=makeChk('Standardize valence & functional groups (RDKit)', true);
  const lProt=makeChk('Assign physiological pH ionization (OpenBabel)', true);
  const l3d=makeChk('Generate fresh 3D coordinates (ETKDGv3; auto-on for 2D/SMILES)', false);
  const lMin=makeChk('Energy-minimize 3D geometry (MMFF94s)', false);
- const ligLog=el('div','','muted');
- ligLog.style.cssText='font-size:12px;line-height:1.4';
- const ligBtn=el('button','Prepare Ligand');
- ligBtn.type='button';ligBtn.disabled=!lig;
- ligBtn.style.cssText='justify-self:start;padding:6px 12px';
- ligBtn.onclick=async()=>{
-  if(!lig)return;
-  ligBtn.disabled=true;
-  ligLog.textContent='Preparing ligand (desalting, standardization, pH ionization)…';
-  try{
-   const ligExt=(String(lig.name||'').split('.').pop()||'sdf');
-   const r=await fetch('/api/v1/prep/ligand',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-    body:JSON.stringify({
-     ligand_data:lig.data,
-     ligand_ext:ligExt,
-     ph:Number(ligPh.inp.value)||7.4,
-     desalt:lDesalt.inp.checked,
-     standardize:lStd.inp.checked,
-     protonate:lProt.inp.checked,
-     generate_3d:l3d.inp.checked,
-     minimize:lMin.inp.checked,
-    }),
-   });
-   const data=await r.json().catch(()=>({}));
-   if(!r.ok)throw Error(data?.detail||('Ligand prep failed ('+r.status+')'));
-   const outName=_prepStemName(lig.name,'sdf');
-   await stagePreparedProjectFile('ligands', outName, data.prepared_sdf);
-   const s=data.stats||{};
-   const chg=Array.isArray(s.formal_charges)?s.formal_charges.join(','):'';
-   ligLog.textContent=`Saved ${outName}: ${s.molecules_prepared??1} mol(s), salts removed ${s.salts_removed??0}, 3D embedded ${s.embedded_3d??0}, minimized ${s.minimized??0}, H atoms ${s.hydrogens??0}, formal charge [${chg}] (${s.protonation_method||'none'}).`;
-   toast('Prepared ligand saved as '+outName+' (raw file preserved).');
-  }catch(err){
-   ligLog.textContent='Error: '+(err?.message||String(err));
-   toast('Ligand preparation failed: '+(err?.message||String(err)));
-  }finally{ligBtn.disabled=false;}
- };
- ligBox.append(ligPh.row, lDesalt.lbl, lStd.lbl, lProt.lbl, l3d.lbl, lMin.lbl, ligBtn, ligLog);
+ const ligBtn=el('button','Prepare Selected Ligands');
+ ligBtn.type='button';ligBtn.style.cssText='justify-self:start;padding:6px 12px';
+ ligBox.append(ligHead, ligList, ligPh.row, lDesalt.lbl, lStd.lbl, lProt.lbl, l3d.lbl, lMin.lbl, ligBtn);
  wrap.append(ligBox);
 
- const note=el('div','Raw uploads are never overwritten: prepared structures are added as *_prepared files and automatically re-checked by Pre-Docking QC.','muted');
+ // --- Live Preparation Monitor (spans full width) ---
+ const monBox=el('div');
+ monBox.style.cssText='grid-column:1 / -1;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#ffffff;display:grid;gap:8px;min-width:0;box-sizing:border-box';
+ const monHead=el('div');
+ monHead.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+ const monLeft=el('div');
+ monLeft.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+ const monBadge=el('span','idle');
+ monBadge.style.cssText='font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#e2e8f0;color:#334155;text-transform:uppercase';
+ const monMeta=el('span','Ready for single or multi-structure batch preparation','muted');
+ monMeta.style.fontSize='12px';
+ monLeft.append(el('strong','Live Preparation Monitor'), monBadge, monMeta);
+ const monActions=el('div');
+ monActions.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap';
+ const runAllBtn=el('button','Prepare All Selected');
+ runAllBtn.type='button';
+ runAllBtn.style.cssText='padding:6px 12px;font-weight:600';
+ const cancelBtn=el('button','Cancel');
+ cancelBtn.type='button';cancelBtn.disabled=true;
+ cancelBtn.style.cssText='padding:6px 10px';
+ monActions.append(runAllBtn, cancelBtn);
+ monHead.append(monLeft, monActions);
+
+ const progTrack=el('div');
+ progTrack.style.cssText='height:8px;border-radius:999px;background:#e2e8f0;overflow:hidden';
+ const progFill=el('div');
+ progFill.style.cssText='height:100%;width:0%;background:#b45309;transition:width 0.25s ease';
+ progTrack.append(progFill);
+
+ const monItems=el('div');
+ monItems.style.cssText='display:grid;gap:4px;max-height:120px;overflow-y:auto';
+
+ const monLog=el('pre','No batch run started yet.');
+ monLog.style.cssText='margin:0;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;font-size:11px;line-height:1.45;max-height:110px;overflow-y:auto;white-space:pre-wrap;word-break:break-word';
+
+ monBox.append(monHead, progTrack, monItems, monLog);
+ wrap.append(monBox);
+
+ const note=el('div','Raw uploads are never overwritten: prepared structures are staged live as *_prepared files (multi-protein & multi-ligand ready) and re-checked by Pre-Docking QC.','muted');
  note.style.cssText='font-size:11.5px;grid-column:1 / -1';
  wrap.append(note);
 
- modal('Structure Preparation (Receptor & Ligand)', wrap);
+ const refreshLists=()=>{
+  renderFileChecklist(recList, getRecs(), selectedRecIds, 'No receptors loaded.');
+  renderFileChecklist(ligList, getLigs(), selectedLigIds, 'No ligands loaded.');
+  updateBatchButtons();
+ };
+ const updateBatchButtons=(running=false)=>{
+  const nRec=selectedRecIds.size, nLig=selectedLigIds.size;
+  recBtn.disabled=running||nRec===0;
+  ligBtn.disabled=running||nLig===0;
+  runAllBtn.disabled=running||(nRec+nLig===0);
+  recBtn.textContent=nRec>1?`Prepare ${nRec} Receptors`:'Prepare Selected Receptor';
+  ligBtn.textContent=nLig>1?`Prepare ${nLig} Ligands`:'Prepare Selected Ligand';
+  runAllBtn.textContent=`Prepare All Selected (${nRec+nLig})`;
+  cancelBtn.disabled=!running;
+ };
+
+ addRecInput.onchange=async()=>{
+  const prevIds=new Set(getRecs().map(f=>f.id));
+  await addExtraPrepFiles('receptor', addRecInput.files);
+  addRecInput.value='';
+  for(const f of getRecs()){if(!prevIds.has(f.id))selectedRecIds.add(f.id);}
+  refreshLists();
+ };
+ addLigInput.onchange=async()=>{
+  const prevIds=new Set(getLigs().map(f=>f.id));
+  await addExtraPrepFiles('ligands', addLigInput.files);
+  addLigInput.value='';
+  for(const f of getLigs()){if(!prevIds.has(f.id))selectedLigIds.add(f.id);}
+  refreshLists();
+ };
+
+ const styleBadge=(status)=>{
+  const colors={
+   idle:['#e2e8f0','#334155'],
+   queued:['#fef3c7','#92400e'],
+   running:['#dbeafe','#1d4ed8'],
+   completed:['#dcfce7','#166534'],
+   cancelled:['#f1f5f9','#475569'],
+   failed:['#fee2e2','#991b1b'],
+  };
+  const [bg,fg]=colors[status]||colors.idle;
+  monBadge.textContent=status;
+  monBadge.style.background=bg;
+  monBadge.style.color=fg;
+ };
+
+ const renderBatchSnapshot=async(snap)=>{
+  const active=snap.status==='queued'||snap.status==='running';
+  styleBadge(snap.status);
+  progFill.style.width=(snap.percent||0)+'%';
+  progFill.style.background=snap.status==='failed'?'#dc2626':(snap.status==='completed'?'#16a34a':'#b45309');
+  const cur=snap.current_item?` · Active: ${snap.current_item}`:'';
+  monMeta.textContent=`${snap.completed}/${snap.total} (${snap.percent}%) · ${snap.elapsed_sec}s${cur}`;
+  updateBatchButtons(active);
+
+  monItems.replaceChildren();
+  let newlyStaged=0;
+  for(const it of (snap.items||[])){
+   const row=el('div');
+   row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc';
+   const left=el('span', `[${it.kind}] ${it.name} → ${it.out_name}`);
+   left.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500';
+   let detail=it.status;
+   if(it.status==='done'&&it.stats){
+    const s=it.stats;
+    detail=it.kind==='receptor'
+     ?`done (${it.duration_sec}s) · H ${s.hydrogens_before??0}→${s.hydrogens_after??0} · ${s.protonation_method||'ok'}`
+     :`done (${it.duration_sec}s) · ${s.molecules_prepared??1} mol · H ${s.hydrogens??0}`;
+   }else if(it.status==='error'){
+    detail='error: '+(it.error||'failed');
+   }
+   const right=el('span', detail);
+   right.style.cssText='flex-shrink:0;color:'+(it.status==='done'?'#166534':(it.status==='error'?'#991b1b':(it.status==='running'?'#1d4ed8':'#64748b')));
+   row.append(left, right);
+   monItems.append(row);
+
+   const stageKey=`${snap.job_id}:${it.id}`;
+   if(it.status==='done'&&it.prepared_data&&!prepBatchStagedIds.has(stageKey)){
+    prepBatchStagedIds.add(stageKey);
+    try{
+     await stagePreparedProjectFile(it.kind==='receptor'?'receptor':'ligands', it.out_name, it.prepared_data, {deferQc:true});
+     newlyStaged++;
+    }catch(e){console.warn('Stage prepared file failed:', e);}
+   }
+  }
+  if(newlyStaged)refreshLists();
+
+  monLog.textContent=(snap.logs||[]).join('\n')||'Waiting for worker…';
+  monLog.scrollTop=monLog.scrollHeight;
+
+  if(!active){
+   if(prepBatchPollTimer){clearInterval(prepBatchPollTimer);prepBatchPollTimer=null;}
+   if(snap.succeeded>0&&typeof scheduleAutoInputQc==='function')scheduleAutoInputQc(200);
+   if(snap.status==='completed')toast(`Preparation batch complete (${snap.succeeded}/${snap.total} prepared).`);
+   else if(snap.status==='cancelled')toast('Preparation batch cancelled.');
+   else if(snap.status==='failed')toast('Preparation batch failed. Check Live Monitor log.');
+  }
+ };
+
+ const pollBatch=async(jobId)=>{
+  try{
+   const r=await fetch('/api/v1/prep/batch/'+encodeURIComponent(jobId)+'?include_data=true');
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const snap=await r.json();
+   await renderBatchSnapshot(snap);
+  }catch(err){
+   if(prepBatchPollTimer){clearInterval(prepBatchPollTimer);prepBatchPollTimer=null;}
+   monMeta.textContent='Monitor disconnected: '+(err?.message||String(err));
+   updateBatchButtons(false);
+  }
+ };
+
+ const startBatch=async(includeRecs, includeLigs)=>{
+  const ref=getRef();
+  const refExt=ref?(String(ref.name||'').split('.').pop()||'mol2'):'mol2';
+  const recs=includeRecs?getRecs().filter(f=>selectedRecIds.has(f.id)).map(f=>({
+   id:f.id,name:f.name,data:f.data,reference_data:ref?ref.data:'',reference_ext:refExt
+  })):[];
+  const ligs=includeLigs?getLigs().filter(f=>selectedLigIds.has(f.id)).map(f=>({
+   id:f.id,name:f.name,ext:(String(f.name||'').split('.').pop()||'sdf'),data:f.data
+  })):[];
+  if(!recs.length&&!ligs.length){toast('Select at least one receptor or ligand.');return;}
+  updateBatchButtons(true);
+  styleBadge('queued');
+  monMeta.textContent=`Submitting ${recs.length} receptor(s) + ${ligs.length} ligand(s)…`;
+  try{
+   const r=await fetch('/api/v1/prep/batch',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+    body:JSON.stringify({
+     receptors:recs,
+     ligands:ligs,
+     receptor_options:{
+      ph:Number(recPh.inp.value)||7.4,
+      remove_water:cWater.inp.checked,
+      keep_binding_site_waters:cSiteWater.inp.checked,
+      water_cutoff:5.0,
+      remove_heterogens:cHet.inp.checked,
+      keep_metals_cofactors:cCof.inp.checked,
+      fix_missing_atoms:cFix.inp.checked,
+      add_hydrogens:cHyd.inp.checked,
+     },
+     ligand_options:{
+      ph:Number(ligPh.inp.value)||7.4,
+      desalt:lDesalt.inp.checked,
+      standardize:lStd.inp.checked,
+      protonate:lProt.inp.checked,
+      generate_3d:l3d.inp.checked,
+      minimize:lMin.inp.checked,
+     },
+    }),
+   });
+   const data=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(data?.detail||('Batch prep failed ('+r.status+')'));
+   activePrepBatchId=data.job_id;
+   await renderBatchSnapshot(data);
+   if(prepBatchPollTimer)clearInterval(prepBatchPollTimer);
+   prepBatchPollTimer=setInterval(()=>pollBatch(activePrepBatchId), 650);
+  }catch(err){
+   styleBadge('failed');
+   monMeta.textContent='Error: '+(err?.message||String(err));
+   updateBatchButtons(false);
+   toast('Batch preparation failed: '+(err?.message||String(err)));
+  }
+ };
+
+ recBtn.onclick=()=>startBatch(true, false);
+ ligBtn.onclick=()=>startBatch(false, true);
+ runAllBtn.onclick=()=>startBatch(true, true);
+ cancelBtn.onclick=async()=>{
+  if(!activePrepBatchId)return;
+  cancelBtn.disabled=true;
+  try{
+   await fetch('/api/v1/prep/batch/'+encodeURIComponent(activePrepBatchId)+'/cancel',{
+    method:'POST',headers:{'X-Studio-Request':'review-project'}
+   });
+   await pollBatch(activePrepBatchId);
+  }catch(e){}
+ };
+
+ refreshLists();
+ modal('Structure Preparation (Multi-Protein & Multi-Ligand)', wrap);
  const dlg=$('modal');
- if(dlg){dlg.style.width='min(760px, 92vw)';dlg.style.maxWidth='min(760px, 92vw)';dlg.addEventListener('close',()=>{dlg.style.width='';dlg.style.maxWidth='';},{once:true});}
+ if(dlg){
+  dlg.style.width='min(820px, 94vw)';dlg.style.maxWidth='min(820px, 94vw)';
+  dlg.addEventListener('close',()=>{
+   dlg.style.width='';dlg.style.maxWidth='';
+   if(prepBatchPollTimer){clearInterval(prepBatchPollTimer);prepBatchPollTimer=null;}
+  },{once:true});
+ }
+ if(activePrepBatchId){
+  pollBatch(activePrepBatchId);
+  prepBatchPollTimer=setInterval(()=>pollBatch(activePrepBatchId), 750);
+ }
 }
 
 function renderAutoQcStrip(state,items,errMsg){

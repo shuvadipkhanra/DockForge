@@ -547,6 +547,64 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
 def main() -> int:
     payload = json.loads(sys.stdin.read())
     mode = payload.get('mode')
+    if mode == 'rmsd_batch':
+        ref_data = str(payload.get('reference_data') or '')
+        ref_ext = str(payload.get('reference_ext') or 'mol2')
+        ref_mol = _load_rdkit_mol(ref_data, ref_ext) if ref_data.strip() else None
+        if ref_mol is None:
+            raise ValueError('Could not parse reference ligand structure')
+        poses = payload.get('poses')
+        if not isinstance(poses, list):
+            print(json.dumps({'results': {}, 'summary': {'total_evaluated': 0, 'diagnosis': 'no_data'}}))
+            return 0
+        results = {}
+        ordered_rmsds = []
+        for item in poses[:500]:
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get('id') or '').strip()
+            pdata = str(item.get('data') or '')
+            pext = str(item.get('ext') or 'sdf')
+            if not pid or not pdata.strip():
+                continue
+            try:
+                pmol = _load_rdkit_mol(pdata, pext)
+                res = _compute_rmsd(pmol, ref_mol) if pmol is not None else {'rmsd_angstrom': None, 'method': 'parse_error'}
+            except Exception:
+                res = {'rmsd_angstrom': None, 'method': 'error'}
+            results[pid] = res
+            val = res.get('rmsd_angstrom')
+            if isinstance(val, (int, float)):
+                ordered_rmsds.append((pid, float(val)))
+        if ordered_rmsds:
+            top1_rmsd = ordered_rmsds[0][1]
+            best_pid, best_rmsd = min(ordered_rmsds, key=lambda x: x[1])
+            pass_2a = sum(1 for _, v in ordered_rmsds if v <= 2.0)
+            if top1_rmsd <= 2.0:
+                diag = 'success'
+            elif best_rmsd <= 2.0:
+                diag = 'scoring_gap'
+            else:
+                diag = 'sampling_gap'
+            summary = {
+                'total_evaluated': len(ordered_rmsds),
+                'top1_rmsd': round(top1_rmsd, 2),
+                'best_rmsd': round(best_rmsd, 2),
+                'best_pose_id': best_pid,
+                'pass_2a_count': pass_2a,
+                'diagnosis': diag,
+            }
+        else:
+            summary = {
+                'total_evaluated': 0,
+                'top1_rmsd': None,
+                'best_rmsd': None,
+                'best_pose_id': None,
+                'pass_2a_count': 0,
+                'diagnosis': 'no_data',
+            }
+        print(json.dumps({'results': results, 'summary': summary}))
+        return 0
     if mode == 'descriptors':
         ligands = payload.get('ligands')
         if not isinstance(ligands, list):

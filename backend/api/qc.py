@@ -130,3 +130,41 @@ async def qc_descriptors(request: Request):
     if not cleaned:
         raise HTTPException(422, 'Provide at least one valid ligand entry')
     return await asyncio.to_thread(_run_qc_worker, python_exe, {'mode': 'descriptors', 'ligands': cleaned})
+
+
+@router.post('/qc/rmsd-batch')
+async def qc_rmsd_batch(request: Request):
+    write_guard(request)
+    require_json(request)
+    python_exe = _require_qc_python()
+    raw = await bounded_body(request, MAX_BODY, 'QC RMSD batch request exceeds maximum size')
+    payload = decode_json(raw)
+    if not isinstance(payload, dict):
+        raise HTTPException(422, 'Payload must be a JSON object')
+    ref = payload.get('reference_data')
+    if not isinstance(ref, str) or not ref.strip():
+        raise HTTPException(422, 'reference_data is required')
+    poses = payload.get('poses')
+    if not isinstance(poses, list) or not poses:
+        raise HTTPException(422, 'poses must be a non-empty list')
+    cleaned = []
+    for item in poses[:500]:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get('id') or '').strip()[:120]
+        data = item.get('data')
+        if pid and isinstance(data, str) and data.strip():
+            cleaned.append({
+                'id': pid,
+                'data': data,
+                'ext': str(item.get('ext') or 'sdf')[:12],
+            })
+    if not cleaned:
+        raise HTTPException(422, 'Provide at least one valid pose entry')
+    worker_payload = {
+        'mode': 'rmsd_batch',
+        'reference_data': ref,
+        'reference_ext': str(payload.get('reference_ext') or 'mol2')[:12],
+        'poses': cleaned,
+    }
+    return await asyncio.to_thread(_run_qc_worker, python_exe, worker_payload)

@@ -1468,9 +1468,25 @@ async function engineAPI(path='',options={}){
  if(!r.ok)throw Error(data?.detail||('HTTP '+r.status));
  return data;
 }
-function pickEngineInput(role,allowedExts){
+function _prepBaseStem(name){
+ return String(name||'').replace(/\.[^.]+$/,'').replace(/_prepared$/i,'').toLowerCase();
+}
+function effectiveEngineRecords(role){
  const records=(p.files||[]).filter(f=>f.role===role);
- const incompatible=viewerOnlyNames(role,allowedExts);
+ const prepared=records.filter(f=>f.prepared_from||/_prepared\.[^.]+$/i.test(String(f.name||'')));
+ if(!prepared.length)return records;
+ const supersededNames=new Set(prepared.map(f=>String(f.prepared_from||'').toLowerCase()).filter(Boolean));
+ const supersededStems=new Set(prepared.map(f=>_prepBaseStem(f.name)).filter(Boolean));
+ return records.filter(f=>{
+  const isPrep=Boolean(f.prepared_from)||/_prepared\.[^.]+$/i.test(String(f.name||''));
+  if(isPrep)return true;
+  const nm=String(f.name||'').toLowerCase();
+  return !supersededNames.has(nm)&&!supersededStems.has(_prepBaseStem(f.name));
+ });
+}
+function pickEngineInput(role,allowedExts){
+ const records=effectiveEngineRecords(role);
+ const incompatible=records.filter(f=>!allowedExts.some(ext=>String(f.name||'').toLowerCase().endsWith(ext))).map(f=>f.name);
  if(incompatible.length)throw Error('Unsupported input(s) for '+role+': '+incompatible.join(', ')+'. No submission; uploaded files retained.');
  if(records.length>1)throw Error('Multiple '+role+' files are recorded; this interface cannot submit them without omission or conversion. No submission; uploaded files retained.');
  if(!records.length)return null;
@@ -5432,11 +5448,11 @@ let activePrepBatchId=null;
 let prepBatchPollTimer=null;
 let prepBatchStagedIds=new Set();
 
-async function stagePreparedProjectFile(role, name, textContent, {deferQc=false}={}){
+async function stagePreparedProjectFile(role, name, textContent, {deferQc=false,sourceName=''}={}){
  const bytes=new TextEncoder().encode(String(textContent||''));
  if(!bytes.length||bytes.length>15*1024*1024)throw Error('Prepared file is empty or exceeds 15 MiB.');
  const id=crypto.randomUUID();
- const record={id,name,role,size:bytes.length,data:textContent};
+ const record={id,name,role,size:bytes.length,data:textContent,...(sourceName?{prepared_from:sourceName}:{})};
  const original={file_id:id,encoding:'base64',data_base64:bytesToBase64(bytes),sha256:await bytesSha256(bytes)};
  if(['receptor','ligands','reference'].includes(role)&&typeof invalidateResults==='function')invalidateResults();
  p.files=(p.files||[]).filter(x=>!(x.role===role&&x.name===name));
@@ -5701,7 +5717,7 @@ function openPrepModal(){
    if(it.status==='done'&&it.prepared_data&&!prepBatchStagedIds.has(stageKey)){
     prepBatchStagedIds.add(stageKey);
     try{
-     await stagePreparedProjectFile(it.kind==='receptor'?'receptor':'ligands', it.out_name, it.prepared_data, {deferQc:true});
+     await stagePreparedProjectFile(it.kind==='receptor'?'receptor':'ligands', it.out_name, it.prepared_data, {deferQc:true, sourceName:it.name});
      newlyStaged++;
     }catch(e){console.warn('Stage prepared file failed:', e);}
    }

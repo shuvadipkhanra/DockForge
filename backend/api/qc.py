@@ -11,7 +11,7 @@ from backend.api.projects import project_id as validate_project_id
 from backend.engine.redock_calibrate import (
     CalibrationError,
     RedockCalibrationStore,
-    export_calibration_csv,
+    export_calibration_csv, export_pymol_overlay,
     make_engine_dock_fn,
 )
 
@@ -344,4 +344,23 @@ def export_redock_calibration_csv(calibration_id: str, request: Request):
         export_calibration_csv(rec),
         media_type='text/csv; charset=utf-8',
         headers={'Content-Disposition': f'attachment; filename="dockforge_redock_calibration_{calibration_id[:8]}.csv"'},
+    )
+
+
+@router.get('/qc/redock-calibrate/{calibration_id}/overlay.pml')
+def export_redock_calibration_pml(calibration_id: str, request: Request):
+    validate_project_id(calibration_id)
+    cal_store = _get_calibration_store(request)
+    rec = cal_store.get(calibration_id)
+    if rec is None:
+        raise HTTPException(404, 'Re-docking calibration not found')
+    engine_jobs = getattr(request.app.state, 'engine_jobs', None)
+    try:
+        pml_text = export_pymol_overlay(rec, engine_jobs)
+    except CalibrationError as exc:
+        raise HTTPException(404, str(exc)) from None
+    return PlainTextResponse(
+        pml_text,
+        media_type='text/plain; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="dockforge_overlay_{calibration_id[:8]}.pml"'},
     )

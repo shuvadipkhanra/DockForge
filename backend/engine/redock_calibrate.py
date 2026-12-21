@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import csv
 import gzip
+from backend.engine.redock_provenance import build_pymol_overlay, collect_software_versions, estimate_resolved_box, sha256_text
 from datetime import datetime, timezone
 import io
 import json
@@ -249,6 +250,9 @@ class RedockCalibrationStore:
             'seed': seed,
             'receptor_name': str(receptor['name'])[:120],
             'reference_ligand_name': str(ref_lig['name'])[:120],
+            'software_versions': collect_software_versions(),
+            'input_provenance': {'receptor_sha256': sha256_text(_decode_b64_text(receptor['data_base64'])), 'reference_ligand_sha256': sha256_text(_decode_b64_text(ref_lig['data_base64']))},
+            'resolved_box': estimate_resolved_box(_decode_b64_text(ref_lig['data_base64']), _ext_from_name(ref_lig['name']), eff_add, eff_box),
             'guardrail_notes': guardrail_notes,
             'status': 'queued',
             'current_rung': 0,
@@ -409,6 +413,9 @@ class RedockCalibrationStore:
                     'params': params,
                     'top1_rmsd': summary.get('top1_rmsd'),
                     'best_rmsd': summary.get('best_rmsd'),
+                    'top1_vina_affinity': top1_pose.get('affinity') if top1_pose.get('affinity') is not None else top1_pose.get('minimizedAffinity'),
+                    'top1_cnn_score': top1_pose.get('cnn_score') if top1_pose.get('cnn_score') is not None else top1_pose.get('CNNscore'),
+                    'top1_cnn_affinity': top1_pose.get('cnn_affinity') if top1_pose.get('cnn_affinity') is not None else top1_pose.get('CNNaffinity'),
                     'best_pose_label': summary.get('best_pose_label'),
                     'top1_clash_count': top1_pose.get('clash_count'),
                     'top1_min_vdw_ratio': top1_pose.get('min_vdw_ratio'),
@@ -645,3 +652,7 @@ def export_calibration_csv(rec: dict) -> str:
             r.get('passed', False),
         ])
     return buf.getvalue()
+
+
+def export_pymol_overlay(rec: dict, engine_store) -> str:
+    return build_pymol_overlay(rec, engine_store, err_cls=CalibrationError)

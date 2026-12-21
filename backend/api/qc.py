@@ -18,6 +18,7 @@ from backend.engine.redock_calibrate import (
 from backend.api.projects import bounded_body, decode_json, require_json, write_guard
 from backend.api.prolif import _prolif_python
 from backend.engine.proc import SAFE_PATH
+from backend.engine.validation_metrics import compute_enrichment
 
 router = APIRouter(tags=['Scientific QC'])
 
@@ -364,3 +365,23 @@ def export_redock_calibration_pml(calibration_id: str, request: Request):
         media_type='text/plain; charset=utf-8',
         headers={'Content-Disposition': f'attachment; filename="dockforge_overlay_{calibration_id[:8]}.pml"'},
     )
+
+
+@router.post('/qc/enrichment')
+async def qc_enrichment(request: Request):
+    write_guard(request)
+    require_json(request)
+    body = await bounded_body(request, MAX_BODY, 'Enrichment request too large')
+    try:
+        payload = decode_json(body)
+    except (ValueError, TypeError, RecursionError, OverflowError):
+        raise HTTPException(422, 'Request is not valid JSON') from None
+    if not isinstance(payload, dict) or not isinstance(payload.get('pairs'), list):
+        raise HTTPException(422, 'pairs must be a JSON list of {name, score, target} objects')
+    higher_is_better = bool(payload.get('higher_is_better', True))
+    mode = str(payload.get('mode') or 'auto')
+    try:
+        alpha = float(payload.get('alpha', 20.0))
+        return compute_enrichment(payload['pairs'], higher_is_better=higher_is_better, mode=mode, alpha=alpha)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None

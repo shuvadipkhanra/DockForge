@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import gzip
 from datetime import datetime, timezone
 import io
 import json
@@ -602,7 +603,10 @@ def make_engine_dock_fn(engine_store) -> Callable[[dict], tuple[str | None, list
                     break
         if not out_file.exists():
             return job_id, []
-        sdf_text = out_file.read_text(encoding='utf-8', errors='replace')
+        raw_bytes = out_file.read_bytes()
+        if raw_bytes[:2] == b'\x1f\x8b' or out_file.suffix.lower() == '.gz':
+            raw_bytes = gzip.decompress(raw_bytes)
+        sdf_text = raw_bytes.decode('utf-8', errors='replace')
         return job_id, split_sdf_poses(sdf_text)
 
     return _dock

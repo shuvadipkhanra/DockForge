@@ -329,6 +329,26 @@ def _compute_rmsd(pose_mol, ref_mol) -> dict:
                     return {'rmsd_angstrom': round(val, 3), 'method': f'mcs_sym_{len(rm)}_atoms'}
     except Exception:
         pass
+    # 3) Bond-order-agnostic heavy-atom graph match (handles SYBYL/aromaticity mismatches)
+    try:
+        def _strip_bonds(m):
+            rw = Chem.RWMol(m)
+            for b in rw.GetBonds():
+                b.SetBondType(Chem.BondType.SINGLE)
+                b.SetIsAromatic(False)
+            for a in rw.GetAtoms():
+                a.SetIsAromatic(False)
+            out = rw.GetMol()
+            out.UpdatePropertyCache(strict=False)
+            return out
+
+        p_plain = _strip_bonds(p_noh)
+        r_plain = _strip_bonds(r_noh)
+        if p_plain.GetNumAtoms() == r_plain.GetNumAtoms() and p_plain.HasSubstructMatch(r_plain):
+            val = float(rdMolAlign.CalcRMS(p_plain, r_plain))
+            return {'rmsd_angstrom': round(val, 3), 'method': 'symmetry_heavy_atom_graph'}
+    except Exception:
+        pass
     return {'rmsd_angstrom': None, 'method': 'mismatch'}
 
 
@@ -684,6 +704,39 @@ def _find_obabel_exe() -> str | None:
     return shutil.which('obabel')
 
 
+def _load_clean_ref_mol(ref_data: str, ref_ext: str):
+    """Load reference ligand; if unkekulized (e.g. SYBYL .mol2), normalize bond orders via obabel while preserving 3D coords."""
+    import subprocess
+    from rdkit import Chem
+
+    mol = _load_rdkit_mol(ref_data, ref_ext)
+    if mol is not None:
+        try:
+            mc = Chem.Mol(mol)
+            Chem.SanitizeMol(mc)
+            return mc
+        except Exception:
+            pass
+    obabel = _find_obabel_exe()
+    ext = str(ref_ext or 'mol2').lower().lstrip('.')
+    if obabel and ext in ('mol2', 'pdb', 'pdbqt', 'sdf', 'mol'):
+        try:
+            res = subprocess.run(
+                [obabel, f'-i{ext}', '-osdf'],
+                input=ref_data.encode('utf-8'),
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                ob_mol = Chem.MolFromMolBlock(res.stdout.decode('utf-8', errors='replace'), sanitize=True, removeHs=False)
+                if ob_mol is not None and ob_mol.GetNumConformers() > 0:
+                    return ob_mol
+        except Exception:
+            pass
+    return mol
+
+
 def _normalize_ligand_to_smiles(ligand_data: str, ligand_ext: str) -> tuple[str, str]:
     """Extract a clean, kekulizable canonical isomeric SMILES from SDF/MOL2/PDB/PDBQT."""
     import subprocess
@@ -824,7 +877,7 @@ def main() -> int:
     if mode == 'redock_bench':
         ref_data = str(payload.get('reference_data') or '')
         ref_ext = str(payload.get('reference_ext') or 'mol2')
-        ref_mol = _load_rdkit_mol(ref_data, ref_ext) if ref_data.strip() else None
+        ref_mol = _load_clean_ref_mol(ref_data, ref_ext) if ref_data.strip() else None
         if ref_mol is None:
             raise ValueError('Could not parse reference crystal ligand')
         poses = payload.get('poses')
@@ -946,7 +999,7 @@ def main() -> int:
     if mode == 'rmsd_batch':
         ref_data = str(payload.get('reference_data') or '')
         ref_ext = str(payload.get('reference_ext') or 'mol2')
-        ref_mol = _load_rdkit_mol(ref_data, ref_ext) if ref_data.strip() else None
+        ref_mol = _load_clean_ref_mol(ref_data, ref_ext) if ref_data.strip() else None
         if ref_mol is None:
             raise ValueError('Could not parse reference ligand structure')
         poses = payload.get('poses')
@@ -1035,7 +1088,7 @@ def main() -> int:
         rec = str(payload.get('receptor_pdb') or '')
         pose_mol = _load_rdkit_mol(str(payload.get('pose_data') or ''), payload.get('pose_ext', 'sdf'))
         ref_data = payload.get('reference_data')
-        ref_mol = _load_rdkit_mol(str(ref_data), payload.get('reference_ext', 'mol2')) if isinstance(ref_data, str) and ref_data.strip() else None
+        ref_mol = _load_clean_ref_mol(str(ref_data), payload.get('reference_ext', 'mol2')) if isinstance(ref_data, str) and ref_data.strip() else None
         def _safe(fn, default=None):
             try:
                 return fn()

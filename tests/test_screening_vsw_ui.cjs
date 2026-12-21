@@ -30,7 +30,7 @@ test('Screening campaign monitor, pause/resume/cancel, and SDF export controls e
 });
 
 test('switchRight includes screening pane and refreshes campaigns', () => {
-  assert.match(html, /\['viewer','results','config','files','screening'\]/);
+  assert.match(html, /\['viewer','calibration','results','config','files','screening'\]/);
   assert.match(html, /k==='screening'&&typeof refreshScreeningCampaigns==='function'/);
 });
 

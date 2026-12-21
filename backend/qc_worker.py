@@ -516,6 +516,106 @@ def _compute_pose_geometry(pose_mol) -> dict | None:
         'issues': issues,
     }
 
+def _compute_ligand_strain(pose_mol) -> dict | None:
+    """MMFF94 conformational strain energy (bound pose minus local minimum, kcal/mol)."""
+    if pose_mol is None or pose_mol.GetNumConformers() == 0:
+        return None
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    try:
+        mol = Chem.AddHs(Chem.Mol(pose_mol), addCoords=True)
+        props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant='MMFF94')
+        if props is None:
+            return None
+        ff_bound = AllChem.MMFFGetMoleculeForceField(mol, props)
+        if ff_bound is None:
+            return None
+        e_bound = float(ff_bound.CalcEnergy())
+        mol_opt = Chem.Mol(mol)
+        AllChem.MMFFOptimizeMolecule(mol_opt, mmffVariant='MMFF94', maxIters=200)
+        ff_opt = AllChem.MMFFGetMoleculeForceField(mol_opt, AllChem.MMFFGetMoleculeProperties(mol_opt, mmffVariant='MMFF94'))
+        if ff_opt is None:
+            return None
+        e_min = float(ff_opt.CalcEnergy())
+        strain = max(0.0, e_bound - e_min)
+        st = 'pass' if strain <= 5.0 else ('warn' if strain <= 10.0 else 'fail')
+        return {
+            'strain_kcal': round(strain, 2),
+            'bound_energy_kcal': round(e_bound, 2),
+            'min_energy_kcal': round(e_min, 2),
+            'status': st,
+            'forcefield': 'MMFF94',
+        }
+    except Exception:
+        return None
+
+
+def _compute_buried_sasa(receptor_pdb: str, pose_mol, cutoff: float = 8.0) -> dict | None:
+    """Buried solvent-accessible surface area via RDKit rdFreeSASA inside an 8 A pocket shell."""
+    if not receptor_pdb or not receptor_pdb.strip() or pose_mol is None or pose_mol.GetNumConformers() == 0:
+        return None
+    import numpy as np
+    from rdkit import Chem
+    from rdkit.Chem import rdFreeSASA
+
+    try:
+        lig = Chem.RemoveHs(Chem.Mol(pose_mol))
+        n_lig = lig.GetNumAtoms()
+        if n_lig == 0 or lig.GetNumConformers() == 0:
+            return None
+        lconf = lig.GetConformer()
+        lcoords = np.array([[lconf.GetAtomPosition(i).x, lconf.GetAtomPosition(i).y, lconf.GetAtomPosition(i).z] for i in range(n_lig)], dtype=float)
+        lo, hi = lcoords.min(axis=0) - cutoff, lcoords.max(axis=0) + cutoff
+
+        lig_radii = list(rdFreeSASA.classifyAtoms(lig))
+        sasa_free = float(rdFreeSASA.CalcSASA(lig, lig_radii))
+        if sasa_free <= 1e-6:
+            return None
+
+        pocket_atoms = []
+        for line in receptor_pdb.splitlines():
+            if not (line.startswith('ATOM  ') or line.startswith('HETATM')):
+                continue
+            elem = _elem_from_pdb_line(line)
+            if elem == 'H':
+                continue
+            try:
+                x, y, z = float(line[30:38]), float(line[38:46]), float(line[46:54])
+            except ValueError:
+                continue
+            if lo[0] <= x <= hi[0] and lo[1] <= y <= hi[1] and lo[2] <= z <= hi[2]:
+                pocket_atoms.append((x, y, z, _VDW_RADII.get(elem, 1.70)))
+        if not pocket_atoms:
+            return None
+
+        rw = Chem.RWMol(lig)
+        conf = Chem.Conformer(n_lig + len(pocket_atoms))
+        for i in range(n_lig):
+            conf.SetAtomPosition(i, lconf.GetAtomPosition(i))
+        radii_all = list(lig_radii)
+        for idx, (x, y, z, rad) in enumerate(pocket_atoms):
+            a_idx = rw.AddAtom(Chem.Atom(6))
+            conf.SetAtomPosition(a_idx, (x, y, z))
+            radii_all.append(float(rad))
+        comp = rw.GetMol()
+        comp.RemoveAllConformers()
+        comp.AddConformer(conf, assignId=True)
+        rdFreeSASA.CalcSASA(comp, radii_all)
+        sasa_bound = sum(float(comp.GetAtomWithIdx(i).GetProp('SASA')) for i in range(n_lig))
+        buried = max(0.0, sasa_free - sasa_bound)
+        pct = round(100.0 * buried / sasa_free, 1)
+        return {
+            'free_sasa_a2': round(sasa_free, 1),
+            'bound_sasa_a2': round(sasa_bound, 1),
+            'buried_sasa_a2': round(buried, 1),
+            'buried_pct': pct,
+            'pocket_atoms_used': len(pocket_atoms),
+        }
+    except Exception:
+        return None
+
+
 def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
     from rdkit.Chem import Descriptors, Lipinski, QED, rdMolDescriptors
 
@@ -901,6 +1001,9 @@ def main() -> int:
             method = 'missing'
             clash_info = {'clash_count': None, 'min_vdw_ratio': None, 'clash_pass': None}
             stereo_info = {'chirality_preserved': None, 'ref_chiral_centers': 0, 'pose_chiral_centers': 0}
+            geom_info = None
+            strain_info = None
+            sasa_info = None
             if pdata.strip():
                 try:
                     pmol = _load_rdkit_mol(pdata, pext)
@@ -911,6 +1014,10 @@ def main() -> int:
                     if pmol is not None:
                         clash_info = _check_receptor_clashes(pmol, rec_atoms)
                         stereo_info = _check_stereochemistry(pmol, ref_mol)
+                        if idx == 0:
+                            geom_info = _compute_pose_geometry(pmol)
+                            strain_info = _compute_ligand_strain(pmol)
+                            sasa_info = _compute_buried_sasa(rec_data, pmol)
                 except Exception:
                     method = 'error'
             physics_pass = (clash_info['clash_pass'] is not False) and (stereo_info['chirality_preserved'] is not False)
@@ -941,6 +1048,10 @@ def main() -> int:
                 'physics_pass': physics_pass,
                 'tier_verdict': tier_verdict,
                 'method': method,
+                'geometry': geom_info,
+                'strain_kcal': strain_info['strain_kcal'] if isinstance(strain_info, dict) else None,
+                'buried_sasa_a2': sasa_info['buried_sasa_a2'] if isinstance(sasa_info, dict) else None,
+                'buried_pct': sasa_info['buried_pct'] if isinstance(sasa_info, dict) else None,
             }
             records.append(rec)
             if rmsd_val is not None:
@@ -1099,6 +1210,8 @@ def main() -> int:
             'rmsd': _safe(lambda: _compute_rmsd(pose_mol, ref_mol)) if ref_mol is not None else None,
             'ifp_recovery': _safe(lambda: _compute_ifp_recovery(rec, pose_mol, ref_mol)) if ref_mol is not None else None,
             'geometry': _safe(lambda: _compute_pose_geometry(pose_mol)),
+            'strain': _safe(lambda: _compute_ligand_strain(pose_mol)),
+            'buried_sasa': _safe(lambda: _compute_buried_sasa(rec, pose_mol)),
         }
         print(json.dumps(out))
         return 0

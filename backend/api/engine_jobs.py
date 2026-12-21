@@ -76,6 +76,34 @@ def _confined_file(job_dir: Path, rel_parts: tuple[str, ...]) -> Path:
     return target
 
 
+def _count_sdf_heavy_atoms(block: str) -> int:
+    lines = block.lstrip('\r\n').splitlines()
+    if len(lines) < 4:
+        return 0
+    if 'V3000' in lines[3]:
+        in_atoms, n = False, 0
+        for ln in lines[4:]:
+            if 'BEGIN ATOM' in ln:
+                in_atoms = True; continue
+            if 'END ATOM' in ln:
+                break
+            if in_atoms and ln.startswith('M  V30'):
+                parts = ln.split()
+                if len(parts) >= 4 and parts[3].upper() not in ('H', 'D', 'T'):
+                    n += 1
+        return n
+    try:
+        natoms = int(lines[3][:3].strip())
+    except ValueError:
+        return 0
+    n = 0
+    for ln in lines[4:4 + natoms]:
+        parts = ln.split()
+        if len(parts) >= 4 and parts[3].upper() not in ('H', 'D', 'T'):
+            n += 1
+    return n
+
+
 def _parse_sdf_poses(sdf_text: str, output_filename: str = 'docked.sdf') -> list[dict]:
     blocks = [b for b in sdf_text.split('$$$$') if b.strip()]
     rows = []
@@ -96,13 +124,24 @@ def _parse_sdf_poses(sdf_text: str, output_filename: str = 'docked.sdf') -> list
         )
         cnn_score = tags.get('CNNscore') or tags.get('CNN_score') or ''
         cnn_affinity = tags.get('CNNaffinity') or tags.get('CNN_affinity') or ''
+        cnn_var = tags.get('CNNvariance') or tags.get('CNN_variance') or ''
+        n_heavy = _count_sdf_heavy_atoms(block)
+        le_val = ''
+        try:
+            if affinity and n_heavy > 0:
+                le_val = f'{(-float(affinity) / n_heavy):.3f}'
+        except ValueError:
+            pass
         row = {
             'Record': str(idx),
             'Pose #': str(idx),
             'Name': mol_name,
             'Affinity (kcal/mol)': affinity,
+            'LE (kcal/mol/HA)': le_val,
             'CNNscore': cnn_score,
             'CNNaffinity': cnn_affinity,
+            'CNNvariance': cnn_var,
+            'Heavy Atoms': str(n_heavy) if n_heavy > 0 else '',
             'File': output_filename,
         }
         if tags.get('Docking_Engine'):
@@ -111,6 +150,19 @@ def _parse_sdf_poses(sdf_text: str, output_filename: str = 'docked.sdf') -> list
             if k not in row:
                 row[k] = v
         rows.append(row)
+    # Compute within-run Vina Rank vs CNN Rank disagreement
+    def _num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    vina_idx = sorted([i for i, r in enumerate(rows) if _num(r.get('Affinity (kcal/mol)')) is not None], key=lambda i: _num(rows[i]['Affinity (kcal/mol)']))
+    cnn_idx = sorted([i for i, r in enumerate(rows) if _num(r.get('CNNscore')) is not None], key=lambda i: -_num(rows[i]['CNNscore']))
+    v_rank = {i: rk for rk, i in enumerate(vina_idx, 1)}
+    c_rank = {i: rk for rk, i in enumerate(cnn_idx, 1)}
+    for i, r in enumerate(rows):
+        if i in v_rank and i in c_rank:
+            r['Rank Gap'] = str(abs(v_rank[i] - c_rank[i]))
     return rows
 
 

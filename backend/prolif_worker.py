@@ -386,6 +386,10 @@ def main():
             for itype, entries in itypes.items():
                 for entry in entries:
                     dist = round(float(entry['distance']), 3) if 'distance' in entry else None
+                    angle_val = None
+                    for _ak in ('angle', 'DHA_angle', 'DHa_angle', 'plane_angle', 'normal_to_centroid_angle'):
+                        if _ak in entry and isinstance(entry[_ak], (int, float)):
+                            angle_val = round(float(entry[_ak]), 1); break
                     indices = entry.get('parent_indices') or entry.get('indices') or {}
                     lig_atoms = [int(i) for i in indices.get('ligand', ())]
                     prot_atoms = [int(i) for i in indices.get('protein', ())]
@@ -396,6 +400,7 @@ def main():
                         'chain': chain,
                         'type': str(itype),
                         'distance_angstrom': dist,
+                        'angle_deg': angle_val,
                         'ligand_atoms': lig_atoms,
                         'protein_atoms': prot_atoms,
                     })
@@ -416,6 +421,7 @@ def main():
             'pose': pose_num,
             'name': pose_name,
             'interaction_count': len(interactions),
+            'unique_residue_count': len({x['residue'] for x in interactions}),
             'interactions': interactions,
             'diagram_2d': diagram_2d,
         })

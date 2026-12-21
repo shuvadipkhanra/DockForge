@@ -424,6 +424,8 @@ class RedockCalibrationStore:
                     'top1_buried_sasa_a2': top1_pose.get('buried_sasa_a2'),
                     'top1_buried_pct': top1_pose.get('buried_pct'),
                     'top1_pb_geom_status': (top1_pose.get('geometry') or {}).get('status') if isinstance(top1_pose.get('geometry'), dict) else None,
+                    'top1_plif_recovery_pct': top1_pose.get('plif_recovery_pct'),
+                    'top1_plif_tanimoto': top1_pose.get('plif_tanimoto'),
                     'top1_physics_pass': summary.get('top1_physics_pass'),
                     'tier_verdict': summary.get('top1_tier_verdict') or 'no_data',
                     'diagnosis': summary.get('diagnosis') or 'no_data',

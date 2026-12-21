@@ -1004,6 +1004,7 @@ def main() -> int:
             geom_info = None
             strain_info = None
             sasa_info = None
+            ifp_info = None
             if pdata.strip():
                 try:
                     pmol = _load_rdkit_mol(pdata, pext)
@@ -1018,6 +1019,7 @@ def main() -> int:
                             geom_info = _compute_pose_geometry(pmol)
                             strain_info = _compute_ligand_strain(pmol)
                             sasa_info = _compute_buried_sasa(rec_data, pmol)
+                            ifp_info = _compute_ifp_recovery(rec_data, pmol, ref_mol) if rec_data.strip() else None
                 except Exception:
                     method = 'error'
             physics_pass = (clash_info['clash_pass'] is not False) and (stereo_info['chirality_preserved'] is not False)
@@ -1052,6 +1054,8 @@ def main() -> int:
                 'strain_kcal': strain_info['strain_kcal'] if isinstance(strain_info, dict) else None,
                 'buried_sasa_a2': sasa_info['buried_sasa_a2'] if isinstance(sasa_info, dict) else None,
                 'buried_pct': sasa_info['buried_pct'] if isinstance(sasa_info, dict) else None,
+                'plif_recovery_pct': ifp_info.get('recovery_pct') if isinstance(ifp_info, dict) else None,
+                'plif_tanimoto': ifp_info.get('tanimoto') if isinstance(ifp_info, dict) else None,
             }
             records.append(rec)
             if rmsd_val is not None:

@@ -7,3 +7,8 @@ __pycache__/
 *.sqlite
 *.sqlite3
 node_modules/
+
+# Local benchmark outputs and logs
+benchmark_results/
+benchmark_results_full/
+benchmark_results*.log

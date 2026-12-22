@@ -1064,7 +1064,75 @@ document.addEventListener('DOMContentLoaded', () => {
   }).observe(ov, { attributes: true, attributeFilter: ['hidden'] });
 });
 </script>
-</head><body><div class="shell"><aside class="rail"><div class="brand df-has-logos"><img class="df-rail-logo-full" src="/api/v1/auth/logo/primary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><img class="df-rail-logo-icon" src="/api/v1/auth/logo/secondary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><div class="mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1"/></svg></div><div class="df-brand-fallback"><strong>DockForge</strong><small>Local workspace</small></div></div><button class="active" data-nav="workspace" aria-label="Workspace" title="Workspace"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></span><span class="nav-label">Workspace</span></button><button data-nav="projects" aria-label="Projects" title="Projects"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span><span class="nav-label">Projects</span></button><button data-nav="history" aria-label="Run history" title="Run history"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span><span class="nav-label">Run history</span></button><button data-nav="files" aria-label="Files" title="Files"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span><span class="nav-label">Files</span></button><button data-nav="about" aria-label="About" title="About"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></span><span class="nav-label">About</span></button><button id="railToggle" type="button" aria-label="Toggle navigation" title="Toggle navigation"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button><div class="bottom"><span class="dot"></span><span id="railBuildMeta">GS25A-07 · 1.2.1 · Visualization workspace · Review workspace</span><br><span id="backendState" role="status">Checking local server…</span><br><button id="refreshHealth" type="button" title="Check local web service status">Check server</button><div class="df-dev-credit" id="dfDevCredit">Developed by <strong>Shuvadip Khanra</strong><br><a href="https://orcid.org/0009-0007-7782-2909" target="_blank" rel="noopener">ORCID: 0009-0007-7782-2909</a> · <a href="https://github.com/shuvadipkhanra/DockForge" target="_blank" rel="noopener">GitHub</a></div></div></aside><main class="main"><header class="top compact-top"><div class="compact-brand"><h1>DockForge</h1><span class="tag">FastAPI · Review only</span></div><div class="top-actions"><button id="dfReportBtn" type="button" class="df-report-btn" title="Generate Maestro-style PDF Docking Report & 500 DPI Figures" aria-label="Generate Docking Report"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false" style="width:15px;height:15px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg> Report</button><button id="copilotToggleBtn" type="button" class="copilot-btn" title="Open Scientific AI Copilot (Local Ollama or API Key)" aria-label="Open Scientific AI Copilot">AI Copilot</button><details id="smartActivityMenu"><summary id="smartActivitySummary" aria-label="Simulated activity preview" title="Simulated activity preview"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M5 12h4l2-4 3 8 2-4h3"/></svg><span id="smartActivityCount">Activity</span></summary><div id="smartActivityDetails"><strong>Simulated activity preview</strong><p>Fixed interface examples only. No job is submitted, no scientific result is produced.</p><label for="smartActivityState">Preview state</label><select id="smartActivityState"><option value="idle">Review only / idle</option><option value="queued">Simulated queued</option><option value="running">Simulated running</option><option value="completed">Simulated completed</option><option value="failed">Simulated failed</option><option value="cancelled">Simulated cancelled</option></select><pre id="smartActivityLog" role="status" aria-live="polite">No job submitted.</pre><button type="button" id="smartFutureRun" disabled title="Scientific execution unavailable">Run docking</button> <small>Future appearance only; disabled.</small><p><button type="button" id="smartActivityReview">Review project</button> <button type="button" id="smartActivityClose">Close activity</button></p></div></details><button class="primary ui-action" id="newBtn" type="button" aria-label="New project" title="New project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14"/></svg> New project</button><button class="icon-button" id="demoBtn" type="button" aria-label="Demo" title="Demo"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6M10 3v7L4 20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1l-6-10V3M8 15h8"/></svg></button><button class="icon-button" id="studioSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.65 3.06 1.55.89 2.98-.98 2 3.46-2.33 2.09v2.96l2.33 2.09-2 3.46-2.98-.98-1.55.89L14 22h-4l-.65-3.06-1.55-.89-2.98.98-2-3.46 2.33-2.09v-2.96L2.82 8.43l2-3.46 2.98.98 1.55-.89Z"/></svg></button><button class="icon-button" id="historyBtn" type="button" aria-label="History" title="History"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 6v6h6M12 7v5l4 2"/></svg></button><details id="archiveMenu" class="archive-menu"><summary id="archiveSummary" aria-label="Archives, backup and restore" title="Archives, backup and restore"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v11h14V9M10 13h4"/></svg><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary><div id="archiveActions" class="archive-actions"><button class="ui-action" id="backupProject" type="button" aria-label="Backup saved project" title="Backup saved project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Backup saved project</button><button class="ui-action" id="restoreProject" type="button" aria-label="Restore backup" title="Restore backup"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Restore backup</button></div></details><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden><button class="icon-button" id="fullScreen" type="button" aria-label="Enter full screen" title="Enter full screen"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><details id="dfUserMenu" class="df-user-menu" hidden><summary id="dfUserSummary" title="Signed-in user account"><span id="dfUserBadge">User</span></summary><div class="df-user-drop"><div class="df-user-meta"><strong id="dfUserDisplay">User</strong><small id="dfUserIdMeta">@user</small></div><button type="button" id="dfChangePwBtn">Change password</button><button type="button" id="dfRegenCodesBtn">New recovery codes</button><button type="button" id="dfLogoutBtn">Sign out</button></div></details></div></header><div class="notice" style="overflow-wrap:anywhere" role="status" id="workspaceState">Workspace location not checked</div><div id="scientificWorkspaceBar" hidden><label for="wsPathInput" hidden><strong>Save folder:</strong></label><input hidden id="wsPathInput" type="text" placeholder="/path/to/DockForge-Projects" aria-label="Workspace save folder"><button id="wsSwitchBtn" type="button" hidden>Set &amp; Fetch Folder</button><button id="wsProjectsBtn" type="button">Saved Projects</button><button id="wsJobsBtn" type="button">Project Jobs</button></div><section class="intro compact-intro"><div class="modebar"><button class="active" data-mode="Docking project">Docking project</button><button data-mode="Pose review">Pose View</button></div><button id="projectInputToggle" type="button" aria-controls="projectInputPanel" aria-expanded="false">Show project input</button><button id="smartPanelToggle" type="button" aria-controls="projectInputPanel" aria-expanded="true" title="Hide project input" aria-label="Hide project input"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button></section><div class="work" id="projectWork" data-input-open="false"><section class="panel" id="projectInputPanel" hidden><div id="smartPanelDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize project input panel" aria-valuemin="248" aria-valuemax="420" aria-valuenow="300" title="Drag or use arrow keys to resize"></div><div class="job"><label for="jobName">Project name</label><input id="jobName" value="Untitled project" maxlength="120"></div><nav class="tabs" aria-label="Setup tabs"><button class="active" data-left="input">Input</button><button data-left="advanced">Advanced</button></nav><div class="scroll" id="inputPane"><div class="field" id="engineSelectorField" hidden><div class="engine-field-head"><label for="engineSelect">Docking engine</label><span class="engine-info-wrap"><button type="button" id="engineInfoBtn" class="engine-info-btn" aria-label="Docking engine details" aria-expanded="false" aria-controls="engineCapabilityHint">!</button><div class="engine-info-pop" id="engineCapabilityHint" role="tooltip">Deep-learning CNN + empirical scoring (GPU/CPU)</div></span></div><div class="engine-control-row"><select id="engineSelect" class="engine-select" aria-label="Docking engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select><label class="engine-multi-toggle" id="engineMultiRow" title="Run all ready engines sequentially with automatic 3D consensus ranking"><span>Multi-docking</span><span class="engine-toggle-pill"><input type="checkbox" id="engineMultiToggle" aria-label="Multi-docking"><span class="engine-toggle-slider"></span></span></label></div><div class="engine-mode-row"><label for="runModeSelect">Run mode</label><select id="runModeSelect" class="engine-select engine-mode-select" aria-label="Run mode"><option value="dock">Dock (full search)</option><option value="minimize">Minimize (local refine)</option><option value="score_only">Score only (no move)</option></select></div></div><div id="autoQcStrip" class="auto-qc-strip" hidden><div class="auto-qc-head"><span id="autoQcStatus" class="auto-qc-status">Pre-docking QC idle</span><span class="auto-qc-actions"><button type="button" id="autoQcPrepBtn" class="auto-qc-mini-btn" title="Prepare receptor & ligand (clean, repair, protonate)">Prepare</button><button type="button" id="autoQcRecheckBtn" class="auto-qc-mini-btn" title="Re-run pre-docking QC">Re-check</button><button type="button" id="autoQcToggleBtn" class="auto-qc-mini-btn" aria-expanded="false" aria-controls="autoQcDetails">Details &#9662;</button></span></div><div id="autoQcDetails" class="auto-qc-details" hidden></div></div><div class="field"><div class="smart-section-heading"><label>Receptor</label><div class="filepick" id="smartReceptorPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReceptorText">Upload structure</span><input aria-label="Upload receptor" type="file" id="receptor" accept=".pdb,.pdb.gz,.pdbqt,.cif,.mmcif"></div><button id="reviewEye-receptor" type="button" class="review-panel-eye" aria-label="View uploaded receptor" title="View uploaded receptor" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-receptor" type="button" hidden class="review-drop-zone" aria-label="Drop receptor or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop receptor or browse</button><div class="filelist" id="receptorList"></div><small id="receptorFormatHint">Viewer + GNINA execution: .pdb, .pdb.gz, .pdbqt, .cif, .mmcif (original bytes preserved).</small></div><div class="field"><div class="smart-section-heading"><label>Ligands / poses</label><div class="filepick" id="smartLigandsPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartLigandsText">Upload compound / pose files</span><input aria-label="Upload ligand or pose" type="file" id="ligands" accept=".sdf,.sdf.gz,.mol,.mol2,.pdbqt" multiple></div><button id="reviewEye-ligands" type="button" class="review-panel-eye" aria-label="View uploaded ligand or pose" title="View uploaded ligand or pose" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="seg"><button type="button" id="ligFilesMode" class="active">Files</button><button type="button" id="ligSmilesMode">SMILES</button><button type="button" id="ligCsvMode">CSV</button></div><div id="ligFilesPane"><button id="reviewDrop-ligands" type="button" hidden class="review-drop-zone" aria-label="Drop files or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop files or browse</button><div class="filelist" id="ligandsList"></div><div class="sci-lig-meta-row"><small id="structureCount">0 structure records</small><button type="button" id="useRefAsLigBtn" class="sci-mini-action" hidden title="Copy the loaded reference ligand into Ligands / poses for immediate re-docking">Use reference as ligand</button></div><small id="ligandFormatHint">GNINA execution supports .sdf, .sdf.gz, .mol, .mol2, .pdbqt (plus SMILES text / Named CSV via RDKit 3D prep).</small><small>Multi-record SDF and MOL2 supported. Records may be compounds or poses; counts do not establish unique molecular identities.</small></div><div class="hidden" id="ligSmilesPane"><label for="smilesText">SMILES records</label><textarea class="smilesarea" id="smilesText" spellcheck="false" placeholder="One SMILES record per line"></textarea><small id="smilesCount">0 records</small><div class="seg" style="margin-top:8px"><button id="smilesExport" type="button">Export text</button><button id="smilesClear" type="button">Clear text</button></div><small>Text is stored as supplied; molecular validity and 3D coordinates are not checked or generated. Mol* needs an existing structure file.</small></div><div class="hidden" id="ligCsvPane"><label>CSV compound library</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span>Import name + SMILES CSV</span><input type="file" id="libraryImport" accept=".csv,text/csv" aria-label="Import compound CSV"></div><small>Accepted headers: mol name, molecule name, compound name, name or ID, plus SMILES. Quoted fields supported. Import replaces the current CSV library.</small><div id="librarySummary" class="notice">No compound CSV imported.</div><div id="libraryPreview" class="compoundpreview"></div><div class="seg"><button id="libraryExport">Export CSV</button><button id="libraryClear">Clear library</button></div><small>Names and strings are retained as supplied. No chemical validation, deduplication or coordinate generation is performed.</small></div></div><div class="field"><div class="smart-section-heading"><label>Reference ligand</label><div class="filepick" id="smartReferencePick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReferenceText">Upload reference</span><input aria-label="Upload reference ligand" type="file" id="reference" accept=".sdf,.sdf.gz,.mol,.mol2,.pdb,.pdbqt"></div><button id="reviewEye-reference" type="button" class="review-panel-eye" aria-label="View uploaded reference ligand" title="View uploaded reference ligand" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-reference" type="button" hidden class="review-drop-zone" aria-label="Drop reference ligand or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop reference or browse</button><div class="filelist" id="referenceList"></div><small id="referenceFormatHint">GNINA autobox supports .sdf, .sdf.gz, .mol, .mol2, .pdb, .pdbqt (or switch to Manual box in Advanced).</small></div><div id="preDockQcCard" class="qc-card" hidden><div class="qc-card-head"><strong>Pre-Docking Input QC</strong><button type="button" id="runInputQcBtn">Run QC Check</button></div><div id="preDockQcBody" class="qc-body"><span class="muted">Check receptor PDB health and ligand 3D/valency sanity before docking.</span></div></div><div class="field"><label for="poseCount">Maximum poses (project record)</label><div class="rangeRow"><input id="poseSlider" type="range" min="1" max="30" value="10" aria-label="Pose count slider"><input id="poseCount" type="number" min="1" step="1" value="10"></div><small>Preview preset: 10. GNINA documented default: 9. Actual output may contain fewer poses.</small></div><div class="field"><label for="notes">Project notes</label><textarea id="notes" placeholder="Record preparation details or source of existing results"></textarea></div><div class="notice">Input files stay in this browser's local project storage. No docking jobs are submitted.</div></div><div class="scroll hidden" id="advancedPane"><div class="notice">Configuration review only · no engine execution.</div><div class="presetrow"><button id="vecuraPreset">Reference UI values</button><button id="enginePreset">Documented engine defaults</button></div><div id="sciPresetsRow" class="sci-presets-row" role="group" aria-label="Scientific docking presets"><button type="button" data-sci-preset="fast" title="Exhaustiveness 4, Rescore CNN, 5 poses">Fast (Exh 4)</button><button type="button" data-sci-preset="standard" title="Exhaustiveness 8, Rescore CNN, 9 poses (GNINA default)">Standard (Exh 8)</button><button type="button" data-sci-preset="exhaustive" title="Exhaustiveness 16, Refinement CNN, 20 poses">Exhaustive (Exh 16)</button></div><p class="source-note">Presets change recorded values only; neither establishes scientific validity.</p><div class="field"><label for="configImport">Import run configuration</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> JSON configuration<input id="configImport" type="file" accept=".json,application/json"></div></div><div id="configFields"></div><div class="field"><label for="configNotes">Additional configuration notes</label><textarea id="configNotes" placeholder="Optional notes on an existing run"></textarea></div></div><footer class="footer"><small id="saveState" role="status">Unsaved project</small><button class="ui-action" id="resetBtn" type="button" aria-label="Reset project" title="Reset project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/></svg> Reset</button><button class="ui-action" id="saveBtn" type="button" aria-label="Save project" title="Save project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/></svg> Save project</button><button class="primary" id="runBtn">Review project</button><button type="button" id="smartActivityPrimary" class="primary" hidden title="Simulated activity — open details" aria-label="Open simulated activity details"></button><button type="button" id="computeSettingsBtn" class="compute-gear-btn" title="Compute &amp; hardware settings (GPU/CPU, threads, presets)" aria-label="Compute settings" aria-expanded="false" aria-controls="computeSettingsPopover">&#9881;</button><div id="computeSettingsPopover" class="compute-pop" hidden role="dialog" aria-label="Compute settings"><div class="compute-pop-head"><span class="compute-pop-title">Compute Settings</span><button type="button" id="computeCloseBtn" class="auto-qc-mini-btn" aria-label="Close compute settings">&#10005;</button></div><div id="computeHwBadge" class="compute-hw-badge">Detecting hardware&#8230;</div><div class="compute-presets" role="group" aria-label="Compute presets"><button type="button" class="compute-preset-btn is-active" data-compute-preset="auto">Auto</button><button type="button" class="compute-preset-btn" data-compute-preset="eco">Eco</button><button type="button" class="compute-preset-btn" data-compute-preset="custom">Custom</button></div><div class="compute-row"><div class="compute-row-head"><label for="computeDeviceSelect">GNINA Device</label><span class="muted">Vina = CPU</span></div><select id="computeDeviceSelect" class="engine-select engine-mode-select" aria-label="GNINA compute device"><option value="gpu">GPU (CUDA)</option><option value="cpu">CPU only (--no_gpu)</option></select></div><div class="compute-row"><div class="compute-row-head"><label for="computeGninaCpu">GNINA CPU threads</label><span id="computeGninaCpuVal">6</span></div><input type="range" id="computeGninaCpu" min="1" max="32" step="1" value="6" aria-label="GNINA CPU threads"></div><div class="compute-row"><div class="compute-row-head"><label for="computeVinaCpu">Vina CPU threads</label><span id="computeVinaCpuVal">6</span></div><input type="range" id="computeVinaCpu" min="1" max="32" step="1" value="6" aria-label="Vina CPU threads"></div><div id="computeThermalHint" class="compute-thermal-hint" hidden>Above recommended laptop-safe thread cap; thermals and RAM load may increase.</div><div class="compute-seq-foot"><span>Sequential lock: <strong>ON</strong></span><span>1 job at a time</span></div></div><button class="primary" id="dockBtn" hidden disabled title="Scientific execution disabled (review-only mode)">Run GNINA</button></footer></section><section class="panel workspace"><nav class="tabs" aria-label="Results tabs"><button class="active" data-right="viewer">Viewer</button><button data-right="calibration">Calibration</button><button data-right="results">Results</button><button data-right="screening">Screening</button><button data-right="config">Run Config</button><button data-right="files">Files</button><button type="button" id="liveMonitorBtn" class="push live-mon-btn" hidden aria-label="Open GNINA Live Monitoring" title="Open GNINA Live Monitoring"></button><span class="tag" id="runBadge">No run imported</span></nav><div id="viewerPane" class="panelbody"><div id="visualWorkspace"><button id="smartActivityPill" type="button" hidden title="Open simulated activity details" aria-label="Open simulated activity details"></button><div class="viz-toolbar" role="group" aria-label="Visualization mode"><button id="viz3d" aria-pressed="true" title="Show 3D viewer">3D</button><button id="viz2d" aria-pressed="false" title="Show recorded or static illustration">2D</button><button id="vizSplit" aria-pressed="false" title="Show both visualization panels">Split</button><button id="vizInteractions" type="button" aria-pressed="false" hidden title="Full interaction data table and export">Interactions</button><span class="viz-spacer"></span><div class="viz-tools" id="viz3dTools"><button id="vizCamera">Reset camera</button><label for="vizBackground">3D background</label><select id="vizBackground"><option value="light">Light</option><option value="white">White</option><option value="graphite">Graphite</option></select><button id="vizScreenshot"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Screenshot</button><button id="loadView" hidden>Load / refresh Mol*</button><button id="clearView" hidden>Clear 3D</button></div><button id="vizSettingsToggle" type="button" aria-controls="figureSettings" aria-expanded="false" hidden title="Open figure settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="10" cy="18" r="2" fill="white"/></svg> Figure Settings</button><button id="poseDownload" type="button" aria-label="Download project files and figures" aria-haspopup="dialog" title="Download project files and figures"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button><button class="icon-button" id="vizFullscreen" type="button" aria-label="Expand visualization workspace" title="Expand visualization workspace"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div><div class="viz-content"><div class="viz-main"><div id="vizSplitControl" hidden aria-hidden="true"><input type="hidden" id="vizSplitRatio" value="50"></div>
+<style id="dfPmStyles">
+.df-pm-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:12px;font-weight:600;cursor:pointer;line-height:1.2;margin-left:4px}
+.df-pm-btn:hover{background:#f8fafc;border-color:#94a3b8}
+.df-pm-btn[disabled]{opacity:.5;cursor:not-allowed}
+.df-pm-backdrop{position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,.52);display:flex;align-items:center;justify-content:center;padding:18px}
+.df-pm-backdrop[hidden]{display:none!important}
+.df-pm-dialog{width:min(1040px,96vw);max-height:92vh;background:#fff;border-radius:12px;border:1px solid #cbd5e1;box-shadow:0 20px 50px rgba(15,23,42,.25);display:flex;flex-direction:column;overflow:hidden;color:#0f172a}
+.df-pm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc}
+.df-pm-head h2{margin:0;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.df-pm-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
+.df-pm-close{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:6px;padding:4px 9px;font-size:13px;cursor:pointer}
+.df-pm-close:hover{background:#f1f5f9}
+.df-pm-body{display:grid;grid-template-columns:270px 1fr;gap:0;min-height:480px;max-height:calc(92vh - 54px);overflow:hidden}
+.df-pm-side{padding:14px;border-right:1px solid #e2e8f0;background:#fcfdff;overflow-y:auto;display:flex;flex-direction:column;gap:10px;font-size:12px}
+.df-pm-field{display:flex;flex-direction:column;gap:4px}
+.df-pm-field label{font-weight:600;color:#334155;font-size:11.5px}
+.df-pm-field select,.df-pm-field input[type="text"]{padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;font-size:12px}
+.df-pm-check{display:flex;align-items:center;gap:7px;font-weight:600;color:#334155;font-size:12px;cursor:pointer}
+.df-pm-actions{display:flex;gap:8px;margin-top:4px}
+.df-pm-run{flex:1;padding:8px 12px;border:0;border-radius:7px;background:#0f766e;color:#fff;font-weight:600;font-size:12.5px;cursor:pointer}
+.df-pm-run:hover{background:#0d9488}
+.df-pm-run[disabled]{opacity:.55;cursor:wait}
+.df-pm-dl{padding:8px 11px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;font-weight:600;font-size:12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.df-pm-dl[hidden]{display:none!important}
+.df-pm-status{font-size:11.5px;color:#475569;padding:7px 9px;background:#f1f5f9;border-radius:6px;line-height:1.4;word-break:break-word}
+.df-pm-status.is-err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.df-pm-stage{display:flex;flex-direction:column;background:#f8fafc;overflow:auto;padding:16px;align-items:center;justify-content:center;gap:12px}
+.df-pm-preview{max-width:100%;max-height:66vh;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 4px 16px rgba(15,23,42,.08)}
+.df-pm-preview[hidden]{display:none!important}
+.df-pm-empty{color:#64748b;font-size:13px;text-align:center;max-width:420px;line-height:1.5}
+.df-pm-caption{width:100%;max-width:720px;font-size:11.5px;color:#334155;background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:10px 12px;white-space:pre-wrap;line-height:1.45}
+.df-pm-caption[hidden]{display:none!important}
+@media (max-width:760px){.df-pm-body{grid-template-columns:1fr;overflow-y:auto}.df-pm-side{border-right:0;border-bottom:1px solid #e2e8f0}}
+</style>
+<style id="dfReportDesignerStyles">
+#dfReportModal.df-report-modal{width:min(980px,96vw);max-width:980px;padding:0;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 22px 54px rgba(15,23,42,.26);overflow:hidden}
+.df-rd-shell{display:grid;grid-template-columns:1.15fr .85fr;min-height:470px;max-height:74vh;overflow:hidden}
+.df-rd-left{display:flex;flex-direction:column;border-right:1px solid #e2e8f0;overflow:hidden;background:#fff}
+.df-rd-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap}
+.df-rd-tab{border:1px solid transparent;background:transparent;color:#475569;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer}
+.df-rd-tab.is-active{background:#fff;color:#0f172a;border-color:#cbd5e1;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+#dfReportModal .df-report-radio{display:flex;align-items:flex-start;justify-content:flex-start;gap:10px;text-align:left}#dfReportModal .df-report-radio input[type='radio']{flex:none;width:auto;margin:3px 0 0}
+.df-rd-pane{padding:14px 16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;font-size:12px}
+.df-rd-pane[hidden]{display:none!important}
+.df-rd-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.df-rd-field{display:flex;flex-direction:column;gap:4px}
+.df-rd-field label{font-weight:600;color:#334155;font-size:11.5px}
+.df-rd-field input[type="text"],.df-rd-field select,.df-rd-field input[type="number"]{padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;color:#0f172a}
+.df-rd-checks{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px}
+.df-rd-check{display:flex;align-items:center;gap:6px;font-size:12px;color:#1e293b;cursor:pointer}
+.df-rd-check.is-locked{color:#64748b;cursor:not-allowed}
+.df-rd-right{background:#f1f5f9;padding:14px;display:flex;flex-direction:column;align-items:center;gap:8px;overflow-y:auto}
+.df-rd-prev-badge{font-size:11px;font-weight:600;color:#475569;background:#e2e8f0;padding:3px 9px;border-radius:999px}
+.df-rd-page{width:240px;min-height:338px;background:#fff;border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:14px;display:flex;flex-direction:column;gap:7px;transition:width .15s ease,min-height .15s ease}
+.df-rd-page.is-landscape{width:300px;min-height:212px}
+.df-rd-p-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #986021;padding-bottom:6px;gap:6px}
+.df-rd-p-brand{font-weight:800;font-size:11px;color:#222C35;line-height:1.1}
+.df-rd-p-brand small{display:block;font-weight:500;font-size:7.5px;color:#68737E}
+.df-rd-p-meta{text-align:right;font-size:7.5px;color:#68737E;line-height:1.25}
+.df-rd-p-meta strong{display:block;font-size:9px;color:#222C35}
+.df-rd-p-secs{display:flex;flex-direction:column;gap:4px;flex:1}
+.df-rd-p-sec{font-size:8px;color:#222C35;padding:3px 6px;border-left:2.5px solid #986021;background:#f8fafc;border-radius:2px}
+.df-rd-p-sec.is-lim{background:#FFF4DF;border-left-color:#986021;font-weight:600}
+.df-rd-p-foot{border-top:1px solid #dce2e6;padding-top:4px;display:flex;justify-content:space-between;font-size:7px;color:#68737E}
+.df-rd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc}
+.df-rd-foot-right{display:flex;gap:8px}
+@media (max-width:780px){.df-rd-shell{grid-template-columns:1fr;overflow-y:auto}.df-rd-left{border-right:0;border-bottom:1px solid #e2e8f0}}
+</style>
+</head><body><div class="shell"><aside class="rail"><div class="brand df-has-logos"><img class="df-rail-logo-full" src="/api/v1/auth/logo/primary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><img class="df-rail-logo-icon" src="/api/v1/auth/logo/secondary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><div class="mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1"/></svg></div><div class="df-brand-fallback"><strong>DockForge</strong><small>Local workspace</small></div></div><button class="active" data-nav="workspace" aria-label="Workspace" title="Workspace"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></span><span class="nav-label">Workspace</span></button><button data-nav="projects" aria-label="Projects" title="Projects"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span><span class="nav-label">Projects</span></button><button data-nav="history" aria-label="Run history" title="Run history"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span><span class="nav-label">Run history</span></button><button data-nav="files" aria-label="Files" title="Files"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span><span class="nav-label">Files</span></button><button data-nav="about" aria-label="About" title="About"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></span><span class="nav-label">About</span></button><button id="railToggle" type="button" aria-label="Toggle navigation" title="Toggle navigation"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button><div class="bottom"><span class="dot"></span><span id="railBuildMeta">GS25A-07 · 1.2.1 · Visualization workspace · Review workspace</span><br><span id="backendState" role="status">Checking local server…</span><br><button id="refreshHealth" type="button" title="Check local web service status">Check server</button><div class="df-dev-credit" id="dfDevCredit">Developed by <strong>Shuvadip Khanra</strong><br><a href="https://orcid.org/0009-0007-7782-2909" target="_blank" rel="noopener">ORCID: 0009-0007-7782-2909</a> · <a href="https://github.com/shuvadipkhanra/DockForge" target="_blank" rel="noopener">GitHub</a></div></div></aside><main class="main"><header class="top compact-top"><div class="compact-brand"><h1>DockForge</h1><span class="tag">FastAPI · Review only</span></div><div class="top-actions"><button id="dfReportBtn" type="button" class="df-report-btn" title="Generate Maestro-style PDF Docking Report & 500 DPI Figures" aria-label="Generate Docking Report"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false" style="width:15px;height:15px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg> Report</button><button id="copilotToggleBtn" type="button" class="copilot-btn" title="Open Scientific AI Copilot (Local Ollama or API Key)" aria-label="Open Scientific AI Copilot">AI Copilot</button><details id="smartActivityMenu"><summary id="smartActivitySummary" aria-label="Simulated activity preview" title="Simulated activity preview"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M5 12h4l2-4 3 8 2-4h3"/></svg><span id="smartActivityCount">Activity</span></summary><div id="smartActivityDetails"><strong>Simulated activity preview</strong><p>Fixed interface examples only. No job is submitted, no scientific result is produced.</p><label for="smartActivityState">Preview state</label><select id="smartActivityState"><option value="idle">Review only / idle</option><option value="queued">Simulated queued</option><option value="running">Simulated running</option><option value="completed">Simulated completed</option><option value="failed">Simulated failed</option><option value="cancelled">Simulated cancelled</option></select><pre id="smartActivityLog" role="status" aria-live="polite">No job submitted.</pre><button type="button" id="smartFutureRun" disabled title="Scientific execution unavailable">Run docking</button> <small>Future appearance only; disabled.</small><p><button type="button" id="smartActivityReview">Review project</button> <button type="button" id="smartActivityClose">Close activity</button></p></div></details><button class="primary ui-action" id="newBtn" type="button" aria-label="New project" title="New project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14"/></svg> New project</button><button class="icon-button" id="demoBtn" type="button" aria-label="Demo" title="Demo"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6M10 3v7L4 20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1l-6-10V3M8 15h8"/></svg></button><button class="icon-button" id="studioSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.65 3.06 1.55.89 2.98-.98 2 3.46-2.33 2.09v2.96l2.33 2.09-2 3.46-2.98-.98-1.55.89L14 22h-4l-.65-3.06-1.55-.89-2.98.98-2-3.46 2.33-2.09v-2.96L2.82 8.43l2-3.46 2.98.98 1.55-.89Z"/></svg></button><button class="icon-button" id="historyBtn" type="button" aria-label="History" title="History"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 6v6h6M12 7v5l4 2"/></svg></button><details id="archiveMenu" class="archive-menu"><summary id="archiveSummary" aria-label="Archives, backup and restore" title="Archives, backup and restore"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v11h14V9M10 13h4"/></svg><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary><div id="archiveActions" class="archive-actions"><button class="ui-action" id="backupProject" type="button" aria-label="Backup saved project" title="Backup saved project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Backup saved project</button><button class="ui-action" id="restoreProject" type="button" aria-label="Restore backup" title="Restore backup"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Restore backup</button></div></details><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden><button class="icon-button" id="fullScreen" type="button" aria-label="Enter full screen" title="Enter full screen"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><details id="dfUserMenu" class="df-user-menu" hidden><summary id="dfUserSummary" title="Signed-in user account"><span id="dfUserBadge">User</span></summary><div class="df-user-drop"><div class="df-user-meta"><strong id="dfUserDisplay">User</strong><small id="dfUserIdMeta">@user</small></div><button type="button" id="dfChangePwBtn">Change password</button><button type="button" id="dfRegenCodesBtn">New recovery codes</button><button type="button" id="dfLogoutBtn">Sign out</button></div></details></div></header><div class="notice" style="overflow-wrap:anywhere" role="status" id="workspaceState">Workspace location not checked</div><div id="scientificWorkspaceBar" hidden><label for="wsPathInput" hidden><strong>Save folder:</strong></label><input hidden id="wsPathInput" type="text" placeholder="/path/to/DockForge-Projects" aria-label="Workspace save folder"><button id="wsSwitchBtn" type="button" hidden>Set &amp; Fetch Folder</button><button id="wsProjectsBtn" type="button">Saved Projects</button><button id="wsJobsBtn" type="button">Project Jobs</button></div><section class="intro compact-intro"><div class="modebar"><button class="active" data-mode="Docking project">Docking project</button><button data-mode="Pose review">Pose View</button></div><button id="projectInputToggle" type="button" aria-controls="projectInputPanel" aria-expanded="false">Show project input</button><button id="smartPanelToggle" type="button" aria-controls="projectInputPanel" aria-expanded="true" title="Hide project input" aria-label="Hide project input"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button></section><div class="work" id="projectWork" data-input-open="false"><section class="panel" id="projectInputPanel" hidden><div id="smartPanelDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize project input panel" aria-valuemin="248" aria-valuemax="420" aria-valuenow="300" title="Drag or use arrow keys to resize"></div><div class="job"><label for="jobName">Project name</label><input id="jobName" value="Untitled project" maxlength="120"></div><nav class="tabs" aria-label="Setup tabs"><button class="active" data-left="input">Input</button><button data-left="advanced">Advanced</button></nav><div class="scroll" id="inputPane"><div class="field" id="engineSelectorField" hidden><div class="engine-field-head"><label for="engineSelect">Docking engine</label><span class="engine-info-wrap"><button type="button" id="engineInfoBtn" class="engine-info-btn" aria-label="Docking engine details" aria-expanded="false" aria-controls="engineCapabilityHint">!</button><div class="engine-info-pop" id="engineCapabilityHint" role="tooltip">Deep-learning CNN + empirical scoring (GPU/CPU)</div></span></div><div class="engine-control-row"><select id="engineSelect" class="engine-select" aria-label="Docking engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select><label class="engine-multi-toggle" id="engineMultiRow" title="Run all ready engines sequentially with automatic 3D consensus ranking"><span>Multi-docking</span><span class="engine-toggle-pill"><input type="checkbox" id="engineMultiToggle" aria-label="Multi-docking"><span class="engine-toggle-slider"></span></span></label></div><div class="engine-mode-row"><label for="runModeSelect">Run mode</label><select id="runModeSelect" class="engine-select engine-mode-select" aria-label="Run mode"><option value="dock">Dock (full search)</option><option value="minimize">Minimize (local refine)</option><option value="score_only">Score only (no move)</option></select></div></div><div id="autoQcStrip" class="auto-qc-strip" hidden><div class="auto-qc-head"><span id="autoQcStatus" class="auto-qc-status">Pre-docking QC idle</span><span class="auto-qc-actions"><button type="button" id="autoQcPrepBtn" class="auto-qc-mini-btn" title="Prepare receptor & ligand (clean, repair, protonate)">Prepare</button><button type="button" id="autoQcRecheckBtn" class="auto-qc-mini-btn" title="Re-run pre-docking QC">Re-check</button><button type="button" id="autoQcToggleBtn" class="auto-qc-mini-btn" aria-expanded="false" aria-controls="autoQcDetails">Details &#9662;</button></span></div><div id="autoQcDetails" class="auto-qc-details" hidden></div></div><div class="field"><div class="smart-section-heading"><label>Receptor</label><div class="filepick" id="smartReceptorPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReceptorText">Upload structure</span><input aria-label="Upload receptor" type="file" id="receptor" accept=".pdb,.pdb.gz,.pdbqt,.cif,.mmcif"></div><button id="reviewEye-receptor" type="button" class="review-panel-eye" aria-label="View uploaded receptor" title="View uploaded receptor" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-receptor" type="button" hidden class="review-drop-zone" aria-label="Drop receptor or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop receptor or browse</button><div class="filelist" id="receptorList"></div><small id="receptorFormatHint">Viewer + GNINA execution: .pdb, .pdb.gz, .pdbqt, .cif, .mmcif (original bytes preserved).</small></div><div class="field"><div class="smart-section-heading"><label>Ligands / poses</label><div class="filepick" id="smartLigandsPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartLigandsText">Upload compound / pose files</span><input aria-label="Upload ligand or pose" type="file" id="ligands" accept=".sdf,.sdf.gz,.mol,.mol2,.pdbqt" multiple></div><button id="reviewEye-ligands" type="button" class="review-panel-eye" aria-label="View uploaded ligand or pose" title="View uploaded ligand or pose" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="seg"><button type="button" id="ligFilesMode" class="active">Files</button><button type="button" id="ligSmilesMode">SMILES</button><button type="button" id="ligCsvMode">CSV</button></div><div id="ligFilesPane"><button id="reviewDrop-ligands" type="button" hidden class="review-drop-zone" aria-label="Drop files or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop files or browse</button><div class="filelist" id="ligandsList"></div><div class="sci-lig-meta-row"><small id="structureCount">0 structure records</small><button type="button" id="useRefAsLigBtn" class="sci-mini-action" hidden title="Copy the loaded reference ligand into Ligands / poses for immediate re-docking">Use reference as ligand</button></div><small id="ligandFormatHint">GNINA execution supports .sdf, .sdf.gz, .mol, .mol2, .pdbqt (plus SMILES text / Named CSV via RDKit 3D prep).</small><small>Multi-record SDF and MOL2 supported. Records may be compounds or poses; counts do not establish unique molecular identities.</small></div><div class="hidden" id="ligSmilesPane"><label for="smilesText">SMILES records</label><textarea class="smilesarea" id="smilesText" spellcheck="false" placeholder="One SMILES record per line"></textarea><small id="smilesCount">0 records</small><div class="seg" style="margin-top:8px"><button id="smilesExport" type="button">Export text</button><button id="smilesClear" type="button">Clear text</button></div><small>Text is stored as supplied; molecular validity and 3D coordinates are not checked or generated. Mol* needs an existing structure file.</small></div><div class="hidden" id="ligCsvPane"><label>CSV compound library</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span>Import name + SMILES CSV</span><input type="file" id="libraryImport" accept=".csv,text/csv" aria-label="Import compound CSV"></div><small>Accepted headers: mol name, molecule name, compound name, name or ID, plus SMILES. Quoted fields supported. Import replaces the current CSV library.</small><div id="librarySummary" class="notice">No compound CSV imported.</div><div id="libraryPreview" class="compoundpreview"></div><div class="seg"><button id="libraryExport">Export CSV</button><button id="libraryClear">Clear library</button></div><small>Names and strings are retained as supplied. No chemical validation, deduplication or coordinate generation is performed.</small></div></div><div class="field"><div class="smart-section-heading"><label>Reference ligand</label><div class="filepick" id="smartReferencePick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReferenceText">Upload reference</span><input aria-label="Upload reference ligand" type="file" id="reference" accept=".sdf,.sdf.gz,.mol,.mol2,.pdb,.pdbqt"></div><button id="reviewEye-reference" type="button" class="review-panel-eye" aria-label="View uploaded reference ligand" title="View uploaded reference ligand" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-reference" type="button" hidden class="review-drop-zone" aria-label="Drop reference ligand or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop reference or browse</button><div class="filelist" id="referenceList"></div><small id="referenceFormatHint">GNINA autobox supports .sdf, .sdf.gz, .mol, .mol2, .pdb, .pdbqt (or switch to Manual box in Advanced).</small></div><div id="preDockQcCard" class="qc-card" hidden><div class="qc-card-head"><strong>Pre-Docking Input QC</strong><button type="button" id="runInputQcBtn">Run QC Check</button></div><div id="preDockQcBody" class="qc-body"><span class="muted">Check receptor PDB health and ligand 3D/valency sanity before docking.</span></div></div><div class="field"><label for="poseCount">Maximum poses (project record)</label><div class="rangeRow"><input id="poseSlider" type="range" min="1" max="30" value="10" aria-label="Pose count slider"><input id="poseCount" type="number" min="1" step="1" value="10"></div><small>Preview preset: 10. GNINA documented default: 9. Actual output may contain fewer poses.</small></div><div class="field"><label for="notes">Project notes</label><textarea id="notes" placeholder="Record preparation details or source of existing results"></textarea></div><div class="notice">Input files stay in this browser's local project storage. No docking jobs are submitted.</div></div><div class="scroll hidden" id="advancedPane"><div class="notice">Configuration review only · no engine execution.</div><div class="presetrow"><button id="vecuraPreset">Reference UI values</button><button id="enginePreset">Documented engine defaults</button></div><div id="sciPresetsRow" class="sci-presets-row" role="group" aria-label="Scientific docking presets"><button type="button" data-sci-preset="fast" title="Exhaustiveness 4, Rescore CNN, 5 poses">Fast (Exh 4)</button><button type="button" data-sci-preset="standard" title="Exhaustiveness 8, Rescore CNN, 9 poses (GNINA default)">Standard (Exh 8)</button><button type="button" data-sci-preset="exhaustive" title="Exhaustiveness 16, Refinement CNN, 20 poses">Exhaustive (Exh 16)</button></div><p class="source-note">Presets change recorded values only; neither establishes scientific validity.</p><div class="field"><label for="configImport">Import run configuration</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> JSON configuration<input id="configImport" type="file" accept=".json,application/json"></div></div><div id="configFields"></div><div class="field"><label for="configNotes">Additional configuration notes</label><textarea id="configNotes" placeholder="Optional notes on an existing run"></textarea></div></div><footer class="footer"><small id="saveState" role="status">Unsaved project</small><button class="ui-action" id="resetBtn" type="button" aria-label="Reset project" title="Reset project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/></svg> Reset</button><button class="ui-action" id="saveBtn" type="button" aria-label="Save project" title="Save project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/></svg> Save project</button><button class="primary" id="runBtn">Review project</button><button type="button" id="smartActivityPrimary" class="primary" hidden title="Simulated activity — open details" aria-label="Open simulated activity details"></button><button type="button" id="computeSettingsBtn" class="compute-gear-btn" title="Compute &amp; hardware settings (GPU/CPU, threads, presets)" aria-label="Compute settings" aria-expanded="false" aria-controls="computeSettingsPopover">&#9881;</button><div id="computeSettingsPopover" class="compute-pop" hidden role="dialog" aria-label="Compute settings"><div class="compute-pop-head"><span class="compute-pop-title">Compute Settings</span><button type="button" id="computeCloseBtn" class="auto-qc-mini-btn" aria-label="Close compute settings">&#10005;</button></div><div id="computeHwBadge" class="compute-hw-badge">Detecting hardware&#8230;</div><div class="compute-presets" role="group" aria-label="Compute presets"><button type="button" class="compute-preset-btn is-active" data-compute-preset="auto">Auto</button><button type="button" class="compute-preset-btn" data-compute-preset="eco">Eco</button><button type="button" class="compute-preset-btn" data-compute-preset="custom">Custom</button></div><div class="compute-row"><div class="compute-row-head"><label for="computeDeviceSelect">GNINA Device</label><span class="muted">Vina = CPU</span></div><select id="computeDeviceSelect" class="engine-select engine-mode-select" aria-label="GNINA compute device"><option value="gpu">GPU (CUDA)</option><option value="cpu">CPU only (--no_gpu)</option></select></div><div class="compute-row"><div class="compute-row-head"><label for="computeGninaCpu">GNINA CPU threads</label><span id="computeGninaCpuVal">6</span></div><input type="range" id="computeGninaCpu" min="1" max="32" step="1" value="6" aria-label="GNINA CPU threads"></div><div class="compute-row"><div class="compute-row-head"><label for="computeVinaCpu">Vina CPU threads</label><span id="computeVinaCpuVal">6</span></div><input type="range" id="computeVinaCpu" min="1" max="32" step="1" value="6" aria-label="Vina CPU threads"></div><div id="computeThermalHint" class="compute-thermal-hint" hidden>Above recommended laptop-safe thread cap; thermals and RAM load may increase.</div><div class="compute-seq-foot"><span>Sequential lock: <strong>ON</strong></span><span>1 job at a time</span></div></div><button class="primary" id="dockBtn" hidden disabled title="Scientific execution disabled (review-only mode)">Run GNINA</button></footer></section><section class="panel workspace"><nav class="tabs" aria-label="Results tabs"><button class="active" data-right="viewer">Viewer</button><button data-right="calibration">Calibration</button><button data-right="results">Results</button><button data-right="screening">Screening</button><button data-right="config">Run Config</button><button data-right="files">Files</button><button type="button" id="liveMonitorBtn" class="push live-mon-btn" hidden aria-label="Open GNINA Live Monitoring" title="Open GNINA Live Monitoring"></button><span class="tag" id="runBadge">No run imported</span></nav><div id="viewerPane" class="panelbody"><div id="visualWorkspace"><button id="smartActivityPill" type="button" hidden title="Open simulated activity details" aria-label="Open simulated activity details"></button><div class="viz-toolbar" role="group" aria-label="Visualization mode"><button id="viz3d" aria-pressed="true" title="Show 3D viewer">3D</button><button id="viz2d" aria-pressed="false" title="Show recorded or static illustration">2D</button><button id="vizSplit" aria-pressed="false" title="Show both visualization panels">Split</button><button id="vizInteractions" type="button" aria-pressed="false" hidden title="Full interaction data table and export">Interactions</button><button id="dfPmBtn" type="button" class="df-pm-btn" title="Generate publication-grade 2D/pocket figures with PandaMap" aria-label="Open PandaMap Figure Studio"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false" style="width:15px;height:15px"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg> PandaMap</button><span class="viz-spacer"></span><div class="viz-tools" id="viz3dTools"><button id="vizCamera">Reset camera</button><label for="vizBackground">3D background</label><select id="vizBackground"><option value="light">Light</option><option value="white">White</option><option value="graphite">Graphite</option></select><button id="vizScreenshot"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Screenshot</button><button id="loadView" hidden>Load / refresh Mol*</button><button id="clearView" hidden>Clear 3D</button></div><button id="vizSettingsToggle" type="button" aria-controls="figureSettings" aria-expanded="false" hidden title="Open figure settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="10" cy="18" r="2" fill="white"/></svg> Figure Settings</button><button id="poseDownload" type="button" aria-label="Download project files and figures" aria-haspopup="dialog" title="Download project files and figures"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button><button class="icon-button" id="vizFullscreen" type="button" aria-label="Expand visualization workspace" title="Expand visualization workspace"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div><div class="viz-content"><div class="viz-main"><div id="vizSplitControl" hidden aria-hidden="true"><input type="hidden" id="vizSplitRatio" value="50"></div>
 <div class="viewer-context"><div class="viewer-context-selects"><label for="recSelect">Receptor</label><select id="recSelect"></select><label for="poseSelect">Ligand / pose</label><select id="poseSelect"></select><details id="viewerContextInfo" class="viewer-context-info"><summary aria-label="Viewer information" title="Viewer information"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></summary><div class="viewer-info-body"><div id="viewerRank" class="viewerRank" hidden></div><p>Displays existing coordinates only. Linked ranking labels are recorded information, not independently verified association. All existing selections are in the dropdowns.</p></div></details></div><details id="structurePanel" class="poses" hidden><summary>More structures</summary><div class="structure-controls"><div class="poselist" id="poseList"></div><small>Individual SDF / MOL2 records can be selected. A score highlight requires an explicit result-to-file record link. Viewer displays supplied coordinates only.</small></div></details></div><div class="viewgrid viz-grid"><div id="visualPanels" class="visual-panels" data-mode="3d"><section id="viz3dPanel" class="viz-3d"><h3 class="viz-title" hidden>3D — Mol*</h3><div class="viewerbox"><div class="molhost" id="molhost"></div><div id="molQuickBar" class="mol-quick-bar" hidden role="toolbar" aria-label="3D binding pocket controls"><button type="button" id="molFocusLigBtn" title="Focus camera and 5 Å pocket on docked ligand">Focus Ligand</button><button type="button" id="molAllContactsBtn" aria-pressed="false" title="Highlight all ProLIF interacting residues in 3D">All Contacts</button><button type="button" id="molSurfaceBtn" aria-pressed="false" title="Toggle translucent receptor molecular surface">Surface</button><button type="button" id="molLabelsBtn" aria-pressed="false" title="Toggle 3D labels for all ProLIF interacting residues">Residue Labels</button><button type="button" id="molRefOverlayBtn" aria-pressed="false" title="Superimpose reference ligand in cyan inside the 3D pocket">Ref Overlay</button><button type="button" id="molSetupResetBtn" title="Reset 3D camera view">Reset Camera</button><select id="molComparePoseSelect" class="mol-compare-select" aria-label="Compare with another docked pose" title="Overlay a second docked pose in magenta for side-by-side 3D comparison"><option value="">Compare pose…</option></select></div><div id="poseQcBar" class="pose-qc-bar" hidden role="status" aria-live="polite"></div><div id="molReadyBanner" class="mol-ready-banner" hidden role="status" aria-live="polite"></div><div id="molRunOverlay" class="mol-run-overlay" hidden role="status" aria-live="polite"></div><div class="empty" id="viewerEmpty"><svg width="62" height="62" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 36 25 9l25 16-10 25-31-14M25 9l15 41M9 36l41-11"/><circle cx="9" cy="36" r="4" fill="#edf1f5"/><circle cx="25" cy="9" r="4" fill="#edf1f5"/><circle cx="50" cy="25" r="4" fill="#edf1f5"/><circle cx="40" cy="50" r="4" fill="#edf1f5"/></svg><strong id="viewerTitle">Mol* molecular viewer</strong><p id="viewerMessage" role="status" aria-live="polite">Upload or select an existing structure to view.</p><button id="viewerRetry" type="button" hidden>Retry display</button></div></div></section><div id="vizDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize visualization panels" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" hidden><span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 12h16m-12-4-4 4 4 4m8-8 4 4-4 4"/></svg></span></div><div id="figurePanel"><h3 class="viz-title">2D figure</h3><div class="figure-controls" role="group" aria-label="Figure controls"><label class="sr-only" for="figureSource">Source</label><select id="figureSource" aria-label="Annotation source (active project only)"></select><button type="button" id="figureZoomOut" class="figure-zoom-step" aria-label="Zoom out" title="Zoom out"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7 10h6"/></svg></button><button type="button" id="figureZoomIn" class="figure-zoom-step" aria-label="Zoom in" title="Zoom in"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7 10h6M10 7v6"/></svg></button><button id="figureResetView" hidden type="button" aria-label="Reset figure view" title="Reset figure view"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button id="prolifAnalyzeBtn" type="button" hidden title="Run isolated ProLIF interaction analysis on selected receptor and pose">Analyze ProLIF</button><details id="figureAdvanced" class="figure-advanced" hidden><summary>More figure controls</summary><div class="figure-advanced-grid"><label id="figureZoomLabel" class="sr-only" for="figureZoom" hidden>Zoom</label><input id="figureZoom" hidden type="range" min="100" max="300" step="25" value="100" aria-label="Figure zoom" title="Figure zoom (100–300%)"><span class="full">Pan</span><button id="figurePanLeft" aria-label="Pan left"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><button id="figurePanRight" aria-label="Pan right"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button><button id="figurePanUp" aria-label="Pan up"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button><button id="figurePanDown" aria-label="Pan down"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button><label class="full" for="figureLabel">Move a recorded label</label><select id="figureLabel" class="full" aria-label="Label to move"></select><button id="figureLabelLeft" aria-label="Move label left"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><button id="figureLabelRight" aria-label="Move label right"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button><button id="figureLabelUp" aria-label="Move label up"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button><button id="figureLabelDown" aria-label="Move label down"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button></div></details></div><div id="figureStatus" class="figure-status" role="status"></div><div id="figureCanvas" class="figure-canvas"></div><div class="figure-empty" id="figureEmpty"><div class="figure-empty-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1"/></svg></div><strong>No illustration selected</strong><p>Choose a project annotation or open the static educational example.</p><button id="figureChooseExample" type="button">Open static example</button></div></div><div id="interactionsPanel" hidden></div>
 </div></div></div><details id="figureSettings" class="figure-settings" hidden><summary>Figure appearance</summary><div class="figure-form"><label>Width (px)<input type="number" min="320" max="1600" id="figureWidth" value="800"></label><label>Height (px)<input type="number" min="240" max="1200" id="figureHeight" value="600"></label><label class="check figure-span"><input id="figureAspectLock" type="checkbox"> Lock aspect ratio</label><label>Font size<input type="number" min="12" max="28" id="figureFont" value="16"></label><label>Line thickness<input type="number" min="1" max="5" id="figureLine" value="2"></label><label>Background<select id="figureBackground"><option value="white">White</option><option value="transparent">Transparent</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="figure-title-setting">Title override<input id="figureTitle" maxlength="100" placeholder="Recorded title"></label><label class="check"><input type="checkbox" id="figureLabels" checked> Labels</label><label class="check"><input type="checkbox" id="figureLegend" checked> Legend</label><label class="check"><input type="checkbox" id="figureTitleVisible" checked> Figure title</label><label class="check"><input type="checkbox" id="figureProvenance" checked> Source detail (preview; downloads retain source)</label></div><div class="figure-exports"><button id="figureSvgExport" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> SVG</button><button id="figurePngExport" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> PNG (2×)</button></div><p class="figure-note">Export includes the complete figure at the selected dimensions (PNG 2×), not the zoomed viewport. Recorded/demo identification is always visible. Presentation only; no scientific validation.</p></details></div>
 </div></div><div id="calibrationPane" class="panelbody hidden"><div class="scr-subtabs" role="tablist" aria-label="Calibration modes" style="margin-bottom:8px"><button type="button" class="cal-subtab scr-subtab is-active" data-cal-tab="redock" role="tab" aria-selected="true">Re-Docking Auto-Calibrate</button><button type="button" class="cal-subtab scr-subtab" data-cal-tab="enrichment" role="tab" aria-selected="false">Enrichment &amp; Correlation (ROC / EF1%)</button></div><div id="calRedockWrap"><div class="cal-pane-head"><div><strong>Protocol Validation & Smart Auto-Calibrate</strong><div class="vsw-sub">Validate docking parameters against a co-crystallized reference ligand before screening.</div></div></div><div id="redockBenchCard" style="padding:10px 12px;border-radius:8px;border:1px solid var(--border,rgba(0,0,0,.12));margin-bottom:8px;display:flex;flex-direction:column;gap:8px"><div class="rankmeta" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="margin-right:2px">Re-Docking Bench</strong><span id="redockGateBadge" class="tag" style="font-size:11px">Unvalidated</span><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px">Cutoff <select id="redockCutoffSelect" aria-label="RMSD acceptance cutoff" style="padding:3px 6px;font-size:12px"><option value="2.0" selected>≤ 2.0 Å (Strict)</option><option value="2.5">≤ 2.5 Å (Accepted)</option></select></label><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="Strip crystal coordinates to canonical SMILES and embed a fresh RDKit ETKDGv3 + MMFF94 conformer"><input type="checkbox" id="redockUnbiasedCheck" checked> Unbiased 3D (ETKDGv3)</label><button type="button" id="redockBenchRunBtn" title="Evaluate currently loaded docked poses against the reference crystal ligand">Evaluate Loaded Poses</button><button type="button" id="redockCalManualBtn" title="Run a single controlled re-docking calibration rung with current parameters">Single-Rung Calibrate</button><button type="button" id="redockCalAutoBtn" class="primary" title="Run bounded 4-rung diagnosis-driven Auto-Calibration (Baseline -> Re-Rank / Deep Search -> CNN Refinement -> Expanded Pocket)">Auto-Calibrate (4-Rung)</button><button type="button" id="redockBenchCsvBtn">Export Bench CSV</button></div><div id="redockBenchSummary" class="muted" style="font-size:12px"></div><div id="redockCalWrap" hidden style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border,rgba(0,0,0,.1));padding-top:8px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><span id="redockCalStatus" style="font-size:12px;font-weight:600"></span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="redockLockApplyBtn" class="primary" hidden>Lock & Apply Validated Protocol</button><button type="button" id="redockOverrideBtn" hidden>Manual Override (Proceed Anyway)</button><button type="button" id="redockCalCsvBtn" hidden>Export Audit CSV</button><button type="button" id="redockCalJsonBtn" hidden>Export Audit JSON</button><button type="button" id="redockCalPmlBtn" hidden title="Download a 300 DPI publication PyMOL overlay script (.pml)">Export PyMOL (.pml)</button></div></div><div id="redockCalNotes" class="muted" style="font-size:11px" hidden></div><div class="tablewrap" style="max-height:220px"><table id="redockCalTable" style="font-size:12px"><thead><tr><th>Rung</th><th>Protocol</th><th>Top-1 RMSD</th><th>Best-of-N</th><th>Clashes</th><th>Chirality</th><th>Strain / Buried</th><th>PLIF Recov.</th><th>Diagnosis</th><th>Verdict</th></tr></thead><tbody id="redockCalTbody"></tbody></table></div><div id="redockCalDiags" hidden style="font-size:12px;padding:8px 10px;border-radius:6px;background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3)"></div></div></div></div><div id="calEnrichmentWrap" hidden style="display:flex;flex-direction:column;gap:10px"><div class="vsw-card"><div class="vsw-head"><div><h3 class="vsw-title">Active/Decoy Enrichment &amp; Affinity Correlation</h3><div class="vsw-sub">Upload a 2-column CSV (<code>ligand,label</code> with 1=active/0=decoy, or <code>ligand,exp_affinity</code>) to evaluate loaded Results scores via ROC-AUC, PR-AUC, EF1/5/10%, BEDROC, and Spearman/Pearson.</div></div></div><div class="vsw-row" style="margin-bottom:8px"><label class="filepick" style="margin:0;padding:6px 10px;font-size:12px">Upload Labels CSV<input type="file" id="enrCsvInput" accept=".csv,text/csv"></label><button type="button" id="enrSampleCsvBtn" title="Download a 2-column template CSV (ligand,label)">Sample CSV</button><select id="enrMetricSelect" aria-label="Score metric"><option value="CNNscore">CNNscore (higher is better)</option><option value="CNNaffinity">CNNaffinity (higher is better)</option><option value="Affinity (kcal/mol)">Affinity kcal/mol (lower is better)</option><option value="LE (kcal/mol/HA)">LE kcal/mol/HA (higher is better)</option></select><button type="button" id="enrRunBtn" class="primary">Compute Enrichment</button><button type="button" id="enrExportSvgBtn" hidden>Export SVG</button></div><div id="enrStatus" class="muted" style="font-size:12px">Upload a CSV matching ligand names in your Results table, then click Compute Enrichment.</div><div id="enrMetricsGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div><div id="enrPlotWrap" style="margin-top:8px"></div></div></div></div><div id="resultsPane" class="panelbody hidden"><div class="toolbar"><input id="resultSearch" type="search" placeholder="Search results…"><button id="columnsBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></svg> Columns</button><button id="csvBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button type="button" id="descriptorsBtn" hidden title="Compute RDKit physicochemical descriptors (MW, cLogP, TPSA, QED, Ro5), Ligand Efficiency, and PAINS alerts">Descriptors</button><button type="button" id="refRmsdBtn" hidden title="Compute symmetry-corrected in-place Ref RMSD (Å) for all docked poses against the loaded reference ligand">Ref RMSD</button><button type="button" id="triageToggleBtn" aria-expanded="false" title="Filter docked poses by score, PAINS, Ro5, or top pose per compound, and export filtered hits">Filters</button><button type="button" id="plotToggleBtn" hidden aria-expanded="false" title="Show or hide publication plots (Score Landscape, Consensus Funnel, Engine Parity)">Plot</button><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import CSV<input id="csvImport" type="file" accept=".csv,text/csv"></label></div><div class="rankmeta"><label for="rankMetric">Highlight top pose by</label><select id="rankMetric"><option value="CNNscore">CNNscore ↑</option><option value="CNNaffinity">CNNaffinity ↑</option><option value="Energy">Empirical affinity ↓</option><option value="Consensus">Consensus rank ↓</option></select><span class="ranklegend">Green = top · Grey = unscored</span><span class="engine-info-wrap"><button type="button" id="resultNoticeBtn" class="engine-info-btn" aria-label="Results table notes" aria-expanded="false" aria-controls="resultNotice">!</button><div class="engine-info-pop result-notice-pop" role="tooltip"><div id="resultNotice" class="notice">Import a results CSV or load the clearly labeled UI demo. For linked viewer highlights, include File and Record (1-based record number) columns.</div></div></span></div><div id="cols" class="cols hidden"></div><div id="consensusRecommendCard" class="consensus-card is-compact" hidden role="region" aria-label="Recommended Top Pose"></div><div id="resultsTriageBar" class="results-triage-bar" hidden><div class="triage-fields"><label class="triage-field"><span>CNNscore ≥</span><input type="number" id="triageMinCnnScore" step="0.05" placeholder="any"></label><label class="triage-field"><span>CNNaffinity ≥</span><input type="number" id="triageMinCnnAff" step="0.1" placeholder="any"></label><label class="triage-field"><span>Energy ≤</span><input type="number" id="triageMaxEnergy" step="0.5" placeholder="any"></label><label class="triage-field"><span>Ro5 ≤</span><input type="number" id="triageMaxRo5" min="0" max="4" step="1" placeholder="any"></label><label class="triage-field"><span>PAINS</span><select id="triagePains"><option value="all">All</option><option value="clean">Clean only</option></select></label><label class="triage-field" id="triageEngineWrap" hidden><span>Engine</span><select id="triageEngine"><option value="all">All</option><option value="gnina">GNINA</option><option value="vina">Vina</option></select></label><label class="triage-check"><input type="checkbox" id="triageTopOnly"><span>Top pose / compound</span></label></div><div class="triage-actions"><span id="triageCount" class="triage-count"></span><button type="button" id="triageResetBtn">Reset</button><button type="button" id="exportFilteredCsvBtn" title="Export currently filtered rows as CSV">Filtered CSV</button><button type="button" id="exportFilteredSdfBtn" title="Export currently filtered docked poses as a multi-record SDF">Filtered SDF</button></div></div><div id="rmsdSummaryStrip" class="rankmeta" hidden style="gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03));margin-bottom:6px"></div><div id="resultsScatterWrap" class="results-scatter-wrap" hidden></div><div class="tablewrap"><table id="resultsTable"></table></div></div><div id="configPane" class="panelbody hidden"><div class="toolbar"><input id="configSearch" type="search" placeholder="Search configuration…"><button id="configCsv"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button id="configJson"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> JSON</button><button type="button" id="copyMethodsBtn" title="Copy manuscript-ready Methods & Reproducibility paragraph">Copy Methods</button></div><div class="notice">Recorded settings only; not a validated or executed run configuration.</div><div class="tablewrap"><table id="configTable"></table></div></div><div id="filesPane" class="panelbody hidden"><div class="toolbar"><input id="fileSearch" type="search" placeholder="Search files…"><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import logs<input id="extraFiles" type="file" accept=".txt,.log,.csv,.json" multiple></label><button id="exportBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Export project</button></div><div class="notice">Download individual files or export the entire project as a JSON backup (including uploaded text files).</div><div class="tablewrap"><table id="filesTable"></table></div></div><div id="screeningPane" class="panelbody hidden"><div class="vsw-wrap"><div class="scr-subtabs" role="tablist" aria-label="Screening modes"><button type="button" class="scr-subtab is-active" data-scr-tab="vsw" role="tab" aria-selected="true">VSW Funnel & Batch Queue</button><button type="button" class="scr-subtab" data-scr-tab="matrix" role="tab" aria-selected="false">Selectivity Matrix (M × N)</button><span class="viz-spacer"></span><button type="button" id="screeningGatePill" class="scr-gate-pill is-unvalidated" title="Open Calibration tab">Target: Unvalidated · Calibrate</button></div><div class="vsw-card" id="matrixPanel" hidden style="margin-bottom:14px"><div class="vsw-head"><div><h3 class="vsw-title">Multi-Protein × Multi-Ligand Matrix Docking</h3><div class="vsw-sub">Cross-target docking queue with selectivity heatmap, live progress monitor, and CSV export.</div></div><div class="vsw-row"><input type="text" id="matrixNameInput" value="Selectivity Matrix" maxlength="120" aria-label="Matrix name"><button type="button" id="matrixRunBtn" class="primary">Run Matrix</button><button type="button" id="matrixRefreshBtn">Refresh</button><button type="button" id="matrixExportCsvBtn">Export CSV</button></div></div><div id="matrixSelectors" class="vsw-row" style="gap:12px;flex-wrap:wrap;margin-bottom:8px"><div id="matrixRecList" style="min-width:220px"></div><div id="matrixLigList" style="min-width:220px"></div></div><div id="matrixStatusBar" class="rankmeta" style="margin-bottom:8px"></div><div id="matrixHeatmapWrap" class="tablewrap"></div></div><div class="vsw-card" id="vswConfigCard"><div class="vsw-head"><div><h3 class="vsw-title">Virtual Screening &amp; Multi-Ligand Queue</h3><div class="vsw-sub">Strictly sequential execution (1 ligand at a time) using the receptor, pocket/box, and ligand library from the Input panel.</div></div><div class="vsw-row"><input type="text" id="vswCampaignName" value="VSW Campaign" maxlength="120" aria-label="Campaign name"><select id="vswModeSelect" aria-label="Screening workflow mode"><option value="vsw_funnel">Glide-Style 3-Tier Funnel (HTVS &#8594; SP &#8594; XP)</option><option value="batch">Multi-Ligand Batch Queue (1-Tier)</option></select><button type="button" id="vswSetupToggleBtn" aria-expanded="true" title="Collapse or expand VSW setup parameters">Hide Setup</button><button type="button" id="vswLaunchBtn" class="primary">Launch Campaign</button></div></div><div id="vswPrefilterCard"><label class="vsw-row" style="font-size:12px;font-weight:600;color:#334155"><input type="checkbox" id="vswPrefilterEnabled" checked> Stage 0 RDKit Triage (Lipinski Ro5, TPSA &amp; PAINS pre-filter)</label><div id="vswPrefilterInputs" class="vsw-pf-grid"><label class="vsw-pf-field">Max MW (Da)<input type="number" id="vswMaxMw" value="500" min="100" max="2000" step="10"></label><label class="vsw-pf-field">Max cLogP<input type="number" id="vswMaxClogp" value="5.0" min="-2" max="15" step="0.5"></label><label class="vsw-pf-field">Max TPSA (&#197;&#178;)<input type="number" id="vswMaxTpsa" value="140" min="20" max="500" step="5"></label><label class="vsw-pf-field">Max Ro5 Violations<input type="number" id="vswMaxRo5" value="1" min="0" max="4" step="1"></label><label class="vsw-pf-field" style="justify-content:center"><span style="display:flex;align-items:center;gap:6px;margin-top:14px"><input type="checkbox" id="vswExcludePains" checked> Exclude PAINS</span></label></div></div><div id="vswTiersGrid" class="vsw-tiers"><div class="vsw-tier-box" data-vsw-tier="1"><div class="vsw-tier-top"><span>Tier 1 &#183; Fast Screen (HTVS)</span><input type="checkbox" id="vswT1Enabled" checked aria-label="Enable Tier 1"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT1Engine"><option value="vina">AutoDock Vina</option><option value="gnina">GNINA</option></select></label><label>Exhaustiveness<input type="number" id="vswT1Exh" value="4" min="1" max="64"></label><label>Modes<input type="number" id="vswT1Modes" value="3" min="1" max="20"></label><label>Keep Top %<input type="number" id="vswT1KeepPct" value="50" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="2"><div class="vsw-tier-top"><span>Tier 2 &#183; Standard Dock (SP)</span><input type="checkbox" id="vswT2Enabled" checked aria-label="Enable Tier 2"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT2Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT2Exh" value="8" min="1" max="64"></label><label>CNN Scoring<select id="vswT2Cnn"><option value="rescore">rescore</option><option value="refinement">refinement</option><option value="none">none</option></select></label><label>Keep Top %<input type="number" id="vswT2KeepPct" value="25" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="3"><div class="vsw-tier-top"><span>Tier 3 &#183; Precision (XP)</span><input type="checkbox" id="vswT3Enabled" checked aria-label="Enable Tier 3"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT3Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT3Exh" value="16" min="1" max="64"></label><label>CNN Scoring<select id="vswT3Cnn"><option value="refinement">refinement</option><option value="rescore">rescore</option><option value="none">none</option></select></label><label>Keep Top N<input type="number" id="vswT3TopN" value="10" min="1" max="500"></label></div></div></div></div><div id="vswMonitorCard" class="vsw-card"><div class="vsw-head"><div class="vsw-row"><h3 class="vsw-title">Campaign Monitor</h3><select id="vswCampaignSelect" aria-label="Select screening campaign"><option value="">No campaigns yet</option></select><span id="vswStatusBadge" class="vsw-badge">idle</span></div><div class="vsw-row"><button type="button" id="vswRefreshBtn">Refresh</button><button type="button" id="vswPauseBtn" disabled>Pause</button><button type="button" id="vswResumeBtn" disabled>Resume</button><button type="button" id="vswCancelBtn" disabled>Cancel</button><button type="button" id="vswExportBtn" disabled>Export Hits (.sdf)</button></div></div><div id="vswFunnelBars" class="vsw-funnel"><div class="vsw-sub">Launch a multi-ligand batch or 3-tier VSW campaign to track funnel progression and ranked hits here.</div></div><div class="vsw-table-wrap"><table id="vswHitsTable" class="vsw-table"><thead><tr><th>#</th><th>Ligand</th><th>Triage</th><th>Stage</th><th>Status</th><th>Tier 1</th><th>Tier 2</th><th>Tier 3</th><th>CNN</th><th>MW / cLogP</th></tr></thead><tbody id="vswHitsBody"><tr><td colspan="10" class="muted">No screening campaign selected.</td></tr></tbody></table></div></div></div></div></section></div></main></div><div class="status hidden" role="status" id="toast"></div><dialog id="modal" class="dialog" aria-labelledby="modalTitle"><header class="studio-dialog-head"><h2 id="modalTitle"></h2><button id="closeModal" type="button" aria-label="Close dialog" title="Close dialog"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="modalBody"></div></dialog><aside id="engineMonitorDock" hidden aria-label="GNINA Live Monitoring"></aside><dialog id="reviewStructureDialog" aria-labelledby="reviewStructureTitle"><header class="studio-dialog-head"><h2 id="reviewStructureTitle"></h2><div class="review-preview-heading-actions"><button type="button" id="reviewStructureMax" class="review-preview-icon" aria-label="Maximize preview" title="Maximize preview"></button><button type="button" id="reviewStructureClose" class="review-preview-icon" aria-label="Close preview" title="Close preview"></button></div></header><div id="reviewStructureBody"></div></dialog>
@@ -9793,6 +9861,185 @@ initScreeningControls();
   }
 })();
 
+
+;(function initPandaMapStudio(){
+ const openBtn=document.getElementById('dfPmBtn');
+ const modal=document.getElementById('dfPmModal');
+ const closeBtn=document.getElementById('dfPmCloseBtn');
+ const badge=document.getElementById('dfPmVersionBadge');
+ const ctxInfo=document.getElementById('dfPmContextInfo');
+ const diagramSel=document.getElementById('dfPmDiagram');
+ const schemeSel=document.getElementById('dfPmScheme');
+ const journalWrap=document.getElementById('dfPmJournalWrap');
+ const journalSel=document.getElementById('dfPmJournal');
+ const contourWrap=document.getElementById('dfPmContourWrap');
+ const contourChk=document.getElementById('dfPmContour');
+ const dpiSel=document.getElementById('dfPmDpi');
+ const fmtSel=document.getElementById('dfPmFormat');
+ const titleInp=document.getElementById('dfPmCustomTitle');
+ const runBtn=document.getElementById('dfPmRunBtn');
+ const dlBtn=document.getElementById('dfPmDownloadBtn');
+ const statusEl=document.getElementById('dfPmStatus');
+ const emptyEl=document.getElementById('dfPmEmpty');
+ const previewImg=document.getElementById('dfPmPreviewImg');
+ const captionEl=document.getElementById('dfPmCaption');
+ if(!openBtn||!modal)return;
+
+ let pmBlobUrl=null;
+ let pmAvailable=null;
+
+ function setStatus(msg,isErr){
+  if(!statusEl)return;
+  statusEl.textContent=msg;
+  statusEl.classList.toggle('is-err',Boolean(isErr));
+ }
+
+ function syncOptionVisibility(){
+  const d=diagramSel?diagramSel.value:'modern';
+  if(journalWrap)journalWrap.hidden=(d!=='pub_figure');
+  if(contourWrap)contourWrap.hidden=(d!=='modern');
+ }
+
+ function resolveActiveComplex(){
+  const files=(typeof p!=='undefined'&&p&&Array.isArray(p.files))?p.files:[];
+  const recSel=document.getElementById('recSelect');
+  const poseSel=document.getElementById('poseSelect');
+  let rec=recSel?files.find(f=>f.id===recSel.value):null;
+  if(!rec)rec=files.find(f=>f.role==='receptor')||null;
+  const rawPose=String(poseSel?.value||'');
+  const parts=rawPose.split('|');
+  let lig=parts[0]?files.find(f=>f.id===parts[0]):null;
+  if(!lig)lig=files.find(f=>f.role==='ligand'||f.role==='ligands')||null;
+  const idxNum=Number(parts[1]);
+  const poseIndex=(Number.isInteger(idxNum)&&idxNum>=0)?idxNum+1:1;
+  return {rec,lig,poseIndex};
+ }
+
+ function refreshContext(){
+  const {rec,lig,poseIndex}=resolveActiveComplex();
+  if(!ctxInfo)return;
+  if(rec&&lig){
+   ctxInfo.textContent=`Receptor: ${rec.name}  |  Ligand: ${lig.name} (Pose ${poseIndex})`;
+   ctxInfo.classList.remove('is-err');
+  }else{
+   ctxInfo.textContent='Load both a receptor and a ligand/pose in your project first.';
+   ctxInfo.classList.add('is-err');
+  }
+ }
+
+ async function checkStatus(){
+  try{
+   const r=await fetch('/api/v1/pandamap/status',{cache:'no-store'});
+   const data=await r.json();
+   pmAvailable=Boolean(data&&data.available);
+   if(badge)badge.textContent=pmAvailable?(data.version||'Ready'):'Not configured';
+   if(!pmAvailable)setStatus(data?.detail||'PandaMap binary not found in dockforge-sci.',true);
+  }catch(err){
+   pmAvailable=false;
+   if(badge)badge.textContent='Offline';
+   setStatus('Could not query PandaMap status.',true);
+  }
+ }
+
+ function openModal(){
+  modal.hidden=false;
+  syncOptionVisibility();
+  refreshContext();
+  if(pmAvailable===null)void checkStatus();
+ }
+
+ function closeModal(){
+  modal.hidden=true;
+ }
+
+ async function runRender(){
+  const {rec,lig,poseIndex}=resolveActiveComplex();
+  if(!rec||!lig){
+   setStatus('Select both a receptor and a ligand/pose before rendering.',true);
+   return;
+  }
+  runBtn.disabled=true;
+  if(dlBtn)dlBtn.hidden=true;
+  setStatus(`Rendering PandaMap ${diagramSel.value} diagram for ${lig.name} (Pose ${poseIndex})…`,false);
+  try{
+   const payload={
+    receptor:{name:rec.name,data_base64:bytesToBase64(new TextEncoder().encode(rec.data))},
+    ligands:{name:lig.name,data_base64:bytesToBase64(new TextEncoder().encode(lig.data))},
+    pose_index:poseIndex,
+    diagram:diagramSel.value,
+    color_scheme:schemeSel.value,
+    pocket_contour:Boolean(contourChk&&contourChk.checked),
+    journal:journalSel.value,
+    dpi:Number(dpiSel.value)||300,
+    format:fmtSel.value,
+   };
+   const customTitle=(titleInp?.value||'').trim();
+   if(customTitle)payload.title=customTitle;
+
+   const r=await fetch('/api/v1/pandamap/render',{
+    method:'POST',
+    cache:'no-store',
+    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+    body:JSON.stringify(payload),
+   });
+   const data=await r.json();
+   if(!r.ok)throw new Error(data?.detail||('HTTP '+r.status));
+
+   if(data.format==='png'&&data.image_base64){
+    window.__dfLastPandaMap={
+     dataUri:'data:image/png;base64,'+data.image_base64,
+     caption:data.caption||(`PandaMap ${diagramSel.value} diagram (${data.dpi||300} DPI, ${data.filename||'figure.png'}).`),
+     filename:data.filename||'pandamap.png',
+    };
+   }
+   if(pmBlobUrl)URL.revokeObjectURL(pmBlobUrl);
+   const binStr=atob(data.image_base64||'');
+   const bytes=new Uint8Array(binStr.length);
+   for(let i=0;i<binStr.length;i++)bytes[i]=binStr.charCodeAt(i);
+   const blob=new Blob([bytes],{type:data.mime_type||'application/octet-stream'});
+   pmBlobUrl=URL.createObjectURL(blob);
+
+   if(dlBtn){
+    dlBtn.href=pmBlobUrl;
+    dlBtn.download=data.filename||('pandamap.'+payload.format);
+    dlBtn.hidden=false;
+   }
+   if(data.format==='pdf'){
+    if(previewImg)previewImg.hidden=true;
+    if(emptyEl){
+     emptyEl.hidden=false;
+     emptyEl.innerHTML=`PDF vector figure ready (<strong>${data.filename}</strong>, ${Math.round((data.size_bytes||0)/1024)} KB). Click <strong>Download</strong> on the left to save or open it.`;
+    }
+   }else{
+    if(emptyEl)emptyEl.hidden=true;
+    if(previewImg){
+     previewImg.src=pmBlobUrl;
+     previewImg.hidden=false;
+    }
+   }
+   if(captionEl){
+    if(data.caption){
+     captionEl.textContent=data.caption;
+     captionEl.hidden=false;
+    }else{
+     captionEl.hidden=true;
+    }
+   }
+   setStatus(`Rendered ${data.filename} (${Math.round((data.size_bytes||0)/1024)} KB · ${data.dpi} DPI · PandaMap).`,false);
+  }catch(err){
+   setStatus(err?.message||'PandaMap rendering failed.',true);
+  }finally{
+   runBtn.disabled=false;
+  }
+ }
+
+ openBtn.addEventListener('click',openModal);
+ closeBtn?.addEventListener('click',closeModal);
+ modal.addEventListener('click',(e)=>{if(e.target===modal)closeModal();});
+ document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
+ diagramSel?.addEventListener('change',syncOptionVisibility);
+ runBtn?.addEventListener('click',runRender);
+})();
 </script>
 <div id="dfAuthOverlay" class="df-auth-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="dfAuthTitle">
   <canvas id="dfMolCanvas" class="df-mol-canvas" aria-hidden="true"></canvas>
@@ -10554,51 +10801,191 @@ initScreeningControls();
 
 <dialog id="dfReportModal" class="df-report-modal" aria-labelledby="dfReportModalTitle">
   <div class="df-report-head">
-    <h2 id="dfReportModalTitle">Generate DockForge Report</h2>
-    <button type="button" id="dfReportCloseBtn" class="auto-qc-mini-btn" aria-label="Close report dialog">&#10005;</button>
+    <h2 id="dfReportModalTitle">DockForge Report Designer</h2>
+    <button type="button" id="dfReportCloseBtn" class="auto-qc-mini-btn" aria-label="Close report dialog">✕</button>
   </div>
-  <div class="df-report-body">
-    <div class="df-report-group">
-      <div class="df-report-group-title">Export Format</div>
-      <div class="df-report-radios">
-        <label class="df-report-radio">
-          <input type="radio" name="dfReportFmt" value="pdf" checked>
-          <span><strong>PDF Docking Report (Maestro-style)</strong><small>Structured value tables paired with 3D/2D views and 500 DPI plots.</small></span>
-        </label>
-        <label class="df-report-radio">
-          <input type="radio" name="dfReportFmt" value="images_zip">
-          <span><strong>Publication Figures Only (.zip)</strong><small>Individual 500 DPI PNG charts plus captured 3D/2D snapshots.</small></span>
-        </label>
-        <label class="df-report-radio">
-          <input type="radio" name="dfReportFmt" value="bundle_zip">
-          <span><strong>Complete Bundle (.zip)</strong><small>PDF report + 500 DPI PNGs + pose/ProLIF CSVs + run_config.json.</small></span>
-        </label>
+  <div class="df-rd-shell">
+    <div class="df-rd-left">
+      <div class="df-rd-tabs" role="tablist" aria-label="Report Designer categories">
+        <button type="button" class="df-rd-tab is-active" data-rd-tab="general" role="tab" aria-selected="true">General</button>
+        <button type="button" class="df-rd-tab" data-rd-tab="appearance" role="tab" aria-selected="false">Appearance</button>
+        <button type="button" class="df-rd-tab" data-rd-tab="sections" role="tab" aria-selected="false">Sections</button>
+        <button type="button" class="df-rd-tab" data-rd-tab="figures" role="tab" aria-selected="false">Figures</button>
+        <button type="button" class="df-rd-tab" data-rd-tab="privacy" role="tab" aria-selected="false">Privacy</button>
       </div>
-    </div>
-    <div class="df-report-group">
-      <div class="df-report-group-title">Included Sections &amp; Figures</div>
-      <div class="df-report-checks">
-        <label class="df-report-check"><input type="checkbox" id="dfRep3d" checked> 3D Mol* Snapshot</label>
-        <label class="df-report-check"><input type="checkbox" id="dfRep2d" checked> 2D Figure / Diagram</label>
-        <label class="df-report-check"><input type="checkbox" id="dfRepPlots" checked> 500 DPI Score Plots</label>
-        <label class="df-report-check"><input type="checkbox" id="dfRepProlif" checked> ProLIF Contacts</label>
-        <label class="df-report-check"><input type="checkbox" id="dfRepManifest" checked> File Manifest</label>
+
+      <div class="df-rd-pane" data-rd-pane="general">
+        <div class="df-report-group-title">Export Format</div>
+        <div class="df-report-radios">
+          <label class="df-report-radio">
+            <input type="radio" name="dfReportFmt" value="pdf" checked>
+            <span><strong>Branded PDF Report</strong><small>Professional DockForge layout with high-contrast tables, figures, and limitations.</small></span>
+          </label>
+          <label class="df-report-radio">
+            <input type="radio" name="dfReportFmt" value="images_zip">
+            <span><strong>Publication Figures Only (.zip)</strong><small>500 DPI PNG charts plus captured 3D/2D snapshots.</small></span>
+          </label>
+          <label class="df-report-radio">
+            <input type="radio" name="dfReportFmt" value="bundle_zip">
+            <span><strong>Complete Bundle (.zip)</strong><small>Branded PDF + 500 DPI PNGs + pose/ProLIF CSVs + run_config.json.</small></span>
+          </label>
+        </div>
+        <div class="df-rd-grid">
+          <div class="df-rd-field">
+            <label for="dfRepTitle">Report title</label>
+            <input type="text" id="dfRepTitle" value="Project Report" maxlength="140">
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepResearcher">Researcher display name</label>
+            <input type="text" id="dfRepResearcher" placeholder="Defaults to signed-in name" maxlength="120">
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepInstitution">Institution</label>
+            <input type="text" id="dfRepInstitution" placeholder="Optional" maxlength="160">
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepDept">Department</label>
+            <input type="text" id="dfRepDept" placeholder="Optional" maxlength="160">
+          </div>
+        </div>
+        <label class="df-rd-check"><input type="checkbox" id="dfRepCover"> Include optional cover page</label>
       </div>
+
+      <div class="df-rd-pane" data-rd-pane="appearance" hidden>
+        <div class="df-rd-grid">
+          <div class="df-rd-field">
+            <label for="dfRepTheme">Report theme</label>
+            <select id="dfRepTheme">
+              <option value="dockforge_amber" selected>DockForge Amber (#986021)</option>
+              <option value="scientific_teal">Scientific Teal (#138477)</option>
+              <option value="monochrome">Monochrome (#222C35)</option>
+            </select>
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepPaper">Paper size</label>
+            <select id="dfRepPaper">
+              <option value="A4" selected>A4 (210 × 297 mm)</option>
+              <option value="LETTER">US Letter (8.5 × 11 in)</option>
+            </select>
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepOrient">Page orientation</label>
+            <select id="dfRepOrient">
+              <option value="portrait" selected>Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepFontScale">Font scale</label>
+            <select id="dfRepFontScale">
+              <option value="0.9">Compact (90%)</option>
+              <option value="1.0" selected>Standard (100%)</option>
+              <option value="1.1">Large (110%)</option>
+            </select>
+          </div>
+          <div class="df-rd-field">
+            <label for="dfRepMargin">Page margins (mm)</label>
+            <select id="dfRepMargin">
+              <option value="14">Narrow (14 mm)</option>
+              <option value="16" selected>Standard (16 mm)</option>
+              <option value="20">Wide (20 mm)</option>
+            </select>
+          </div>
+        </div>
+        <label class="df-rd-check"><input type="checkbox" id="dfRepShowLogo" checked> Show DockForge brand logo in header</label>
+      </div>
+
+      <div class="df-rd-pane" data-rd-pane="sections" hidden>
+        <div class="df-rd-checks">
+          <label class="df-rd-check"><input type="checkbox" id="dfRepOverview" checked> Project Overview & Summary</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRep3d" checked> Existing 3D Mol* Snapshot</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRep2d" checked> Existing 2D Illustration</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepResults" checked> Recorded Results Table</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPlots" checked> Existing 500 DPI Charts</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepProlif" checked> ProLIF Contacts Table</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPandaMap" checked> PandaMap Figure (if rendered)</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepSuperimpose" checked> 3D Superimpose Snapshot</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepQc" checked> Pose &amp; Input QC Report</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepAtomDock" checked> AtomDockExplain Energy</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepCalibration" checked> Calibration &amp; Enrichment</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepConsensus" checked> Multi-Engine Consensus</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepScreening" checked> Virtual Screening (VSW)</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepConfig" checked> Recorded Configuration</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepManifest" checked> Project File Manifest</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepGlossary" checked> Abbreviation Glossary</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepNotes"> Researcher Notes</label>
+          <label class="df-rd-check is-locked" title="Mandatory scientific disclosure; cannot be hidden"><input type="checkbox" id="dfRepLimitations" checked disabled> Validation & Limitations (Mandatory)</label>
+        </div>
+      </div>
+
+      <div class="df-rd-pane" data-rd-pane="figures" hidden>
+        <div class="df-rd-grid">
+          <div class="df-rd-field">
+            <label for="dfRepFigSize">Figure display size</label>
+            <select id="dfRepFigSize">
+              <option value="compact">Compact</option>
+              <option value="standard" selected>Standard (fit page width)</option>
+              <option value="large">Large</option>
+            </select>
+          </div>
+        </div>
+        <label class="df-rd-check"><input type="checkbox" id="dfRepCaptions" checked> Show sequential figure captions (Figure 1, 2, …)</label>
+        <label class="df-rd-check"><input type="checkbox" id="dfRepPymolRay"> Render 300 DPI PyMOL ray-traced 3D superimpose (when reference ligand is loaded)</label>
+      </div>
+
+      <div class="df-rd-pane" data-rd-pane="privacy" hidden>
+        <div class="df-rd-field">
+          <label for="dfRepContact">Contact information (optional)</label>
+          <input type="text" id="dfRepContact" placeholder="Email or ORCID (only included if checked below)" maxlength="160">
+        </div>
+        <div class="df-rd-checks">
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPrivName" checked> Include researcher display name</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPrivInst" checked> Include institution</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPrivContact"> Include contact information</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepPrivHideIds" checked> Hide internal account IDs & paths</label>
+        </div>
+      </div>
+
+      <div id="dfReportStatus" class="df-report-status" role="status" aria-live="polite" style="margin:0 16px 10px"></div>
     </div>
-    <div id="dfReportStatus" class="df-report-status" role="status" aria-live="polite"></div>
+
+    <div class="df-rd-right">
+      <span class="df-rd-prev-badge" id="dfRdPrevLabel">Document Preview · A4 Portrait</span>
+      <div class="df-rd-page" id="dfRdPrevPage">
+        <div class="df-rd-p-head" id="dfRdPrevHead">
+          <div class="df-rd-p-brand" id="dfRdPrevBrand">DockForge<small>Molecular Research Workspace</small></div>
+          <div class="df-rd-p-meta"><strong id="dfRdPrevTitle">Project Report</strong><span id="dfRdPrevMeta">DF-RPT-PREVIEW · v1.2.1</span></div>
+        </div>
+        <div class="df-rd-p-secs" id="dfRdPrevSecs"></div>
+        <div class="df-rd-p-foot"><span>Validation: Not established</span><span>Page 1 of Y</span></div>
+      </div>
+      <small style="font-size:10.5px;color:#64748b;text-align:center">Preview reflects layout & theme only; project data is never modified.</small>
+    </div>
   </div>
-  <div class="df-report-foot">
-    <button type="button" id="dfReportCancelBtn">Cancel</button>
-    <button type="button" id="dfReportGoBtn" class="primary">Generate &amp; Download</button>
+  <div class="df-rd-foot">
+    <button type="button" id="dfReportResetBtn">Reset defaults</button>
+    <div class="df-rd-foot-right">
+      <button type="button" id="dfReportCancelBtn">Cancel</button>
+      <button type="button" id="dfReportPreviewBtn">Preview PDF</button>
+      <button type="button" id="dfReportGoBtn" class="primary">Export PDF</button>
+    </div>
   </div>
 </dialog>
 
 <script id="dfReportScript">
 (function () {
+  const PREF_KEY = 'dockforge.reportDesigner.v1';
+  const THEMES = {
+    dockforge_amber: { primary: '#986021', tint: '#FFF4DF' },
+    scientific_teal: { primary: '#138477', tint: '#EAF4F2' },
+    monochrome: { primary: '#222C35', tint: '#F5F7F8' },
+  };
   const btn = document.getElementById('dfReportBtn');
   const dlg = document.getElementById('dfReportModal');
   const closeBtn = document.getElementById('dfReportCloseBtn');
   const cancelBtn = document.getElementById('dfReportCancelBtn');
+  const resetBtn = document.getElementById('dfReportResetBtn');
+  const previewBtn = document.getElementById('dfReportPreviewBtn');
   const goBtn = document.getElementById('dfReportGoBtn');
   const statusEl = document.getElementById('dfReportStatus');
   if (!btn || !dlg || !goBtn) return;
@@ -10609,6 +10996,125 @@ initScreeningControls();
     statusEl.classList.toggle('is-err', Boolean(isErr));
   }
 
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem(PREF_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.theme && document.getElementById('dfRepTheme')) document.getElementById('dfRepTheme').value = d.theme;
+      if (d.paper && document.getElementById('dfRepPaper')) document.getElementById('dfRepPaper').value = d.paper;
+      if (d.orient && document.getElementById('dfRepOrient')) document.getElementById('dfRepOrient').value = d.orient;
+      if (d.fontScale && document.getElementById('dfRepFontScale')) document.getElementById('dfRepFontScale').value = String(d.fontScale);
+      if (d.margin && document.getElementById('dfRepMargin')) document.getElementById('dfRepMargin').value = String(d.margin);
+      if (typeof d.showLogo === 'boolean' && document.getElementById('dfRepShowLogo')) document.getElementById('dfRepShowLogo').checked = d.showLogo;
+      if (d.figSize && document.getElementById('dfRepFigSize')) document.getElementById('dfRepFigSize').value = d.figSize;
+      if (typeof d.captions === 'boolean' && document.getElementById('dfRepCaptions')) document.getElementById('dfRepCaptions').checked = d.captions;
+    } catch {}
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({
+        theme: document.getElementById('dfRepTheme')?.value || 'dockforge_amber',
+        paper: document.getElementById('dfRepPaper')?.value || 'A4',
+        orient: document.getElementById('dfRepOrient')?.value || 'portrait',
+        fontScale: Number(document.getElementById('dfRepFontScale')?.value || 1.0),
+        margin: Number(document.getElementById('dfRepMargin')?.value || 16),
+        showLogo: Boolean(document.getElementById('dfRepShowLogo')?.checked),
+        figSize: document.getElementById('dfRepFigSize')?.value || 'standard',
+        captions: Boolean(document.getElementById('dfRepCaptions')?.checked),
+      }));
+    } catch {}
+  }
+
+  function updatePreview() {
+    const themeId = document.getElementById('dfRepTheme')?.value || 'dockforge_amber';
+    const theme = THEMES[themeId] || THEMES.dockforge_amber;
+    const paper = document.getElementById('dfRepPaper')?.value || 'A4';
+    const orient = document.getElementById('dfRepOrient')?.value || 'portrait';
+    const showLogo = Boolean(document.getElementById('dfRepShowLogo')?.checked);
+    const title = (document.getElementById('dfRepTitle')?.value || 'Project Report').trim();
+    const cover = Boolean(document.getElementById('dfRepCover')?.checked);
+
+    const lbl = document.getElementById('dfRdPrevLabel');
+    if (lbl) lbl.textContent = `Document Preview · ${paper === 'LETTER' ? 'US Letter' : 'A4'} ${orient === 'landscape' ? 'Landscape' : 'Portrait'}${cover ? ' (+ Cover)' : ''}`;
+    const page = document.getElementById('dfRdPrevPage');
+    if (page) page.classList.toggle('is-landscape', orient === 'landscape');
+    const head = document.getElementById('dfRdPrevHead');
+    if (head) head.style.borderBottomColor = theme.primary;
+    const brand = document.getElementById('dfRdPrevBrand');
+    if (brand) brand.innerHTML = (showLogo ? '[Logo] ' : '') + 'DockForge<small>Molecular Research Workspace</small>';
+    const titleEl = document.getElementById('dfRdPrevTitle');
+    if (titleEl) titleEl.textContent = title || 'Project Report';
+
+    const secsEl = document.getElementById('dfRdPrevSecs');
+    if (secsEl) {
+      const list = [];
+      if (document.getElementById('dfRepOverview')?.checked) list.push('Project Overview & Summary');
+      if (document.getElementById('dfRep3d')?.checked) list.push('Figure: 3D Mol* Snapshot');
+      if (document.getElementById('dfRep2d')?.checked) list.push('Figure: 2D Interaction Diagram');
+      if (document.getElementById('dfRepResults')?.checked) list.push('Recorded Results Table');
+      if (document.getElementById('dfRepPlots')?.checked) list.push('500 DPI Score Charts');
+      if (document.getElementById('dfRepProlif')?.checked) list.push('ProLIF Contacts');
+      if (document.getElementById('dfRepPandaMap')?.checked) list.push('Figure: PandaMap Diagram');
+      if (document.getElementById('dfRepQc')?.checked) list.push('Pose & Input QC');
+      if (document.getElementById('dfRepAtomDock')?.checked) list.push('AtomDockExplain Attribution');
+      if (document.getElementById('dfRepCalibration')?.checked) list.push('Calibration & Enrichment');
+      if (document.getElementById('dfRepConsensus')?.checked) list.push('Multi-Engine Consensus');
+      if (document.getElementById('dfRepScreening')?.checked) list.push('Virtual Screening (VSW)');
+      if (document.getElementById('dfRepConfig')?.checked) list.push('Recorded Configuration');
+      if (document.getElementById('dfRepManifest')?.checked) list.push('File Manifest');
+      if (document.getElementById('dfRepGlossary')?.checked) list.push('Abbreviation Glossary');
+      if (document.getElementById('dfRepNotes')?.checked) list.push('Researcher Notes');
+      secsEl.innerHTML = list.map((s, i) => `<div class="df-rd-p-sec" style="border-left-color:${theme.primary}">${String(i + 1).padStart(2, '0')}. ${s}</div>`).join('')
+        + `<div class="df-rd-p-sec is-lim" style="border-left-color:${theme.primary};background:${theme.tint}">Validation & Limitations (Mandatory)</div>`;
+    }
+    const fmt = (dlg.querySelector('input[name="dfReportFmt"]:checked') || {}).value || 'pdf';
+    goBtn.textContent = fmt === 'pdf' ? 'Export PDF' : 'Generate & Download';
+    if (previewBtn) previewBtn.hidden = (fmt !== 'pdf');
+  }
+
+  dlg.querySelectorAll('.df-rd-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.getAttribute('data-rd-tab');
+      dlg.querySelectorAll('.df-rd-tab').forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      dlg.querySelectorAll('.df-rd-pane').forEach((pane) => {
+        pane.hidden = pane.getAttribute('data-rd-pane') !== target;
+      });
+    });
+  });
+
+  dlg.addEventListener('change', () => { savePrefs(); updatePreview(); });
+  dlg.addEventListener('input', updatePreview);
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      try { localStorage.removeItem(PREF_KEY); } catch {}
+      document.getElementById('dfRepTitle').value = 'Project Report';
+      document.getElementById('dfRepTheme').value = 'dockforge_amber';
+      document.getElementById('dfRepPaper').value = 'A4';
+      document.getElementById('dfRepOrient').value = 'portrait';
+      document.getElementById('dfRepFontScale').value = '1.0';
+      document.getElementById('dfRepMargin').value = '16';
+      document.getElementById('dfRepShowLogo').checked = true;
+      document.getElementById('dfRepCover').checked = false;
+      document.getElementById('dfRepFigSize').value = 'standard';
+      document.getElementById('dfRepCaptions').checked = true;
+      ['dfRepOverview','dfRep3d','dfRep2d','dfRepResults','dfRepPlots','dfRepProlif','dfRepConfig','dfRepManifest','dfRepGlossary','dfRepPrivName','dfRepPrivInst','dfRepPrivHideIds'].forEach((id) => {
+        const el = document.getElementById(id); if (el) el.checked = true;
+      });
+      ['dfRepNotes','dfRepPrivContact'].forEach((id) => {
+        const el = document.getElementById(id); if (el) el.checked = false;
+      });
+      updatePreview();
+      setStatus('Appearance and section preferences reset to defaults.');
+    });
+  }
+
   async function captureMolstarDataUri() {
     try {
       const host = document.getElementById('molhost');
@@ -10616,9 +11122,7 @@ initScreeningControls();
       if (!host || host.style.visibility !== 'visible') return null;
       const uri = await viewer.plugin.helpers.viewportScreenshot.getImageDataUri();
       return /^data:image\/(png|jpeg|webp);base64,/.test(uri) ? uri : null;
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   }
 
   async function capture2dFigureDataUri() {
@@ -10632,55 +11136,139 @@ initScreeningControls();
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.setAttribute('width', String(w));
       clone.setAttribute('height', String(h));
-      const svgStr = new XMLSerializer().serializeToString(clone);
-      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       try {
         const img = await new Promise((resolve, reject) => {
-          const i = new Image();
-          i.onload = () => resolve(i);
-          i.onerror = reject;
-          i.src = url;
+          const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
         });
         const canvas = document.createElement('canvas');
-        canvas.width = w * 2;
-        canvas.height = h * 2;
+        canvas.width = w * 2; canvas.height = h * 2;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         return canvas.toDataURL('image/png');
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    } catch {
-      return null;
-    }
+      } finally { URL.revokeObjectURL(url); }
+    } catch { return null; }
   }
 
-  btn.addEventListener('click', () => {
-    setStatus('');
-    if (!dlg.open) dlg.showModal();
-  });
-  if (closeBtn) closeBtn.addEventListener('click', () => dlg.close());
-  if (cancelBtn) cancelBtn.addEventListener('click', () => dlg.close());
-
-  goBtn.addEventListener('click', async () => {
-    const fmt = (dlg.querySelector('input[name="dfReportFmt"]:checked') || {}).value || 'pdf';
+  async function executeReport(previewOnly) {
+    const fmt = previewOnly ? 'pdf' : ((dlg.querySelector('input[name="dfReportFmt"]:checked') || {}).value || 'pdf');
     const include3d = Boolean(document.getElementById('dfRep3d')?.checked);
     const include2d = Boolean(document.getElementById('dfRep2d')?.checked);
-    const includePlots = Boolean(document.getElementById('dfRepPlots')?.checked);
     const includeProlif = Boolean(document.getElementById('dfRepProlif')?.checked);
-    const includeManifest = Boolean(document.getElementById('dfRepManifest')?.checked);
 
     goBtn.disabled = true;
-    setStatus('Capturing active views and compiling report...');
+    if (previewBtn) previewBtn.disabled = true;
+    setStatus(previewOnly ? 'Rendering PDF preview…' : 'Capturing active views and compiling report…');
     try {
       const proj = (typeof p !== 'undefined' && p) ? p : {};
       const snap3d = include3d ? await captureMolstarDataUri() : null;
       const fig2d = include2d ? await capture2dFigureDataUri() : null;
       const prolifObj = (includeProlif && typeof lastProlifData !== 'undefined' && lastProlifData) ? lastProlifData : null;
+      const includePandaMap = Boolean(document.getElementById('dfRepPandaMap')?.checked);
+      const includeSuperimpose = Boolean(document.getElementById('dfRepSuperimpose')?.checked);
+      const includeQc = Boolean(document.getElementById('dfRepQc')?.checked);
+      const includeAtomDock = Boolean(document.getElementById('dfRepAtomDock')?.checked);
+      const includeCalibration = Boolean(document.getElementById('dfRepCalibration')?.checked);
+      const includeConsensus = Boolean(document.getElementById('dfRepConsensus')?.checked);
+      const includeScreening = Boolean(document.getElementById('dfRepScreening')?.checked);
 
+      // PandaMap cached PNG
+      const pmCache = (includePandaMap && window.__dfLastPandaMap && window.__dfLastPandaMap.dataUri) ? window.__dfLastPandaMap : null;
+
+      const usePymolRay = Boolean(document.getElementById('dfRepPymolRay')?.checked);
+      let pymolRec = null, pymolLig = null, pymolRef = null;
+      if (includeSuperimpose && usePymolRay && Array.isArray(proj.files)) {
+        const recSelId = document.getElementById('recSelect')?.value || '';
+        const poseParts = String(document.getElementById('poseSelect')?.value || '').split('|');
+        pymolRec = proj.files.find((f) => f.id === recSelId && typeof f.data === 'string') || proj.files.find((f) => f.role === 'receptor' && typeof f.data === 'string') || null;
+        pymolLig = proj.files.find((f) => f.id === poseParts[0] && typeof f.data === 'string') || proj.files.find((f) => (f.role === 'output' || f.role === 'ligands' || f.role === 'ligand') && typeof f.data === 'string') || null;
+        pymolRef = proj.files.find((f) => f.role === 'reference' && typeof f.data === 'string') || null;
+      }
+
+      // Dedicated 3D Superimpose snapshot if Ref Overlay or Compare Pose is currently active
+      const refOverlayOn = document.getElementById('molRefOverlayBtn')?.getAttribute('aria-pressed') === 'true';
+      const cmpPoseOn = Boolean((document.getElementById('molComparePoseSelect')?.value || '').trim());
+      const superimposeSnap = (includeSuperimpose && (refOverlayOn || cmpPoseOn)) ? (snap3d || await captureMolstarDataUri()) : null;
+
+      // Pose QC & Input QC
+      let poseQcObj = null;
+      if (includeQc && typeof poseQcCache !== 'undefined' && poseQcCache instanceof Map && poseQcCache.size > 0) {
+        const vals = Array.from(poseQcCache.values());
+        poseQcObj = vals[vals.length - 1] || null;
+      }
+      const inputQcTxt = includeQc ? (document.getElementById('autoQcStatus')?.textContent || '').trim() : '';
+
+      // AtomDockExplain cached result
+      let adeObj = null;
+      if (includeAtomDock && typeof adeExplainCache !== 'undefined' && adeExplainCache instanceof Map && adeExplainCache.size > 0) {
+        const vals = Array.from(adeExplainCache.values());
+        adeObj = vals[vals.length - 1] || null;
+      }
+
+      // Calibration, 4-Rung table, and Enrichment curve
+      const redockBenchObj = (includeCalibration && typeof _lastRedockBench !== 'undefined' && _lastRedockBench) ? _lastRedockBench : null;
+      const redockCalRows = [];
+      if (includeCalibration) {
+        document.querySelectorAll('#redockCalTbody tr').forEach((tr) => {
+          const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').trim());
+          if (cells.length >= 4) redockCalRows.push(cells);
+        });
+      }
+      const enrMetrics = [];
+      let enrPlotUri = null;
+      if (includeCalibration) {
+        document.querySelectorAll('#enrMetricsGrid > *').forEach((el) => {
+          const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t) enrMetrics.push(t);
+        });
+        const enrSvg = document.querySelector('#enrPlotWrap svg');
+        if (enrSvg) {
+          try {
+            const clone = enrSvg.cloneNode(true);
+            const rect = enrSvg.getBoundingClientRect();
+            const w = Math.max(400, Math.round(rect.width || Number(enrSvg.getAttribute('width')) || 700));
+            const h = Math.max(260, Math.round(rect.height || Number(enrSvg.getAttribute('height')) || 420));
+            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            clone.setAttribute('width', String(w));
+            clone.setAttribute('height', String(h));
+            const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+            const u = URL.createObjectURL(blob);
+            try {
+              const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; });
+              const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2;
+              const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+              ctx.drawImage(img, 0, 0, c.width, c.height);
+              enrPlotUri = c.toDataURL('image/png');
+            } finally { URL.revokeObjectURL(u); }
+          } catch {}
+        }
+      }
+
+      // Consensus & VSW Screening
+      const consensusObj = (includeConsensus && typeof lastConsensusData !== 'undefined' && lastConsensusData) ? lastConsensusData : null;
+      let vswObj = null;
+      if (includeScreening) {
+        const vswHits = [];
+        document.querySelectorAll('#vswHitsBody tr').forEach((tr) => {
+          const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').trim());
+          if (cells.length >= 6) vswHits.push(cells);
+        });
+        const vswFunnel = [];
+        document.querySelectorAll('#vswFunnelBars .vsw-step').forEach((st) => {
+          const t = (st.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t) vswFunnel.push(t);
+        });
+        if (vswHits.length || vswFunnel.length) {
+          vswObj = {
+            campaign_name: (document.getElementById('vswCampaignName')?.value || 'VSW Campaign').trim(),
+            status: (document.getElementById('vswStatusBadge')?.textContent || 'recorded').trim(),
+            funnel: vswFunnel,
+            hits: vswHits.slice(0, 20),
+          };
+        }
+      }
       const filesMeta = Array.isArray(proj.files)
         ? proj.files.map((f) => ({ role: f?.role || '', name: f?.name || '', size: f?.size ?? null }))
         : [];
@@ -10699,53 +11287,189 @@ initScreeningControls();
         prolif: prolifObj,
         snapshot_3d_b64: snap3d,
         figure_2d_b64: fig2d,
+        pandamap_b64: pmCache ? pmCache.dataUri : null,
+        pandamap_caption: pmCache ? pmCache.caption : '',
+        superimpose_3d_b64: superimposeSnap,
+        use_pymol_superimpose: Boolean(usePymolRay && pymolLig && pymolRef),
+        pymol_receptor_data: (usePymolRay && pymolRec) ? pymolRec.data : null,
+        pymol_receptor_ext: (usePymolRay && pymolRec) ? (String(pymolRec.name || '').split('.').pop() || 'pdb') : 'pdb',
+        pymol_ligand_data: (usePymolRay && pymolLig) ? pymolLig.data : null,
+        pymol_ligand_ext: (usePymolRay && pymolLig) ? (String(pymolLig.name || '').split('.').pop() || 'sdf') : 'sdf',
+        pymol_reference_data: (usePymolRay && pymolRef) ? pymolRef.data : null,
+        pymol_reference_ext: (usePymolRay && pymolRef) ? (String(pymolRef.name || '').split('.').pop() || 'sdf') : 'sdf',
+        enrichment_plot_b64: enrPlotUri,
+        pose_qc: poseQcObj,
+        input_qc_summary: inputQcTxt && inputQcTxt !== 'Pre-docking QC idle' ? inputQcTxt : '',
+        atomdock_explain: adeObj,
+        redock_bench: redockBenchObj,
+        redock_cal_rows: redockCalRows,
+        enrichment_metrics: enrMetrics,
+        consensus: consensusObj,
+        vsw_summary: vswObj,
+        include_pandamap: includePandaMap,
+        include_superimpose: includeSuperimpose,
+        include_qc: includeQc,
+        include_atomdock: includeAtomDock,
+        include_calibration: includeCalibration,
+        include_consensus: includeConsensus,
+        include_screening: includeScreening,
+        report_title: String(document.getElementById('dfRepTitle')?.value || 'Project Report'),
+        theme: document.getElementById('dfRepTheme')?.value || 'dockforge_amber',
+        paper_size: document.getElementById('dfRepPaper')?.value || 'A4',
+        orientation: document.getElementById('dfRepOrient')?.value || 'portrait',
+        include_cover: Boolean(document.getElementById('dfRepCover')?.checked),
+        show_logo: Boolean(document.getElementById('dfRepShowLogo')?.checked),
+        font_scale: Number(document.getElementById('dfRepFontScale')?.value || 1.0),
+        margin_mm: Number(document.getElementById('dfRepMargin')?.value || 16),
+        figure_size: document.getElementById('dfRepFigSize')?.value || 'standard',
+        show_captions: Boolean(document.getElementById('dfRepCaptions')?.checked),
+        include_overview: Boolean(document.getElementById('dfRepOverview')?.checked),
+        include_summary: Boolean(document.getElementById('dfRepOverview')?.checked),
         include_3d: include3d,
         include_2d: include2d,
-        include_plots: includePlots,
+        include_results: Boolean(document.getElementById('dfRepResults')?.checked),
+        include_plots: Boolean(document.getElementById('dfRepPlots')?.checked),
         include_prolif: includeProlif,
-        include_manifest: includeManifest,
+        include_config: Boolean(document.getElementById('dfRepConfig')?.checked),
+        include_manifest: Boolean(document.getElementById('dfRepManifest')?.checked),
+        include_glossary: Boolean(document.getElementById('dfRepGlossary')?.checked),
+        include_notes: Boolean(document.getElementById('dfRepNotes')?.checked),
+        researcher_name: String(document.getElementById('dfRepResearcher')?.value || ''),
+        institution: String(document.getElementById('dfRepInstitution')?.value || ''),
+        department: String(document.getElementById('dfRepDept')?.value || ''),
+        contact_info: String(document.getElementById('dfRepContact')?.value || ''),
+        include_researcher_name: Boolean(document.getElementById('dfRepPrivName')?.checked),
+        include_institution: Boolean(document.getElementById('dfRepPrivInst')?.checked),
+        include_contact: Boolean(document.getElementById('dfRepPrivContact')?.checked),
+        hide_internal_ids: Boolean(document.getElementById('dfRepPrivHideIds')?.checked),
       };
 
       const res = await fetch('/api/v1/report/generate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Studio-Request': 'review-project',
-        },
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
         body: JSON.stringify(payload),
       });
-
       if (!res.ok) {
-        let detail = 'Report generation failed (' + res.status + ')';
-        try {
-          const errJson = await res.json();
-          if (errJson && errJson.detail) detail = String(errJson.detail);
-        } catch {}
-        throw new Error(detail);
+        let msg = 'Report generation failed (' + res.status + ')';
+        try { const err = await res.json(); if (err?.detail) msg = String(err.detail); } catch {}
+        throw new Error(msg);
       }
-
       const blob = await res.blob();
-      const cd = res.headers.get('Content-Disposition') || '';
-      const mName = /filename="([^"]+)"/.exec(cd);
-      const filename = mName ? mName[1] : (fmt === 'pdf' ? 'DockForge_Report.pdf' : 'DockForge_Report.zip');
-
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dlUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(dlUrl), 4000);
-
-      setStatus('Downloaded ' + filename);
-      setTimeout(() => { if (dlg.open) dlg.close(); }, 600);
+      const url = URL.createObjectURL(blob);
+      const rptId = res.headers.get('X-DockForge-Report-Id') || '';
+      if (previewOnly) {
+        window.open(url, '_blank', 'noopener');
+        setStatus(`Preview opened in new tab${rptId ? ' (' + rptId + ')' : ''}.`);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        const disp = res.headers.get('Content-Disposition') || '';
+        const m = disp.match(/filename="([^"]+)"/);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = m ? m[1] : (fmt === 'pdf' ? 'DockForge_Report.pdf' : 'DockForge_Report.zip');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setStatus(`Downloaded ${a.download}${rptId ? ' · ' + rptId : ''}.`);
+      }
     } catch (err) {
-      setStatus(err?.message || 'Unable to generate report.', true);
+      setStatus(err?.message || 'Report generation error.', true);
     } finally {
       goBtn.disabled = false;
+      if (previewBtn) previewBtn.disabled = false;
     }
+  }
+
+  btn.addEventListener('click', () => {
+    loadPrefs();
+    updatePreview();
+    setStatus('');
+    if (!dlg.open) dlg.showModal();
   });
+  if (closeBtn) closeBtn.addEventListener('click', () => dlg.close());
+  if (cancelBtn) cancelBtn.addEventListener('click', () => dlg.close());
+  if (previewBtn) previewBtn.addEventListener('click', () => executeReport(true));
+  goBtn.addEventListener('click', () => executeReport(false));
 })();
 </script>
+<div id="dfPmModal" class="df-pm-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="dfPmTitle">
+ <div class="df-pm-dialog">
+  <div class="df-pm-head">
+   <h2 id="dfPmTitle">PandaMap Figure Studio <span id="dfPmVersionBadge" class="df-pm-badge">Checking…</span></h2>
+   <button id="dfPmCloseBtn" type="button" class="df-pm-close" aria-label="Close PandaMap Studio">✕</button>
+  </div>
+  <div class="df-pm-body">
+   <div class="df-pm-side">
+    <div id="dfPmContextInfo" class="df-pm-status">Select a receptor and ligand/pose to render.</div>
+    <div class="df-pm-field">
+     <label for="dfPmDiagram">Diagram style</label>
+     <select id="dfPmDiagram">
+      <option value="modern">Modern 2D (Pocket & Contacts)</option>
+      <option value="pub_figure">4-Panel Publication Plate</option>
+      <option value="classic">Classic Circular 2D</option>
+      <option value="3d">3D Contact Snapshot</option>
+      <option value="chord">Circos Chord Diagram</option>
+      <option value="section">Pocket Cross-Section</option>
+      <option value="atlas">Pocket Atlas Blueprint</option>
+     </select>
+    </div>
+    <div class="df-pm-field">
+     <label for="dfPmScheme">Color scheme</label>
+     <select id="dfPmScheme">
+      <option value="publication">Publication</option>
+      <option value="default">Default</option>
+      <option value="colorblind">Colorblind-safe</option>
+      <option value="monochrome">Monochrome</option>
+      <option value="dark">Dark</option>
+     </select>
+    </div>
+    <div class="df-pm-field" id="dfPmJournalWrap" hidden>
+     <label for="dfPmJournal">Journal width preset</label>
+     <select id="dfPmJournal">
+      <option value="nature">Nature</option>
+      <option value="jmc">J. Med. Chem.</option>
+      <option value="acs">ACS</option>
+      <option value="science">Science</option>
+      <option value="cell">Cell</option>
+     </select>
+    </div>
+    <label class="df-pm-check" id="dfPmContourWrap">
+     <input id="dfPmContour" type="checkbox" checked>
+     <span>Draw MOE-style pocket contour</span>
+    </label>
+    <div class="df-pm-field">
+     <label for="dfPmDpi">Resolution (DPI)</label>
+     <select id="dfPmDpi">
+      <option value="300" selected>300 DPI (Standard)</option>
+      <option value="450">450 DPI (High)</option>
+      <option value="600">600 DPI (Journal Max)</option>
+     </select>
+    </div>
+    <div class="df-pm-field">
+     <label for="dfPmFormat">Output format</label>
+     <select id="dfPmFormat">
+      <option value="png" selected>PNG (Raster)</option>
+      <option value="svg">SVG (Vector)</option>
+      <option value="pdf">PDF (Vector)</option>
+     </select>
+    </div>
+    <div class="df-pm-field">
+     <label for="dfPmCustomTitle">Figure title (optional)</label>
+     <input id="dfPmCustomTitle" type="text" maxlength="120" placeholder="Auto-generated from ligand & pose">
+    </div>
+    <div class="df-pm-actions">
+     <button id="dfPmRunBtn" type="button" class="df-pm-run">Render Figure</button>
+     <a id="dfPmDownloadBtn" class="df-pm-dl" href="#" download hidden>Download</a>
+    </div>
+    <div id="dfPmStatus" class="df-pm-status" role="status" aria-live="polite">Ready. Contacts use PandaMap crystallographic cutoffs (distinct from ProLIF 2.2.1).</div>
+   </div>
+   <div class="df-pm-stage">
+    <div id="dfPmEmpty" class="df-pm-empty">Choose a diagram preset on the left and click <strong>Render Figure</strong> to generate a publication-ready PandaMap diagram for the currently selected receptor and pose.</div>
+    <img id="dfPmPreviewImg" class="df-pm-preview" alt="PandaMap figure preview" hidden>
+    <div id="dfPmCaption" class="df-pm-caption" hidden></div>
+   </div>
+  </div>
+ </div>
+</div>
 </body></html>

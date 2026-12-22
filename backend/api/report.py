@@ -1,4 +1,8 @@
-"""Maestro-style DockForge Docking Report generator (PDF, 500 DPI Figures ZIP, Complete Bundle ZIP)."""
+"""DockForge Professional Scientific Report Generator (DF-REPORT-01).
+
+Generates branded PDF reports, 500 DPI figure archives, and complete bundles
+while preserving recorded scientific values without modifying underlying data.
+"""
 from __future__ import annotations
 
 import base64
@@ -6,7 +10,13 @@ import csv
 import datetime as dt
 import io
 import json
+from pathlib import Path
 import re
+import os
+import secrets
+import shutil
+import subprocess
+import tempfile
 import zipfile
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
@@ -14,16 +24,20 @@ from xml.sax.saxutils import escape as xml_escape
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, LETTER, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import (
     Image as RLImage,
     KeepTogether,
+    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -36,19 +50,113 @@ from backend.config import APP_VERSION
 
 router = APIRouter(tags=['Docking reports'])
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+LOGO_PRIMARY_PATH = ROOT_DIR / 'frontend' / 'assets' / 'logo-primary.png'
+LOGO_SECONDARY_PATH = ROOT_DIR / 'frontend' / 'assets' / 'logo-secondary.png'
+
+REPORT_SCHEMA_VERSION = '2.0'
 MAX_IMAGE_B64_CHARS = 12_000_000
 MAX_ROWS = 2000
 MAX_PDF_ROWS = 60
 PLOT_DPI = 500
 
-# DockForge palette
-C_SLATE = colors.HexColor('#1F2933')
-C_TEAL = colors.HexColor('#2A8B7F')
-C_TEAL_LIGHT = colors.HexColor('#EAF4F2')
-C_AMBER = colors.HexColor('#B57229')
-C_ZEBRA = colors.HexColor('#F6F8FA')
-C_BORDER = colors.HexColor('#D5DEE6')
-C_MUTED = colors.HexColor('#5A6875')
+# Shared DockForge Design System
+PALETTE = {
+    'forge_amber': '#986021',
+    'scientific_teal': '#138477',
+    'graphite': '#222C35',
+    'ivory': '#FFF4DF',
+    'white': '#FFFFFF',
+    'secondary_text': '#68737E',
+    'table_border': '#DCE2E6',
+    'alternate_row': '#F5F7F8',
+    'success': '#17623E',
+    'warning': '#986021',
+    'error': '#994747',
+}
+
+REPORT_THEMES: dict[str, dict[str, str]] = {
+    'dockforge_amber': {
+        'name': 'DockForge Amber',
+        'primary': '#986021',
+        'secondary': '#138477',
+        'accent_tint': '#FFF4DF',
+        'header_bg': '#222C35',
+        'header_fg': '#FFFFFF',
+    },
+    'scientific_teal': {
+        'name': 'Scientific Teal',
+        'primary': '#138477',
+        'secondary': '#986021',
+        'accent_tint': '#EAF4F2',
+        'header_bg': '#222C35',
+        'header_fg': '#FFFFFF',
+    },
+    'monochrome': {
+        'name': 'Monochrome',
+        'primary': '#222C35',
+        'secondary': '#68737E',
+        'accent_tint': '#F5F7F8',
+        'header_bg': '#222C35',
+        'header_fg': '#FFFFFF',
+    },
+}
+
+DEFAULT_LIMITATIONS_NOTICE = (
+    'This report presents recorded project information and computational outputs. '
+    'Scientific accuracy and experimental validity have not been independently established.'
+)
+
+# Register embedded Unicode sans-serif fonts if available locally
+_FONT_REG = 'Helvetica'
+_FONT_BOLD = 'Helvetica-Bold'
+_FONT_ITALIC = 'Helvetica-Oblique'
+_FONT_PATHS = [
+    (
+        'DFSans',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        'DFSans-Bold',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        'DFSans-Oblique',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf',
+    ),
+    (
+        'DFSans',
+        '/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf',
+        'DFSans-Bold',
+        '/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf',
+        'DFSans-Oblique',
+        '/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf',
+    ),
+]
+for _r_name, _r_path, _b_name, _b_path, _i_name, _i_path in _FONT_PATHS:
+    if Path(_r_path).is_file() and Path(_b_path).is_file():
+        try:
+            pdfmetrics.registerFont(TTFont(_r_name, _r_path))
+            pdfmetrics.registerFont(TTFont(_b_name, _b_path))
+            _FONT_REG = _r_name
+            _FONT_BOLD = _b_name
+            if Path(_i_path).is_file():
+                pdfmetrics.registerFont(TTFont(_i_name, _i_path))
+                _FONT_ITALIC = _i_name
+            else:
+                _FONT_ITALIC = _r_name
+            break
+        except Exception:
+            pass
+
+
+def wcag_contrast_ratio(hex_fg: str, hex_bg: str) -> float:
+    """Compute WCAG 2.1 contrast ratio between two #RRGGBB hex colors."""
+    def _lum(h: str) -> float:
+        h = h.lstrip('#')
+        rgb = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    l1, l2 = _lum(hex_fg), _lum(hex_bg)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
 
 
 class ReportRequest(BaseModel):
@@ -65,16 +173,82 @@ class ReportRequest(BaseModel):
     prolif: dict[str, Any] | None = None
     snapshot_3d_b64: str | None = None
     figure_2d_b64: str | None = None
+    pandamap_b64: str | None = None
+    pandamap_caption: str = Field(default='', max_length=400)
+    superimpose_3d_b64: str | None = None
+    use_pymol_superimpose: bool = False
+    pymol_receptor_data: str | None = None
+    pymol_receptor_ext: str = Field(default='pdb', max_length=12)
+    pymol_ligand_data: str | None = None
+    pymol_ligand_ext: str = Field(default='sdf', max_length=12)
+    pymol_reference_data: str | None = None
+    pymol_reference_ext: str = Field(default='sdf', max_length=12)
+    enrichment_plot_b64: str | None = None
+    pose_qc: dict[str, Any] | None = None
+    input_qc_summary: str = Field(default='', max_length=2000)
+    atomdock_explain: dict[str, Any] | None = None
+    redock_bench: dict[str, Any] | None = None
+    redock_cal_rows: list[list[str]] = Field(default_factory=list)
+    enrichment_metrics: list[str] = Field(default_factory=list)
+    consensus: dict[str, Any] | None = None
+    vsw_summary: dict[str, Any] | None = None
+
+    # Legacy & section toggles
+    include_overview: bool = True
+    include_summary: bool = True
     include_3d: bool = True
     include_2d: bool = True
+    include_results: bool = True
     include_plots: bool = True
     include_prolif: bool = True
+    include_config: bool = True
     include_manifest: bool = True
+    include_glossary: bool = True
+    include_notes: bool = False
+    include_pandamap: bool = True
+    include_superimpose: bool = True
+    include_qc: bool = True
+    include_atomdock: bool = True
+    include_calibration: bool = True
+    include_consensus: bool = True
+    include_screening: bool = True
+
+    # DF-REPORT-01 Appearance & Layout options
+    report_title: str = Field(default='Project Report', max_length=140)
+    theme: str = Field(default='dockforge_amber', pattern='^(dockforge_amber|scientific_teal|monochrome)$')
+    paper_size: str = Field(default='A4', pattern='^(A4|LETTER)$')
+    orientation: str = Field(default='portrait', pattern='^(portrait|landscape)$')
+    include_cover: bool = False
+    show_logo: bool = True
+    font_scale: float = Field(default=1.0, ge=0.85, le=1.2)
+    margin_mm: float = Field(default=16.0, ge=12.0, le=25.0)
+
+    # Figure presentation options
+    figure_size: str = Field(default='standard', pattern='^(compact|standard|large)$')
+    show_captions: bool = True
+
+    # Metadata & Privacy controls
+    researcher_name: str = Field(default='', max_length=120)
+    institution: str = Field(default='', max_length=160)
+    department: str = Field(default='', max_length=160)
+    contact_info: str = Field(default='', max_length=160)
+    include_researcher_name: bool = True
+    include_institution: bool = True
+    include_contact: bool = False
+    hide_internal_ids: bool = True
 
 
 def _safe_slug(name: str) -> str:
     cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', (name or 'dockforge_report').strip()).strip('._-')
     return (cleaned or 'dockforge_report')[:64]
+
+
+def _redact_paths(text: str) -> str:
+    """Strip absolute local filesystem paths from user-facing report strings."""
+    if not text:
+        return ''
+    redacted = re.sub(r'(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)(?:[/\\][^\s,;)\]]*)?', '[local path redacted]', text)
+    return redacted
 
 
 def _to_float(val: Any) -> float | None:
@@ -83,7 +257,7 @@ def _to_float(val: Any) -> float | None:
     if isinstance(val, (int, float)):
         return float(val)
     s = str(val).strip()
-    if not s:
+    if not s or s in ('—', '-', 'N/A', 'nan', 'NaN'):
         return None
     try:
         return float(s)
@@ -101,54 +275,64 @@ def _pick_key(row: dict[str, Any], candidates: tuple[str, ...]) -> Any:
     return None
 
 
-def _decode_png_b64(data_url_or_b64: str | None) -> bytes | None:
-    if not data_url_or_b64:
+def _decode_png_b64(data_url_or_b64: str | None, *, auto_trim: bool = False) -> bytes | None:
+    if not data_url_or_b64 or len(data_url_or_b64) > MAX_IMAGE_B64_CHARS:
         return None
-    raw_str = data_url_or_b64.strip()
-    if len(raw_str) > MAX_IMAGE_B64_CHARS:
-        raise HTTPException(413, 'Uploaded figure exceeds maximum allowed size')
-    if ',' in raw_str and raw_str.lower().startswith('data:image/'):
-        raw_str = raw_str.split(',', 1)[1]
+    raw_b64 = data_url_or_b64.split(',', 1)[1] if ',' in data_url_or_b64 else data_url_or_b64
     try:
-        raw = base64.b64decode(raw_str, validate=True)
+        raw = base64.b64decode(raw_b64, validate=False)
     except Exception:
-        raise HTTPException(400, 'Invalid base64 image payload') from None
+        return None
     try:
         with Image.open(io.BytesIO(raw)) as im:
             im.load()
-            if im.width > 6000 or im.height > 6000:
-                im.thumbnail((3000, 3000))
+            if im.mode in ('RGBA', 'LA'):
+                bg = Image.new('RGB', im.size, (255, 255, 255))
+                bg.paste(im, mask=im.split()[-1])
+                rgb = bg
+            else:
+                rgb = im.convert('RGB')
+            if auto_trim and rgb.width > 64 and rgb.height > 64:
+                # Trim excessive uniform outer canvas margins without altering molecular content
+                corner_px = rgb.getpixel((0, 0))
+                bg_img = Image.new('RGB', rgb.size, corner_px)
+                diff = ImageChops.difference(rgb, bg_img)
+                bbox = diff.getbbox()
+                if bbox:
+                    bw = bbox[2] - bbox[0]
+                    bh = bbox[3] - bbox[1]
+                    if bw >= 32 and bh >= 32 and (bw < rgb.width * 0.92 or bh < rgb.height * 0.92):
+                        rgb = ImageOps.expand(rgb.crop(bbox), border=14, fill=(255, 255, 255))
             out = io.BytesIO()
-            im.convert('RGBA' if im.mode in ('RGBA', 'LA') else 'RGB').save(out, format='PNG', optimize=True)
+            rgb.save(out, format='PNG', optimize=True)
             return out.getvalue()
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(400, 'Uploaded image could not be decoded') from None
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
 
 
 def _normalize_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    norm = []
-    for idx, r in enumerate(rows[:MAX_ROWS], 1):
+    norm: list[dict[str, Any]] = []
+    for idx, r in enumerate(rows[:MAX_ROWS], start=1):
         if not isinstance(r, dict):
             continue
-        pose = _pick_key(r, ('Pose', 'pose', 'Mode', 'mode', 'Rank', 'rank', 'Record', 'record')) or idx
-        lig = _pick_key(r, ('Ligand', 'ligand', 'Name', 'name', 'Compound', 'compound', 'File', 'file')) or f'Pose {idx}'
-        aff = _to_float(_pick_key(r, ('Energy', 'Affinity', 'Affinity (kcal/mol)', 'Vina', 'minimizedAffinity', 'affinity')))
-        cnn_s = _to_float(_pick_key(r, ('CNNscore', 'cnn_score', 'cnnscore')))
-        cnn_a = _to_float(_pick_key(r, ('CNNaffinity', 'cnn_affinity', 'cnnaffinity')))
-        le = _to_float(_pick_key(r, ('LE', 'LE (kcal/mol/HA)', 'ligand_efficiency')))
-        rmsd = _to_float(_pick_key(r, ('Ref RMSD', 'Ref_RMSD', 'RMSD', 'rmsd', 'ref_rmsd')))
-        eng = _pick_key(r, ('Engine', 'engine')) or ''
+        ligand = str(_pick_key(r, ('ligand', 'compound', 'name', 'file', 'title')) or f'Pose {idx}')
+        pose = str(_pick_key(r, ('pose', 'pose_index', 'mode', 'id')) or idx)
+        aff = _to_float(_pick_key(r, ('affinity', 'vina_affinity', 'minimizedAffinity', 'score', 'binding_affinity')))
+        cnn_s = _to_float(_pick_key(r, ('cnn_score', 'CNNscore', 'cnnscore')))
+        cnn_a = _to_float(_pick_key(r, ('cnn_affinity', 'CNNaffinity', 'cnnaffinity')))
+        le = _to_float(_pick_key(r, ('le', 'LE', 'ligand_efficiency')))
+        rmsd = _to_float(_pick_key(r, ('rmsd', 'ref_rmsd', 'RMSD', 'rmsd_ref')))
+        engine = str(_pick_key(r, ('engine', 'source')) or 'GNINA')
         norm.append({
             'rank': idx,
-            'pose': str(pose),
-            'ligand': str(lig),
+            'ligand': ligand,
+            'pose': pose,
             'affinity': aff,
             'cnn_score': cnn_s,
             'cnn_affinity': cnn_a,
             'le': le,
             'rmsd': rmsd,
-            'engine': str(eng),
-            'raw': r,
+            'engine': engine,
         })
     return norm
 
@@ -157,66 +341,66 @@ def _extract_prolif_contacts(prolif: dict[str, Any] | None) -> list[dict[str, st
     if not isinstance(prolif, dict):
         return []
     contacts: list[dict[str, str]] = []
-    raw_list = prolif.get('interactions') or prolif.get('contacts') or prolif.get('rows') or []
-    if isinstance(raw_list, list):
-        for item in raw_list[:500]:
-            if not isinstance(item, dict):
+    poses = prolif.get('poses')
+    if isinstance(poses, list):
+        for p in poses:
+            if not isinstance(p, dict):
                 continue
-            res = str(item.get('residue') or item.get('resname') or item.get('protein_residue') or '').strip()
-            itype = str(item.get('interaction') or item.get('type') or item.get('kind') or '').strip()
-            dist = _to_float(item.get('distance') or item.get('dist') or item.get('distance_a'))
-            pose = str(item.get('pose') or item.get('frame') or '1')
-            if res or itype:
+            p_idx = str(p.get('pose_index', '1'))
+            for item in (p.get('interactions') or p.get('contacts') or []):
+                if not isinstance(item, dict):
+                    continue
+                res = str(item.get('residue') or item.get('protein_residue') or item.get('res') or '—')
+                itype = str(item.get('interaction') or item.get('type') or item.get('kind') or 'Contact')
+                dist = _to_float(item.get('distance'))
                 contacts.append({
-                    'residue': res or '—',
-                    'interaction': itype or '—',
+                    'pose': p_idx,
+                    'residue': res,
+                    'interaction': itype,
                     'distance': f'{dist:.2f}' if dist is not None else '—',
-                    'pose': pose,
                 })
     return contacts
 
 
 def _style_ax(ax) -> None:
-    ax.grid(False)
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
-    ax.spines['left'].set_color('#4A5568')
-    ax.spines['bottom'].set_color('#4A5568')
-    ax.tick_params(colors='#1F2933', labelsize=9)
+    ax.spines['left'].set_color('#68737E')
+    ax.spines['bottom'].set_color('#68737E')
+    ax.grid(True, linestyle='--', alpha=0.35, color='#CBD5E1')
+    ax.set_axisbelow(True)
 
 
-def _make_pose_profile_plot(rows: list[dict[str, Any]]) -> bytes | None:
+def _make_pose_profile_plot(rows: list[dict[str, Any]], primary_hex: str, secondary_hex: str) -> bytes | None:
     top = rows[:20]
-    affs = [(i + 1, r['affinity']) for i, r in enumerate(top) if r['affinity'] is not None]
-    cnns = [(i + 1, r['cnn_score']) for i, r in enumerate(top) if r['cnn_score'] is not None]
-    if not affs and not cnns:
+    affs = [r['affinity'] for r in top if r['affinity'] is not None]
+    if not affs:
         return None
-
-    fig, ax1 = plt.subplots(figsize=(6.8, 3.4), dpi=PLOT_DPI)
-    fig.patch.set_facecolor('white')
-    ax1.set_facecolor('white')
+    fig, ax1 = plt.subplots(figsize=(7.2, 3.6), dpi=PLOT_DPI)
+    xs = list(range(1, len(top) + 1))
+    y_aff = [r['affinity'] if r['affinity'] is not None else 0.0 for r in top]
+    bars = ax1.bar(xs, y_aff, color=secondary_hex, alpha=0.88, width=0.62, label='Empirical Affinity (kcal/mol)')
+    ax1.set_xlabel('Ranked Pose Index', fontsize=9, fontweight='bold', color='#222C35')
+    ax1.set_ylabel('Binding Affinity (kcal/mol)', fontsize=9, fontweight='bold', color=secondary_hex)
+    ax1.tick_params(axis='y', labelcolor=secondary_hex, labelsize=8)
+    ax1.tick_params(axis='x', labelsize=8)
+    ax1.set_xticks(xs)
     _style_ax(ax1)
 
-    if affs:
-        xs, ys = zip(*affs)
-        ax1.bar(xs, ys, color='#2A8B7F', alpha=0.85, width=0.55, label='Empirical Affinity (kcal/mol)')
-        ax1.set_ylabel('Affinity (kcal/mol)', color='#2A8B7F', fontsize=10, fontweight='bold')
-        ax1.axhline(0, color='#CBD5E0', linewidth=0.8)
-    ax1.set_xlabel('Ranked Pose Index', color='#1F2933', fontsize=10, fontweight='bold')
-    ax1.set_title('Pose Affinity & CNN Score Profile', color='#1F2933', fontsize=11, fontweight='bold', pad=10)
-
-    if cnns:
-        ax2 = ax1.twinx() if affs else ax1
-        ax2.grid(False)
-        ax2.spines['top'].set_visible(False)
-        if affs:
-            ax2.spines['right'].set_color('#B57229')
-        xs2, ys2 = zip(*cnns)
-        ax2.plot(xs2, ys2, color='#B57229', marker='o', linewidth=1.8, markersize=5, label='CNNscore')
-        ax2.set_ylabel('CNNscore', color='#B57229', fontsize=10, fontweight='bold')
+    has_cnn = any(r['cnn_score'] is not None for r in top)
+    if has_cnn:
+        ax2 = ax1.twinx()
+        y_cnn = [r['cnn_score'] if r['cnn_score'] is not None else float('nan') for r in top]
+        ax2.plot(xs, y_cnn, color=primary_hex, marker='o', linewidth=1.8, markersize=4.5, label='CNNscore')
+        ax2.set_ylabel('GNINA CNNscore (0–1)', fontsize=9, fontweight='bold', color=primary_hex)
         ax2.set_ylim(0, 1.05)
-        ax2.tick_params(axis='y', colors='#B57229', labelsize=9)
+        ax2.tick_params(axis='y', labelcolor=primary_hex, labelsize=8)
+        ax2.spines['top'].set_visible(False)
 
+    ax1.set_title('Recorded Top-Pose Affinity & CNNscore Profile', fontsize=10.5, fontweight='bold', color='#222C35', pad=10)
+    for b, val in zip(bars, y_aff):
+        if val != 0.0 and len(top) <= 12:
+            ax1.text(b.get_x() + b.get_width() / 2, val - 0.15, f'{val:.1f}', ha='center', va='top', fontsize=6.5, color='#FFFFFF', fontweight='bold')
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
@@ -224,34 +408,24 @@ def _make_pose_profile_plot(rows: list[dict[str, Any]]) -> bytes | None:
     return buf.getvalue()
 
 
-def _make_score_landscape_plot(rows: list[dict[str, Any]]) -> bytes | None:
-    pts = [(r['affinity'], r['cnn_score'], r['rank'], r['ligand'])
-           for r in rows if r['affinity'] is not None and r['cnn_score'] is not None]
+def _make_score_landscape_plot(rows: list[dict[str, Any]], primary_hex: str, secondary_hex: str) -> bytes | None:
+    pts = [(r['affinity'], r['cnn_score'], r['rank']) for r in rows if r['affinity'] is not None and r['cnn_score'] is not None]
     if len(pts) < 2:
         return None
-
     fig, ax = plt.subplots(figsize=(6.4, 3.6), dpi=PLOT_DPI)
-    fig.patch.set_facecolor('white')
-    ax.set_facecolor('white')
-    _style_ax(ax)
-
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
-    ax.scatter(xs[1:], ys[1:], c='#4A6B82', alpha=0.72, s=42, edgecolors='white', linewidths=0.5, label='Other poses')
-    ax.scatter([xs[0]], [ys[0]], c='#B57229', s=95, marker='*', zorder=5, label=f'Top Pose (#{pts[0][2]})')
-    ax.annotate(
-        f'Top: {pts[0][0]:.2f} kcal/mol, CNN {pts[0][1]:.3f}',
-        xy=(xs[0], ys[0]),
-        xytext=(8, -14),
-        textcoords='offset points',
-        fontsize=8,
-        color='#7A4B16',
-        fontweight='bold',
-    )
-    ax.set_xlabel('Empirical Affinity (kcal/mol, lower is better)', fontsize=10, fontweight='bold', color='#1F2933')
-    ax.set_ylabel('CNNscore (higher is better)', fontsize=10, fontweight='bold', color='#1F2933')
-    ax.set_title('Docking Score Landscape (Affinity vs. CNNscore)', fontsize=11, fontweight='bold', color='#1F2933', pad=10)
-    ax.legend(frameon=False, fontsize=8.5, loc='best')
+    ranks = [p[2] for p in pts]
+    sc = ax.scatter(xs, ys, c=ranks, cmap='viridis_r', s=46, edgecolors='#222C35', linewidths=0.5, alpha=0.92)
+    ax.scatter([xs[0]], [ys[0]], s=110, facecolors='none', edgecolors=primary_hex, linewidths=2.0, label='Top Ranked Pose')
+    cbar = fig.colorbar(sc, ax=ax, pad=0.02)
+    cbar.set_label('Pose Rank', fontsize=8)
+    cbar.ax.tick_params(labelsize=7.5)
+    ax.set_xlabel('Empirical Affinity (kcal/mol) — lower is stronger', fontsize=9, fontweight='bold', color='#222C35')
+    ax.set_ylabel('GNINA CNNscore — higher is stronger', fontsize=9, fontweight='bold', color='#222C35')
+    ax.set_title('Recorded Docking Score Landscape (Affinity vs. CNNscore)', fontsize=10.5, fontweight='bold', color='#222C35', pad=10)
+    ax.legend(frameon=True, facecolor='white', edgecolor='#DCE2E6', fontsize=8, loc='best')
+    _style_ax(ax)
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
@@ -259,29 +433,25 @@ def _make_score_landscape_plot(rows: list[dict[str, Any]]) -> bytes | None:
     return buf.getvalue()
 
 
-def _make_prolif_chart(contacts: list[dict[str, str]]) -> bytes | None:
+def _make_prolif_chart(contacts: list[dict[str, str]], secondary_hex: str) -> bytes | None:
     if not contacts:
         return None
     counts: dict[str, int] = {}
     for c in contacts:
-        key = c['interaction']
-        counts[key] = counts.get(key, 0) + 1
-    items = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:12]
-    labels = [k for k, _ in reversed(items)]
-    vals = [v for _, v in reversed(items)]
-
-    fig, ax = plt.subplots(figsize=(6.4, max(2.6, 0.36 * len(labels) + 1.2)), dpi=PLOT_DPI)
-    fig.patch.set_facecolor('white')
-    ax.set_facecolor('white')
+        k = c['interaction']
+        counts[k] = counts.get(k, 0) + 1
+    items = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:10]
+    labels = [k for k, _ in items][::-1]
+    vals = [v for _, v in items][::-1]
+    fig, ax = plt.subplots(figsize=(6.4, 3.2), dpi=PLOT_DPI)
+    bars = ax.barh(labels, vals, color=secondary_hex, height=0.58)
+    ax.set_xlabel('Recorded Contact Count', fontsize=9, fontweight='bold', color='#222C35')
+    ax.set_title('ProLIF Protein–Ligand Interaction Distribution', fontsize=10.5, fontweight='bold', color='#222C35', pad=9)
+    ax.tick_params(labelsize=8)
     _style_ax(ax)
-
-    bars = ax.barh(labels, vals, color='#2A8B7F', alpha=0.88, height=0.6)
-    for bar, v in zip(bars, vals):
-        ax.text(v + max(vals) * 0.02, bar.get_y() + bar.get_height() / 2, str(v),
-                va='center', ha='left', fontsize=8.5, color='#1F2933', fontweight='bold')
-    ax.set_xlabel('Contact Count', fontsize=10, fontweight='bold', color='#1F2933')
-    ax.set_title('Protein–Ligand Interaction Summary (ProLIF)', fontsize=11, fontweight='bold', color='#1F2933', pad=8)
-    ax.set_xlim(0, max(vals) * 1.18)
+    for b, v in zip(bars, vals):
+        ax.text(v + 0.12, b.get_y() + b.get_height() / 2, str(v), va='center', fontsize=8, fontweight='bold', color='#222C35')
+    ax.set_xlim(0, max(vals) * 1.18 + 0.5)
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
@@ -289,239 +459,798 @@ def _make_prolif_chart(contacts: list[dict[str, str]]) -> bytes | None:
     return buf.getvalue()
 
 
+def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary_hex: str) -> bytes | None:
+    if not isinstance(ade, dict):
+        return None
+    res_list = ade.get('by_residue')
+    if not isinstance(res_list, list) or not res_list:
+        return None
+    parsed = []
+    for item in res_list:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get('residue') or item.get('res') or item.get('name') or '—')
+        e = _to_float(item.get('total_energy') if 'total_energy' in item else item.get('energy'))
+        if e is not None:
+            parsed.append((label, e))
+    if not parsed:
+        return None
+    parsed.sort(key=lambda x: abs(x[1]), reverse=True)
+    top = parsed[:12][::-1]
+    labels = [x[0] for x in top]
+    vals = [x[1] for x in top]
+    bar_colors = [secondary_hex if v < 0 else '#994747' for v in vals]
+    fig, ax = plt.subplots(figsize=(6.8, 3.6), dpi=PLOT_DPI)
+    bars = ax.barh(labels, vals, color=bar_colors, height=0.6)
+    ax.axvline(0.0, color='#222C35', linewidth=0.8)
+    ax.set_xlabel('Per-Residue Energy Contribution ΔE (kcal/mol)', fontsize=9, fontweight='bold', color='#222C35')
+    ax.set_title('AtomDockExplain Top Pocket Residue Contributions (500 DPI)', fontsize=10.5, fontweight='bold', color='#222C35', pad=9)
+    ax.tick_params(labelsize=8)
+    _style_ax(ax)
+    for b, v in zip(bars, vals):
+        offset = -0.06 if v < 0 else 0.06
+        ha = 'right' if v < 0 else 'left'
+        ax.text(v + offset, b.get_y() + b.get_height() / 2, f'{v:+.2f}', va='center', ha=ha, fontsize=7.2, color='#222C35')
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _make_redock_rmsd_chart(bench: dict[str, Any] | None, primary_hex: str, secondary_hex: str) -> bytes | None:
+    if not isinstance(bench, dict):
+        return None
+    poses = bench.get('poses')
+    if not isinstance(poses, list) or not poses:
+        return None
+    pts = []
+    for idx, item in enumerate(poses[:20], start=1):
+        if not isinstance(item, dict):
+            continue
+        rmsd = _to_float(item.get('rmsd_angstrom') if 'rmsd_angstrom' in item else item.get('rmsd'))
+        if rmsd is not None:
+            pts.append((str(item.get('label') or f'P{idx}'), rmsd))
+    if not pts:
+        return None
+    labels = [x[0] for x in pts]
+    vals = [x[1] for x in pts]
+    bar_colors = [secondary_hex if v <= 2.0 else primary_hex for v in vals]
+    fig, ax = plt.subplots(figsize=(6.8, 3.3), dpi=PLOT_DPI)
+    xs = list(range(len(pts)))
+    ax.bar(xs, vals, color=bar_colors, width=0.6)
+    ax.axhline(2.0, color='#17623E', linestyle='--', linewidth=1.2, label='2.0 Å Strict Cutoff')
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, rotation=35, ha='right', fontsize=7.5)
+    ax.set_ylabel('Heavy-Atom RMSD (Å)', fontsize=9, fontweight='bold', color='#222C35')
+    ax.set_title('Re-Docking Validation Bench — Pose RMSD vs. Crystal Reference', fontsize=10.5, fontweight='bold', color='#222C35', pad=9)
+    ax.legend(frameon=True, facecolor='white', edgecolor='#DCE2E6', fontsize=8)
+    _style_ax(ax)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _find_pymol_bin() -> str | None:
+    env_bin = (os.environ.get('DOCKFORGE_PYMOL_BIN') or '').strip()
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    for cand in (shutil.which('pymol'), '/usr/local/bin/pymol', '/usr/bin/pymol'):
+        if cand and Path(cand).is_file():
+            return cand
+    return None
+
+
+def _safe_ext(ext: str, default: str) -> str:
+    clean = re.sub(r'[^a-z0-9]', '', (ext or '').lower())
+    return clean if clean in ('pdb', 'cif', 'mmcif', 'pdbqt', 'sdf', 'mol', 'mol2') else default
+
+
+def _render_pymol_superimpose(req: ReportRequest) -> bytes | None:
+    """Render a 300 DPI headless PyMOL ray-traced 3D superimpose PNG (reference cyan + docked amber)."""
+    pymol_bin = _find_pymol_bin()
+    if not pymol_bin or not req.pymol_ligand_data or not req.pymol_reference_data:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix='df_pymol_') as td_str:
+            td = Path(td_str)
+            lig_path = td / f"docked.{_safe_ext(req.pymol_ligand_ext, 'sdf')}"
+            ref_path = td / f"reference.{_safe_ext(req.pymol_reference_ext, 'sdf')}"
+            lig_path.write_text(req.pymol_ligand_data, encoding='utf-8')
+            ref_path.write_text(req.pymol_reference_data, encoding='utf-8')
+
+            lines = [
+                'bg_color white',
+                'set all_states, off',
+                'set ray_trace_mode, 1',
+                'set ray_shadows, 0',
+                'set antialias, 2',
+                'set stick_radius, 0.18',
+            ]
+            if req.pymol_receptor_data:
+                rec_path = td / f"receptor.{_safe_ext(req.pymol_receptor_ext, 'pdb')}"
+                rec_path.write_text(req.pymol_receptor_data, encoding='utf-8')
+                lines += [
+                    f'load {rec_path}, receptor',
+                    'hide everything, receptor',
+                    'show cartoon, receptor',
+                    'color gray85, receptor',
+                    'set cartoon_transparency, 0.35, receptor',
+                ]
+            lines += [
+                f'load {ref_path}, reference',
+                f'load {lig_path}, docked',
+                'show sticks, reference',
+                'show sticks, docked',
+                'color cyan, reference and elem C',
+                'color tv_orange, docked and elem C',
+                'util.cnc reference',
+                'util.cnc docked',
+            ]
+            if req.pymol_receptor_data:
+                lines += [
+                    'select pocket, byres (receptor within 4.5 of (docked or reference))',
+                    'show lines, pocket',
+                    'color gray60, pocket and elem C',
+                    'distance hbonds, docked, receptor, 3.3, mode=2',
+                    'hide labels, hbonds',
+                    'color tv_yellow, hbonds',
+                ]
+            out_png = td / 'superimpose.png'
+            lines += [
+                'zoom (docked or reference), 4.5',
+                'orient (docked or reference)',
+                f'png {out_png}, width=1200, height=900, dpi=300, ray=1',
+                'quit',
+            ]
+            pml_path = td / 'render.pml'
+            pml_path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+            proc = subprocess.run(
+                [pymol_bin, '-cq', str(pml_path)],
+                capture_output=True,
+                text=True,
+                timeout=25,
+            )
+            if proc.returncode != 0 or not out_png.is_file() or out_png.stat().st_size < 1000:
+                return None
+            b64 = base64.b64encode(out_png.read_bytes()).decode('ascii')
+            return _decode_png_b64(b64, auto_trim=True)
+    except Exception:
+        return None
+
+
 def _rl_image_fit(png_bytes: bytes, max_w_mm: float = 166, max_h_mm: float = 95) -> RLImage:
     with Image.open(io.BytesIO(png_bytes)) as im:
-        w, h = im.size
-    max_w = max_w_mm * mm
-    max_h = max_h_mm * mm
-    scale = min(max_w / max(w, 1), max_h / max(h, 1))
-    return RLImage(io.BytesIO(png_bytes), width=w * scale, height=h * scale)
+        iw, ih = im.size
+    ratio = min((max_w_mm * mm) / max(iw, 1), (max_h_mm * mm) / max(ih, 1))
+    img = RLImage(io.BytesIO(png_bytes), width=iw * ratio, height=ih * ratio)
+    img.hAlign = 'CENTER'
+    return img
+
+
+class _NumberedCanvas(rl_canvas.Canvas):
+    """Two-pass ReportLab canvas for exact 'Page X of Y' footers and branded headers."""
+
+    def __init__(self, *args, chrome_ctx: dict[str, Any] | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._saved_page_states: list[dict[str, Any]] = []
+        self._chrome_ctx = chrome_ctx or {}
+
+    def showPage(self):
+        self._saved_page_states.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        total_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self._draw_chrome(total_pages)
+            super().showPage()
+        super().save()
+
+    def _draw_chrome(self, total_pages: int):
+        ctx = self._chrome_ctx
+        w, h = self._pagesize
+        m_lr = ctx['margin_lr']
+        primary = ctx['c_primary']
+        graphite = ctx['c_graphite']
+        muted = ctx['c_muted']
+        border = ctx['c_border']
+        page_num = self._pageNumber
+        is_cover = bool(ctx.get('include_cover')) and page_num == 1
+
+        self.saveState()
+        # Compact header on subsequent pages (or non-cover pages > 1)
+        if page_num > 1:
+            hdr_y = h - 13 * mm
+            self.setStrokeColor(primary)
+            self.setLineWidth(1.2)
+            self.line(m_lr, hdr_y - 2.5 * mm, w - m_lr, hdr_y - 2.5 * mm)
+            text_x = m_lr
+            if ctx.get('show_logo') and LOGO_SECONDARY_PATH.is_file():
+                try:
+                    self.drawImage(
+                        str(LOGO_SECONDARY_PATH),
+                        m_lr,
+                        hdr_y - 1.2 * mm,
+                        width=5.5 * mm,
+                        height=5.5 * mm,
+                        preserveAspectRatio=True,
+                        mask='auto',
+                    )
+                    text_x = m_lr + 7.2 * mm
+                except Exception:
+                    pass
+            self.setFont(_FONT_BOLD, 8)
+            self.setFillColor(graphite)
+            self.drawString(text_x, hdr_y, f"DockForge  ·  {ctx['project_name'][:54]}")
+            self.setFont(_FONT_REG, 7.5)
+            self.setFillColor(muted)
+            self.drawRightString(w - m_lr, hdr_y, f"{ctx['report_id']}  ·  v{APP_VERSION}")
+
+        # Footer on all non-cover pages
+        if not is_cover:
+            ftr_y = 12 * mm
+            self.setStrokeColor(border)
+            self.setLineWidth(0.6)
+            self.line(m_lr, ftr_y + 3.2 * mm, w - m_lr, ftr_y + 3.2 * mm)
+            self.setFont(_FONT_REG, 7.5)
+            self.setFillColor(muted)
+            left_parts = [ctx['report_id'], ctx['generated_utc'], 'Validation: Not independently established']
+            self.drawString(m_lr, ftr_y, '  |  '.join(left_parts))
+            self.drawRightString(w - m_lr, ftr_y, f'Page {page_num} of {total_pages}')
+        self.restoreState()
 
 
 def _build_pdf(
     req: ReportRequest,
-    user_label: str,
+    user_display: str,
     rows: list[dict[str, Any]],
     contacts: list[dict[str, str]],
     figures: dict[str, bytes],
+    report_id: str,
 ) -> bytes:
     buf = io.BytesIO()
     generated_utc = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
 
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=18 * mm,
-        rightMargin=18 * mm,
-        topMargin=22 * mm,
-        bottomMargin=18 * mm,
-        title=f'DockForge Report — {req.project_name}',
-        author=user_label,
-    )
+    theme = REPORT_THEMES.get(req.theme, REPORT_THEMES['dockforge_amber'])
+    c_primary = colors.HexColor(theme['primary'])
+    c_secondary = colors.HexColor(theme['secondary'])
+    c_tint = colors.HexColor(theme['accent_tint'])
+    c_graphite = colors.HexColor(PALETTE['graphite'])
+    c_muted = colors.HexColor(PALETTE['secondary_text'])
+    c_border = colors.HexColor(PALETTE['table_border'])
+    c_alt = colors.HexColor(PALETTE['alternate_row'])
+    c_hdr_bg = colors.HexColor(theme['header_bg'])
+    c_hdr_fg = colors.HexColor(theme['header_fg'])
 
+    base_size = LETTER if req.paper_size == 'LETTER' else A4
+    pagesize = landscape(base_size) if req.orientation == 'landscape' else base_size
+    page_w, page_h = pagesize
+    m_lr = req.margin_mm * mm
+    m_tb = 18 * mm
+    content_w = page_w - 2 * m_lr
+    content_w_mm = content_w / mm
+
+    fig_scale_map = {'compact': 0.72, 'standard': 0.92, 'large': 1.0}
+    fig_h_map = {'compact': 68.0, 'standard': 88.0, 'large': 108.0}
+    fig_max_w = content_w_mm * fig_scale_map[req.figure_size]
+    fig_max_h = fig_h_map[req.figure_size]
+
+    fs = req.font_scale
     styles = getSampleStyleSheet()
-    st_h1 = ParagraphStyle('DFH1', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=16, textColor=C_SLATE, spaceAfter=4)
-    st_h2 = ParagraphStyle('DFH2', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=11.5, textColor=C_TEAL, spaceBefore=12, spaceAfter=5)
-    st_body = ParagraphStyle('DFBody', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, textColor=C_SLATE)
-    st_cap = ParagraphStyle('DFCap', parent=styles['Normal'], fontName='Helvetica-Oblique', fontSize=8.2, leading=11, textColor=C_MUTED, alignment=1, spaceBefore=3, spaceAfter=8)
-    st_cell = ParagraphStyle('DFCell', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=10.5, textColor=C_SLATE)
-    st_cell_b = ParagraphStyle('DFCellB', parent=st_cell, fontName='Helvetica-Bold')
+    st_title = ParagraphStyle('DFTitle', parent=styles['Heading1'], fontName=_FONT_BOLD, fontSize=20 * fs, leading=24 * fs, textColor=c_graphite, spaceAfter=2)
+    st_sub = ParagraphStyle('DFSub', parent=styles['Normal'], fontName=_FONT_REG, fontSize=9.5 * fs, leading=13 * fs, textColor=c_muted, spaceAfter=4)
+    st_h2 = ParagraphStyle('DFH2', parent=styles['Heading2'], fontName=_FONT_BOLD, fontSize=12.5 * fs, leading=16 * fs, textColor=c_primary, spaceBefore=10, spaceAfter=4, keepWithNext=True)
+    st_body = ParagraphStyle('DFBody', parent=styles['Normal'], fontName=_FONT_REG, fontSize=9.5 * fs, leading=13.5 * fs, textColor=c_graphite)
+    st_cap = ParagraphStyle('DFCap', parent=styles['Normal'], fontName=_FONT_ITALIC, fontSize=8.5 * fs, leading=11.5 * fs, textColor=c_muted, alignment=1, spaceBefore=3, spaceAfter=8)
+    st_cell = ParagraphStyle('DFCell', parent=styles['Normal'], fontName=_FONT_REG, fontSize=8.5 * fs, leading=11 * fs, textColor=c_graphite)
+    st_cell_b = ParagraphStyle('DFCellB', parent=st_cell, fontName=_FONT_BOLD)
+    st_cell_r = ParagraphStyle('DFCellR', parent=st_cell, alignment=2)
+    st_th = ParagraphStyle('DFTh', parent=st_cell, fontName=_FONT_BOLD, textColor=c_hdr_fg)
+    st_th_r = ParagraphStyle('DFThR', parent=st_th, alignment=2)
+    st_notice = ParagraphStyle('DFNotice', parent=st_body, fontSize=8.8 * fs, leading=12.5 * fs, textColor=c_graphite)
 
     def P(text: Any, style=st_cell) -> Paragraph:
-        return Paragraph(xml_escape(str(text if text is not None else '—')), style)
+        val = '—' if text is None or str(text).strip() == '' else str(text)
+        return Paragraph(xml_escape(val), style)
 
-    def draw_chrome(canvas, doc_obj):
-        canvas.saveState()
-        w, h = A4
-        canvas.setStrokeColor(C_TEAL)
-        canvas.setLineWidth(1.5)
-        canvas.line(18 * mm, h - 14 * mm, w - 18 * mm, h - 14 * mm)
-        canvas.setFont('Helvetica-Bold', 8.5)
-        canvas.setFillColor(C_SLATE)
-        canvas.drawString(18 * mm, h - 12 * mm, f'DockForge Docking Report  ·  {req.project_name[:52]}')
-        canvas.setFont('Helvetica', 8)
-        canvas.setFillColor(C_MUTED)
-        canvas.drawRightString(w - 18 * mm, h - 12 * mm, f'v{APP_VERSION}')
-        canvas.setStrokeColor(C_BORDER)
-        canvas.setLineWidth(0.6)
-        canvas.line(18 * mm, 13 * mm, w - 18 * mm, 13 * mm)
-        canvas.drawString(18 * mm, 9 * mm, f'Researcher: {user_label}  ·  Generated: {generated_utc}')
-        canvas.drawRightString(w - 18 * mm, 9 * mm, f'Page {doc_obj.page}')
-        canvas.restoreState()
+    def TH(text: str, right: bool = False) -> Paragraph:
+        return Paragraph(xml_escape(text), st_th_r if right else st_th)
+
+    researcher_label = (req.researcher_name.strip() or user_display) if req.include_researcher_name else 'Omitted by privacy setting'
+    institution_label = (req.institution.strip() or 'Not recorded') if req.include_institution else 'Omitted by privacy setting'
+    dept_label = req.department.strip() or 'Not recorded'
+    contact_label = (req.contact_info.strip() or 'Not recorded') if req.include_contact else ''
+
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=pagesize,
+        leftMargin=m_lr,
+        rightMargin=m_lr,
+        topMargin=m_tb + 4 * mm,
+        bottomMargin=m_tb,
+        title=f'{req.report_title} — {req.project_name}',
+        author=researcher_label,
+    )
+
+    chrome_ctx = {
+        'margin_lr': m_lr,
+        'c_primary': c_primary,
+        'c_graphite': c_graphite,
+        'c_muted': c_muted,
+        'c_border': c_border,
+        'project_name': req.project_name,
+        'report_id': report_id,
+        'generated_utc': generated_utc,
+        'show_logo': req.show_logo,
+        'include_cover': req.include_cover,
+    }
 
     story: list[Any] = []
+    fig_counter = 0
 
-    # Banner Title
-    story.append(Paragraph(xml_escape(req.project_name), st_h1))
-    story.append(Paragraph(
-        f'DockForge Multi-User Molecular Docking Summary  ·  <b>Mode:</b> {xml_escape(req.mode)}  ·  <b>Generated:</b> {generated_utc}',
-        st_body,
-    ))
-    story.append(Spacer(1, 5 * mm))
+    def add_figure(img_bytes: bytes, caption_text: str):
+        nonlocal fig_counter
+        fig_counter += 1
+        items: list[Any] = [_rl_image_fit(img_bytes, max_w_mm=fig_max_w, max_h_mm=fig_max_h)]
+        if req.show_captions:
+            items.append(Paragraph(f'<b>Figure {fig_counter}.</b> {xml_escape(caption_text)}', st_cap))
+        else:
+            items.append(Spacer(1, 3 * mm))
+        story.append(KeepTogether(items))
 
-    # Section 1: Executive Summary
-    story.append(Paragraph('1. Executive Summary & Top-Pose Metrics', st_h2))
-    top_row = rows[0] if rows else None
-    rec_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'receptor') or '—'
-    lig_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() in ('ligand', 'ligands')) or '—'
-    ref_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'reference') or '—'
-
-    summary_rows = [
-        [P('Researcher / Account', st_cell_b), P(user_label), P('Total Scored Poses', st_cell_b), P(len(rows))],
-        [P('Receptor File(s)', st_cell_b), P(rec_names[:65]), P('Ranking Metric', st_cell_b), P(req.rank_metric)],
-        [P('Ligand / Pose File(s)', st_cell_b), P(lig_names[:65]), P('Best Affinity (kcal/mol)', st_cell_b),
-         P(f"{top_row['affinity']:.2f}" if top_row and top_row['affinity'] is not None else '—')],
-        [P('Reference Ligand', st_cell_b), P(ref_names[:65]), P('Best CNNscore / CNNaff', st_cell_b),
-         P(f"{top_row['cnn_score']:.3f} / {top_row['cnn_affinity']:.2f}" if top_row and top_row['cnn_score'] is not None and top_row['cnn_affinity'] is not None
-           else (f"{top_row['cnn_score']:.3f}" if top_row and top_row['cnn_score'] is not None else '—'))],
-    ]
-    t_sum = Table(summary_rows, colWidths=[36 * mm, 56 * mm, 42 * mm, 40 * mm])
-    t_sum.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (0, -1), C_ZEBRA),
-        ('BACKGROUND', (2, 0), (2, -1), C_ZEBRA),
-        ('GRID', (0, 0), (-1, -1), 0.4, C_BORDER),
-        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('PADDING', (0, 0), (-1, -1), 5),
-    ]))
-    story.append(t_sum)
-    story.append(Spacer(1, 4 * mm))
-
-    if 'Fig1_3D_Binding_Mode.png' in figures:
-        story.append(KeepTogether([
-            _rl_image_fit(figures['Fig1_3D_Binding_Mode.png'], max_w_mm=164, max_h_mm=88),
-            Paragraph('Figure 1. Active 3D binding-site snapshot captured from the DockForge Mol* viewer.', st_cap),
-        ]))
-
-    # Section 2: Protocol & Binding Box
-    story.append(Paragraph('2. Docking Protocol & Binding-Site Configuration', st_h2))
-    cfg_items = [(k, v) for k, v in (req.config or {}).items() if v not in (None, '', [], {})]
-    if cfg_items:
-        cfg_table_data = [[P('Parameter', st_cell_b), P('Value', st_cell_b), P('Parameter', st_cell_b), P('Value', st_cell_b)]]
-        for i in range(0, len(cfg_items), 2):
-            k1, v1 = cfg_items[i]
-            if i + 1 < len(cfg_items):
-                k2, v2 = cfg_items[i + 1]
-            else:
-                k2, v2 = '', ''
-            cfg_table_data.append([P(k1), P(v1), P(k2), P(v2)])
-        t_cfg = Table(cfg_table_data, colWidths=[42 * mm, 45 * mm, 42 * mm, 45 * mm], repeatRows=1)
-        t_cfg.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), C_TEAL_LIGHT),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, C_ZEBRA]),
-            ('GRID', (0, 0), (-1, -1), 0.35, C_BORDER),
-            ('PADDING', (0, 0), (-1, -1), 4.5),
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ]))
-        story.append(t_cfg)
-    else:
-        story.append(Paragraph('No explicit run configuration parameters were recorded for this project.', st_body))
-
-    if req.notes.strip() or req.config_notes.strip():
-        story.append(Spacer(1, 3 * mm))
-        combined_notes = '  |  '.join(x for x in (req.notes.strip(), req.config_notes.strip()) if x)
-        story.append(Paragraph(f'<b>Project & Protocol Notes:</b> {xml_escape(combined_notes)}', st_body))
-
-    if 'Fig2_2D_Diagram.png' in figures:
-        story.append(Spacer(1, 4 * mm))
-        story.append(KeepTogether([
-            _rl_image_fit(figures['Fig2_2D_Diagram.png'], max_w_mm=160, max_h_mm=84),
-            Paragraph('Figure 2. 2D ligand / interaction diagram exported from the DockForge visualization panel.', st_cap),
-        ]))
-
-    # Section 3: Pose Ranking Table & Score Plots
-    story.append(Paragraph('3. Pose Ranking & Affinity Table', st_h2))
-    if rows:
-        hdr = [P('#', st_cell_b), P('Ligand / Pose', st_cell_b), P('Affinity\n(kcal/mol)', st_cell_b),
-               P('CNNscore', st_cell_b), P('CNNaff', st_cell_b), P('LE', st_cell_b), P('Ref RMSD\n(Å)', st_cell_b)]
-        pose_data = [hdr]
-        for r in rows[:MAX_PDF_ROWS]:
-            pose_data.append([
-                P(r['rank']),
-                P(f"{r['ligand']} ({r['pose']})" if r['pose'] and r['pose'] not in r['ligand'] else r['ligand']),
-                P(f"{r['affinity']:.2f}" if r['affinity'] is not None else '—'),
-                P(f"{r['cnn_score']:.3f}" if r['cnn_score'] is not None else '—'),
-                P(f"{r['cnn_affinity']:.2f}" if r['cnn_affinity'] is not None else '—'),
-                P(f"{r['le']:.3f}" if r['le'] is not None else '—'),
-                P(f"{r['rmsd']:.2f}" if r['rmsd'] is not None else '—'),
-            ])
-        t_poses = Table(pose_data, colWidths=[10 * mm, 64 * mm, 22 * mm, 20 * mm, 19 * mm, 17 * mm, 22 * mm], repeatRows=1)
-        t_poses.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), C_SLATE),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('BACKGROUND', (0, 1), (-1, 1), C_TEAL_LIGHT),
-            ('ROWBACKGROUNDS', (0, 2), (-1, -1), [colors.white, C_ZEBRA]),
-            ('GRID', (0, 0), (-1, -1), 0.35, C_BORDER),
-            ('PADDING', (0, 0), (-1, -1), 4),
+    # Optional Cover Page
+    if req.include_cover:
+        story.append(Spacer(1, 22 * mm))
+        if req.show_logo and LOGO_PRIMARY_PATH.is_file():
+            try:
+                logo = RLImage(str(LOGO_PRIMARY_PATH), width=56 * mm, height=22.5 * mm)
+                logo.hAlign = 'LEFT'
+                story.append(logo)
+                story.append(Spacer(1, 6 * mm))
+            except Exception:
+                pass
+        story.append(Paragraph('DockForge · Molecular Research Workspace', st_sub))
+        story.append(Paragraph(xml_escape(req.report_title), st_title))
+        story.append(Paragraph(xml_escape(req.project_name), ParagraphStyle('DFCoverProj', parent=st_h2, fontSize=14 * fs, spaceBefore=4, spaceAfter=14)))
+        cover_meta = [
+            [P('Report Identifier', st_cell_b), P(report_id)],
+            [P('Researcher', st_cell_b), P(researcher_label)],
+            [P('Institution', st_cell_b), P(institution_label)],
+            [P('Generated (UTC)', st_cell_b), P(generated_utc)],
+            [P('Application Version', st_cell_b), P(f'DockForge v{APP_VERSION} (Schema {REPORT_SCHEMA_VERSION})')],
+            [P('Validation Status', st_cell_b), P('Not independently established')],
+        ]
+        t_cov = Table(cover_meta, colWidths=[content_w * 0.30, content_w * 0.70])
+        t_cov.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), c_alt),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 6),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
-        # White bold text for dark header row
-        for c_idx in range(len(hdr)):
-            pose_data[0][c_idx] = Paragraph(f'<font color="white"><b>{xml_escape(pose_data[0][c_idx].getPlainText())}</b></font>', st_cell)
-        story.append(t_poses)
-        if len(rows) > MAX_PDF_ROWS:
-            story.append(Paragraph(f'Showing top {MAX_PDF_ROWS} of {len(rows)} poses (complete table included in CSV bundle).', st_cap))
+        story.append(t_cov)
+        story.append(PageBreak())
+
+    # First-page Branded Header
+    hdr_left: list[Any] = []
+    if req.show_logo and LOGO_PRIMARY_PATH.is_file():
+        try:
+            logo = RLImage(str(LOGO_PRIMARY_PATH), width=42 * mm, height=16.9 * mm)
+            logo.hAlign = 'LEFT'
+            hdr_left.append(logo)
+        except Exception:
+            hdr_left.append(Paragraph('<b>DockForge</b>', st_title))
     else:
-        story.append(Paragraph('No scored pose rows are currently loaded in this project.', st_body))
+        hdr_left.append(Paragraph('<b>DockForge</b>', st_title))
+    hdr_left.append(Paragraph('Molecular Research Workspace', st_sub))
+
+    hdr_right = [
+        Paragraph(f'<b>{xml_escape(req.report_title)}</b>', ParagraphStyle('DFHdrR1', parent=st_body, fontName=_FONT_BOLD, fontSize=11 * fs, alignment=2)),
+        Paragraph(xml_escape(req.project_name), ParagraphStyle('DFHdrR2', parent=st_body, fontSize=9.5 * fs, textColor=c_primary, alignment=2)),
+        Paragraph(f'{xml_escape(report_id)}  ·  {generated_utc}  ·  v{APP_VERSION}', ParagraphStyle('DFHdrR3', parent=st_sub, fontSize=8 * fs, alignment=2)),
+    ]
+    t_hdr = Table([[hdr_left, hdr_right]], colWidths=[content_w * 0.45, content_w * 0.55])
+    t_hdr.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'BOTTOM'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('LINEBELOW', (0, 0), (-1, 0), 1.8, c_primary),
+    ]))
+    story.append(t_hdr)
+    story.append(Spacer(1, 5 * mm))
+
+    sec_idx = 0
+
+    def next_sec(title: str) -> Paragraph:
+        nonlocal sec_idx
+        sec_idx += 1
+        return Paragraph(f'{sec_idx:02d}. {xml_escape(title)}', st_h2)
+
+    # Project Overview & Executive Summary
+    if req.include_overview or req.include_summary:
+        story.append(next_sec('Project Overview & Recorded Summary'))
+        top_row = rows[0] if rows else None
+        rec_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'receptor') or 'Not recorded'
+        lig_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() in ('ligand', 'ligands')) or 'Not recorded'
+        ref_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'reference') or 'Not recorded'
+
+        summary_rows = [
+            [P('Researcher', st_cell_b), P(researcher_label), P('Report Identifier', st_cell_b), P(report_id)],
+            [P('Institution / Dept.', st_cell_b), P(f'{institution_label} / {dept_label}' if req.department.strip() else institution_label), P('Total Scored Poses', st_cell_b), P(len(rows))],
+            [P('Receptor File(s)', st_cell_b), P(rec_names[:65]), P('Ranking Metric', st_cell_b), P(req.rank_metric)],
+            [P('Ligand / Pose File(s)', st_cell_b), P(lig_names[:65]), P('Best Affinity (kcal/mol)', st_cell_b),
+             P(f"{top_row['affinity']:.2f}" if top_row and top_row['affinity'] is not None else 'Not recorded')],
+            [P('Reference Ligand', st_cell_b), P(ref_names[:65]), P('Best CNNscore / CNNaff', st_cell_b),
+             P(f"{top_row['cnn_score']:.3f} / {top_row['cnn_affinity']:.2f}" if top_row and top_row['cnn_score'] is not None and top_row['cnn_affinity'] is not None
+               else (f"{top_row['cnn_score']:.3f}" if top_row and top_row['cnn_score'] is not None else 'Not recorded'))],
+        ]
+        if contact_label:
+            summary_rows.append([P('Contact', st_cell_b), P(contact_label), P('Workspace Mode', st_cell_b), P(req.mode)])
+        t_sum = Table(summary_rows, colWidths=[content_w * 0.20, content_w * 0.32, content_w * 0.23, content_w * 0.25])
+        t_sum.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), c_alt),
+            ('BACKGROUND', (2, 0), (2, -1), c_alt),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('PADDING', (0, 0), (-1, -1), 5),
+        ]))
+        story.append(t_sum)
+        story.append(Spacer(1, 4 * mm))
+
+    if 'Fig1_3D_Binding_Mode.png' in figures:
+        add_figure(figures['Fig1_3D_Binding_Mode.png'], 'Recorded 3D binding-site snapshot captured from the DockForge Mol* viewer.')
+
+    if 'Fig2_2D_Diagram.png' in figures:
+        add_figure(figures['Fig2_2D_Diagram.png'], 'Recorded 2D interaction diagram exported from DockForge (computational contacts; not experimentally verified).')
+
+    if 'Fig1b_PyMOL_Superimpose.png' in figures:
+        add_figure(figures['Fig1b_PyMOL_Superimpose.png'], '300 DPI PyMOL ray-traced 3D pose superimposition (co-crystallized reference in cyan; docked pose in amber; coordinates as supplied).')
+
+    if 'Fig1b_3D_Superimpose.png' in figures:
+        add_figure(figures['Fig1b_3D_Superimpose.png'], 'Recorded 3D pose superimposition snapshot (Mol* reference/partner overlay; coordinates as supplied).')
+
+    if 'Fig2b_PandaMap_Diagram.png' in figures:
+        pm_cap = req.pandamap_caption.strip() or 'Publication-grade 2D/pocket interaction diagram rendered via PandaMap (separate cutoff model from ProLIF).'
+        add_figure(figures['Fig2b_PandaMap_Diagram.png'], pm_cap)
+
+    # Recorded Results Table (REPORT-DEFECT-01 fixed: high-contrast white bold header on Graphite)
+    if req.include_results:
+        story.append(next_sec('Recorded Pose Ranking & Affinity Table'))
+        if rows:
+            hdr = [
+                TH('#', right=True),
+                TH('Ligand / Pose'),
+                TH('Affinity\n(kcal/mol)', right=True),
+                TH('CNNscore', right=True),
+                TH('CNNaff', right=True),
+                TH('LE', right=True),
+                TH('Ref RMSD\n(Å)', right=True),
+            ]
+            pose_data = [hdr]
+            for r in rows[:MAX_PDF_ROWS]:
+                pose_data.append([
+                    P(r['rank'], st_cell_r),
+                    P(f"{r['ligand']} ({r['pose']})" if r['pose'] and r['pose'] not in r['ligand'] else r['ligand']),
+                    P(f"{r['affinity']:.2f}" if r['affinity'] is not None else '—', st_cell_r),
+                    P(f"{r['cnn_score']:.3f}" if r['cnn_score'] is not None else '—', st_cell_r),
+                    P(f"{r['cnn_affinity']:.2f}" if r['cnn_affinity'] is not None else '—', st_cell_r),
+                    P(f"{r['le']:.3f}" if r['le'] is not None else '—', st_cell_r),
+                    P(f"{r['rmsd']:.2f}" if r['rmsd'] is not None else '—', st_cell_r),
+                ])
+            col_w = [content_w * f for f in (0.06, 0.36, 0.13, 0.12, 0.11, 0.10, 0.12)]
+            t_poses = Table(pose_data, colWidths=col_w, repeatRows=1)
+            t_poses.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('BACKGROUND', (0, 1), (-1, 1), c_tint),
+                ('ROWBACKGROUNDS', (0, 2), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4.5),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ]))
+            story.append(t_poses)
+            note_txt = 'Note: "—" indicates a value was not recorded in the source dataset; missing values are not inferred.'
+            if len(rows) > MAX_PDF_ROWS:
+                note_txt += f' Showing top {MAX_PDF_ROWS} of {len(rows)} poses (complete CSV included in bundle).'
+            story.append(Paragraph(note_txt, st_cap))
+        else:
+            story.append(Paragraph('No scored pose rows are currently recorded in this project.', st_body))
 
     if 'Fig3_Pose_Profile.png' in figures:
-        story.append(Spacer(1, 4 * mm))
-        story.append(KeepTogether([
-            _rl_image_fit(figures['Fig3_Pose_Profile.png'], max_w_mm=164, max_h_mm=84),
-            Paragraph('Figure 3. Empirical affinity (kcal/mol) and CNNscore across ranked docking poses (500 DPI).', st_cap),
-        ]))
+        add_figure(figures['Fig3_Pose_Profile.png'], 'Recorded empirical affinity (kcal/mol) and CNNscore across ranked docking poses (500 DPI).')
 
     if 'Fig4_Score_Landscape.png' in figures:
-        story.append(Spacer(1, 3 * mm))
-        story.append(KeepTogether([
-            _rl_image_fit(figures['Fig4_Score_Landscape.png'], max_w_mm=158, max_h_mm=84),
-            Paragraph('Figure 4. Docking score landscape comparing empirical affinity against CNNscore (500 DPI).', st_cap),
-        ]))
+        add_figure(figures['Fig4_Score_Landscape.png'], 'Recorded docking score landscape comparing empirical affinity against CNNscore (500 DPI).')
 
-    # Section 4: ProLIF Interactions
+    # ProLIF Interactions
     if req.include_prolif and contacts:
-        story.append(Paragraph('4. Protein–Ligand Interaction Profile (ProLIF)', st_h2))
-        c_hdr = [Paragraph('<font color="white"><b>Residue</b></font>', st_cell),
-                 Paragraph('<font color="white"><b>Interaction Type</b></font>', st_cell),
-                 Paragraph('<font color="white"><b>Distance (Å)</b></font>', st_cell),
-                 Paragraph('<font color="white"><b>Pose</b></font>', st_cell)]
-        c_data = [c_hdr] + [[P(c['residue']), P(c['interaction']), P(c['distance']), P(c['pose'])] for c in contacts[:40]]
-        t_c = Table(c_data, colWidths=[50 * mm, 64 * mm, 32 * mm, 28 * mm], repeatRows=1)
+        story.append(next_sec('Recorded Protein–Ligand Interaction Profile (ProLIF)'))
+        c_hdr = [TH('Residue'), TH('Interaction Type'), TH('Distance (Å)', right=True), TH('Pose', right=True)]
+        c_data = [c_hdr] + [[P(c['residue']), P(c['interaction']), P(c['distance'], st_cell_r), P(c['pose'], st_cell_r)] for c in contacts[:40]]
+        t_c = Table(c_data, colWidths=[content_w * 0.28, content_w * 0.38, content_w * 0.18, content_w * 0.16], repeatRows=1)
         t_c.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), C_SLATE),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, C_ZEBRA]),
-            ('GRID', (0, 0), (-1, -1), 0.35, C_BORDER),
-            ('PADDING', (0, 0), (-1, -1), 4),
+            ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 4.5),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         story.append(t_c)
         if 'Fig5_ProLIF_Interactions.png' in figures:
-            story.append(Spacer(1, 4 * mm))
-            story.append(KeepTogether([
-                _rl_image_fit(figures['Fig5_ProLIF_Interactions.png'], max_w_mm=158, max_h_mm=82),
-                Paragraph('Figure 5. Distribution of protein–ligand interaction types detected by ProLIF (500 DPI).', st_cap),
-            ]))
+            story.append(Spacer(1, 3 * mm))
+            add_figure(figures['Fig5_ProLIF_Interactions.png'], 'Distribution of recorded protein–ligand interaction types detected by ProLIF (500 DPI).')
 
-    # Section 5: File Manifest
+    # Pose QC & Pre-Docking Input QC
+    if req.include_qc and (req.pose_qc or req.input_qc_summary.strip()):
+        story.append(next_sec('Pose & Input Quality Control (QC)'))
+        if req.input_qc_summary.strip():
+            story.append(Paragraph(f'<b>Pre-Docking Input QC:</b> {xml_escape(_redact_paths(req.input_qc_summary.strip()))}', st_body))
+            story.append(Spacer(1, 2.5 * mm))
+        if isinstance(req.pose_qc, dict) and req.pose_qc:
+            qc_rows = [[TH('QC Metric / Check'), TH('Recorded Value / Status')]]
+            skip_keys = {'ok', 'details', 'checks', 'warnings', 'issues', 'raw'}
+            for k, v in req.pose_qc.items():
+                if k in skip_keys or isinstance(v, (dict, list)):
+                    continue
+                qc_rows.append([P(str(k).replace('_', ' ').title(), st_cell_b), P(_redact_paths(str(v)))])
+            checks = req.pose_qc.get('checks')
+            if isinstance(checks, list):
+                for ch in checks[:15]:
+                    if isinstance(ch, dict):
+                        cname = ch.get('name') or ch.get('check') or ch.get('metric') or 'Check'
+                        cval = ch.get('message') or ch.get('detail') or ch.get('status') or ch.get('value') or '—'
+                        qc_rows.append([P(str(cname), st_cell_b), P(_redact_paths(str(cval)))])
+            warns = req.pose_qc.get('warnings') or req.pose_qc.get('issues')
+            if isinstance(warns, list) and warns:
+                qc_rows.append([P('Recorded Warnings', st_cell_b), P('; '.join(_redact_paths(str(w)) for w in warns[:8]))])
+            if len(qc_rows) > 1:
+                t_qc = Table(qc_rows, colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
+                t_qc.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                    ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                    ('PADDING', (0, 0), (-1, -1), 4.5),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ]))
+                story.append(t_qc)
+
+    # AtomDockExplain Per-Residue Energy Attribution
+    if req.include_atomdock and isinstance(req.atomdock_explain, dict) and (req.atomdock_explain.get('by_residue') or req.atomdock_explain.get('summary')):
+        story.append(next_sec('AtomDockExplain — Per-Residue Energy Attribution'))
+        ade_sum = req.atomdock_explain.get('summary') or {}
+        if isinstance(ade_sum, dict) and ade_sum:
+            tot_e = _to_float(ade_sum.get('total_energy'))
+            vdw_e = _to_float(ade_sum.get('total_vdw'))
+            el_e = _to_float(ade_sum.get('total_electrostatic'))
+            hb_e = _to_float(ade_sum.get('total_hbond'))
+            pills = []
+            if tot_e is not None:
+                pills.append(f'Total ΔE: {tot_e:+.2f} kcal/mol')
+            if vdw_e is not None:
+                pills.append(f'vdW: {vdw_e:+.2f}')
+            if el_e is not None:
+                pills.append(f'Electrostatic: {el_e:+.2f}')
+            if hb_e is not None:
+                pills.append(f'H-Bond: {hb_e:+.2f}')
+            if pills:
+                story.append(Paragraph('<b>Recorded Energy Summary:</b> ' + xml_escape('  ·  '.join(pills)), st_body))
+                story.append(Spacer(1, 2.5 * mm))
+        res_list = req.atomdock_explain.get('by_residue') or []
+        if isinstance(res_list, list) and res_list:
+            ade_rows = [[TH('Residue'), TH('Total ΔE', right=True), TH('vdW', right=True), TH('Electrostatic', right=True), TH('H-Bond / Other', right=True)]]
+            for item in res_list[:15]:
+                if not isinstance(item, dict):
+                    continue
+                e_tot = _to_float(item.get('total_energy') if 'total_energy' in item else item.get('energy'))
+                e_vdw = _to_float(item.get('vdw'))
+                e_el = _to_float(item.get('electrostatic') if 'electrostatic' in item else item.get('elec'))
+                e_hb = _to_float(item.get('hbond') if 'hbond' in item else item.get('other'))
+                ade_rows.append([
+                    P(item.get('residue') or item.get('res') or '—', st_cell_b),
+                    P(f'{e_tot:+.2f}' if e_tot is not None else '—', st_cell_r),
+                    P(f'{e_vdw:+.2f}' if e_vdw is not None else '—', st_cell_r),
+                    P(f'{e_el:+.2f}' if e_el is not None else '—', st_cell_r),
+                    P(f'{e_hb:+.2f}' if e_hb is not None else '—', st_cell_r),
+                ])
+            t_ade = Table(ade_rows, colWidths=[content_w * 0.28, content_w * 0.18, content_w * 0.18, content_w * 0.18, content_w * 0.18], repeatRows=1)
+            t_ade.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4.5),
+            ]))
+            story.append(t_ade)
+        if 'Fig6_AtomDock_Explain.png' in figures:
+            story.append(Spacer(1, 3 * mm))
+            add_figure(figures['Fig6_AtomDock_Explain.png'], 'Recorded AtomDockExplain per-residue energy attribution profile (500 DPI).')
+
+    # Re-Docking Calibration & Enrichment
+    if req.include_calibration and (req.redock_bench or req.redock_cal_rows or req.enrichment_metrics or 'Fig8_Enrichment_Curve.png' in figures):
+        story.append(next_sec('Re-Docking Calibration & Enrichment Validation'))
+        if isinstance(req.redock_bench, dict) and req.redock_bench.get('summary'):
+            rs = req.redock_bench['summary']
+            t1 = _to_float(rs.get('top1_rmsd'))
+            best = _to_float(rs.get('best_rmsd'))
+            r2 = rs.get('success_rate_2a_pct')
+            diag = str(rs.get('diagnosis') or 'Recorded')
+            rec_txt = str(rs.get('recommendation') or '')
+            story.append(Paragraph(
+                f'<b>Re-Docking Bench [{xml_escape(diag)}]:</b> '
+                f'Top-1 RMSD: {f"{t1:.2f} Å" if t1 is not None else "—"}  ·  '
+                f'Best-of-N RMSD: {f"{best:.2f} Å" if best is not None else "—"}  ·  '
+                f'≤2.0 Å Hit Rate: {xml_escape(str(r2) + "%" if r2 is not None else "—")}'
+                + (f'<br/><i>{xml_escape(rec_txt)}</i>' if rec_txt else ''),
+                st_body,
+            ))
+            story.append(Spacer(1, 2.5 * mm))
+        if req.redock_cal_rows:
+            cal_hdr = [TH('Rung'), TH('Protocol'), TH('Top-1', right=True), TH('Best', right=True), TH('Clashes'), TH('PLIF'), TH('Diagnosis'), TH('Verdict')]
+            cal_data = [cal_hdr]
+            for row in req.redock_cal_rows[:10]:
+                # Source table has 10 cols: Rung, Protocol, Top-1, Best, Clashes, Chirality, Strain, PLIF, Diagnosis, Verdict
+                padded = list(row) + ['—'] * max(0, 10 - len(row))
+                cal_data.append([
+                    P(padded[0], st_cell_b), P(padded[1]), P(padded[2], st_cell_r), P(padded[3], st_cell_r),
+                    P(padded[4]), P(padded[7]), P(padded[8]), P(padded[9], st_cell_b),
+                ])
+            t_cal = Table(cal_data, colWidths=[content_w * f for f in (0.08, 0.21, 0.10, 0.10, 0.10, 0.10, 0.19, 0.12)], repeatRows=1)
+            t_cal.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_cal)
+            story.append(Spacer(1, 3 * mm))
+        if 'Fig7_Calibration_RMSD.png' in figures:
+            add_figure(figures['Fig7_Calibration_RMSD.png'], 'Recorded re-docking heavy-atom RMSD against the co-crystallized reference ligand (500 DPI).')
+        if req.enrichment_metrics:
+            story.append(Paragraph('<b>Recorded Enrichment Metrics:</b> ' + xml_escape('  ·  '.join(req.enrichment_metrics[:10])), st_body))
+            story.append(Spacer(1, 2 * mm))
+        if 'Fig8_Enrichment_Curve.png' in figures:
+            add_figure(figures['Fig8_Enrichment_Curve.png'], 'Recorded active/decoy enrichment or affinity correlation plot exported from the Calibration panel.')
+
+    # Multi-Engine Consensus Recommendation
+    if req.include_consensus and isinstance(req.consensus, dict) and isinstance(req.consensus.get('recommended'), dict):
+        story.append(next_sec('Multi-Engine Consensus Recommendation'))
+        rec = req.consensus['recommended']
+        c_rows = [
+            [TH('Consensus Parameter'), TH('Recorded Value')],
+            [P('Confidence Tier', st_cell_b), P(f"Tier {rec.get('tier', '—')} ({rec.get('tier_label', 'Recorded')})")],
+            [P('Recommended Pose', st_cell_b), P(f"{rec.get('compound', '—')} ({str(rec.get('engine', '')).upper()} #{rec.get('record', '—')})")],
+            [P('Cross-Engine RMSD (Å)', st_cell_b), P(f"{_to_float(rec.get('partner_rmsd')):.2f}" if _to_float(rec.get('partner_rmsd')) is not None else '—')],
+            [P('RRF Consensus Score', st_cell_b), P(f"{_to_float(rec.get('rrf_score')):.4f}" if _to_float(rec.get('rrf_score')) is not None else '—')],
+            [P('Stage 0 QC Status', st_cell_b), P('PASS' if rec.get('qc_pass') else 'WARNING / NOT VERIFIED')],
+        ]
+        t_con = Table(c_rows, colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
+        t_con.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 4.5),
+        ]))
+        story.append(t_con)
+        rationale = rec.get('rationale')
+        if isinstance(rationale, list) and rationale:
+            story.append(Spacer(1, 2 * mm))
+            story.append(Paragraph('<b>Recorded Rationale:</b> ' + xml_escape(' · '.join(str(x) for x in rationale[:6])), st_body))
+
+    # Virtual Screening (VSW) Summary
+    if req.include_screening and isinstance(req.vsw_summary, dict) and (req.vsw_summary.get('hits') or req.vsw_summary.get('funnel')):
+        story.append(next_sec('Virtual Screening (VSW) Funnel & Top Hits'))
+        cname = str(req.vsw_summary.get('campaign_name') or 'VSW Campaign')
+        cstatus = str(req.vsw_summary.get('status') or 'recorded')
+        funnel_txt = '  →  '.join(str(x) for x in (req.vsw_summary.get('funnel') or [])[:6])
+        story.append(Paragraph(f'<b>Campaign:</b> {xml_escape(cname)} ({xml_escape(cstatus)})' + (f'<br/><b>Funnel:</b> {xml_escape(funnel_txt)}' if funnel_txt else ''), st_body))
+        hits = req.vsw_summary.get('hits') or []
+        if isinstance(hits, list) and hits:
+            story.append(Spacer(1, 2.5 * mm))
+            v_rows = [[TH('#', right=True), TH('Ligand'), TH('Stage'), TH('Status'), TH('Tier 1', right=True), TH('Tier 2', right=True), TH('Tier 3', right=True), TH('CNN', right=True)]]
+            for h in hits[:15]:
+                padded = list(h) + ['—'] * max(0, 10 - len(h))
+                v_rows.append([P(padded[0], st_cell_r), P(padded[1]), P(padded[3]), P(padded[4]), P(padded[5], st_cell_r), P(padded[6], st_cell_r), P(padded[7], st_cell_r), P(padded[8], st_cell_r)])
+            t_vsw = Table(v_rows, colWidths=[content_w * f for f in (0.06, 0.26, 0.12, 0.12, 0.11, 0.11, 0.11, 0.11)], repeatRows=1)
+            t_vsw.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_vsw)
+
+        # Recorded Configuration
+    if req.include_config:
+        story.append(next_sec('Recorded Project Configuration'))
+        cfg_items = [(k, v) for k, v in (req.config or {}).items() if v not in (None, '', [], {})]
+        if cfg_items:
+            cfg_data = [[TH('Parameter'), TH('Recorded Value'), TH('Parameter'), TH('Recorded Value')]]
+            for i in range(0, len(cfg_items), 2):
+                k1, v1 = cfg_items[i]
+                k2, v2 = cfg_items[i + 1] if i + 1 < len(cfg_items) else ('', '')
+                cfg_data.append([P(k1, st_cell_b), P(_redact_paths(str(v1))), P(k2, st_cell_b) if k2 else P(''), P(_redact_paths(str(v2))) if k2 else P('')])
+            t_cfg = Table(cfg_data, colWidths=[content_w * 0.24, content_w * 0.26, content_w * 0.24, content_w * 0.26], repeatRows=1)
+            t_cfg.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4.5),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ]))
+            story.append(t_cfg)
+        else:
+            story.append(Paragraph('No explicit run configuration parameters were recorded for this project.', st_body))
+
+    # Researcher Notes (opt-in for privacy)
+    if req.include_notes and (req.notes.strip() or req.config_notes.strip()):
+        story.append(next_sec('Researcher-Authored Notes'))
+        combined_notes = '  |  '.join(_redact_paths(x) for x in (req.notes.strip(), req.config_notes.strip()) if x)
+        story.append(Paragraph(xml_escape(combined_notes), st_body))
+
+    # File Manifest
     if req.include_manifest and req.files:
-        sec_num = 5 if (req.include_prolif and contacts) else 4
-        story.append(Paragraph(f'{sec_num}. Project File Manifest', st_h2))
-        f_hdr = [Paragraph('<font color="white"><b>Role</b></font>', st_cell),
-                 Paragraph('<font color="white"><b>Filename</b></font>', st_cell),
-                 Paragraph('<font color="white"><b>Recorded Size</b></font>', st_cell)]
+        story.append(next_sec('Project File Manifest'))
+        f_hdr = [TH('Role'), TH('Filename'), TH('Recorded Size', right=True)]
         f_data = [f_hdr]
         for f in req.files[:50]:
             sz = f.get('size')
             sz_str = f'{int(sz):,} B' if isinstance(sz, (int, float)) else '—'
-            f_data.append([P(f.get('role', '—')), P(f.get('name', '—')), P(sz_str)])
-        t_f = Table(f_data, colWidths=[34 * mm, 108 * mm, 32 * mm], repeatRows=1)
+            f_data.append([P(f.get('role', '—')), P(Path(str(f.get('name', '—'))).name), P(sz_str, st_cell_r)])
+        t_f = Table(f_data, colWidths=[content_w * 0.20, content_w * 0.60, content_w * 0.20], repeatRows=1)
         t_f.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), C_SLATE),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, C_ZEBRA]),
-            ('GRID', (0, 0), (-1, -1), 0.35, C_BORDER),
-            ('PADDING', (0, 0), (-1, -1), 4),
+            ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 4.5),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         story.append(t_f)
 
-    doc.build(story, onFirstPage=draw_chrome, onLaterPages=draw_chrome)
+    # Abbreviation Glossary
+    if req.include_glossary:
+        story.append(next_sec('Abbreviation Glossary'))
+        g_rows = [
+            [TH('Term'), TH('Recorded Meaning')],
+            [P('Affinity (kcal/mol)', st_cell_b), P('Empirical binding energy estimate; more negative values indicate stronger predicted binding.')],
+            [P('CNNscore / CNNaff', st_cell_b), P('GNINA convolutional neural network pose probability (0–1) and predicted affinity (pK).')],
+            [P('LE', st_cell_b), P('Ligand efficiency (affinity normalized by heavy-atom count), where recorded.')],
+            [P('Ref RMSD (Å)', st_cell_b), P('Root-mean-square deviation relative to a reference ligand pose, where recorded.')],
+        ]
+        t_g = Table(g_rows, colWidths=[content_w * 0.24, content_w * 0.76], repeatRows=1)
+        t_g.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 4.5),
+        ]))
+        story.append(t_g)
+
+    # Mandatory Validation & Limitations Section (cannot be disabled)
+    lim_box = Table(
+        [[Paragraph(
+            f'<b>Validation Status:</b> Not independently established.<br/>'
+            f'{xml_escape(DEFAULT_LIMITATIONS_NOTICE)}<br/>'
+            f'Recorded scores, interaction diagrams, and configuration entries reflect stored project files as supplied '
+            f'and do not constitute experimental confirmation or publication-readiness certification.',
+            st_notice,
+        )]],
+        colWidths=[content_w],
+    )
+    lim_box.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), c_tint),
+        ('BOX', (0, 0), (-1, -1), 0.8, c_primary),
+        ('LINEBEFORE', (0, 0), (0, -1), 3.0, c_primary),
+        ('PADDING', (0, 0), (-1, -1), 8),
+    ]))
+    story.append(KeepTogether([next_sec('Validation and Limitations'), lim_box]))
+
+    doc.build(
+        story,
+        canvasmaker=lambda *args, **kwargs: _NumberedCanvas(*args, chrome_ctx=chrome_ctx, **kwargs),
+    )
     return buf.getvalue()
 
 
@@ -559,36 +1288,70 @@ def generate_report(req: ReportRequest, request: Request):
     if is_auth_enabled() and user is None:
         raise HTTPException(401, 'Authentication required')
 
-    user_label = f'{user.display_name} (@{user.user_id})' if user is not None else 'Local Workspace'
+    if user is not None:
+        user_display = user.display_name if req.hide_internal_ids else f'{user.display_name} (@{user.user_id})'
+    else:
+        user_display = 'Local Workspace'
+
+    report_id = f"DF-RPT-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+    theme = REPORT_THEMES.get(req.theme, REPORT_THEMES['dockforge_amber'])
     rows = _normalize_rows(req.rows)
     contacts = _extract_prolif_contacts(req.prolif) if req.include_prolif else []
 
     figures: dict[str, bytes] = {}
     if req.include_3d and req.snapshot_3d_b64:
-        img3d = _decode_png_b64(req.snapshot_3d_b64)
+        img3d = _decode_png_b64(req.snapshot_3d_b64, auto_trim=True)
         if img3d:
             figures['Fig1_3D_Binding_Mode.png'] = img3d
     if req.include_2d and req.figure_2d_b64:
-        img2d = _decode_png_b64(req.figure_2d_b64)
+        img2d = _decode_png_b64(req.figure_2d_b64, auto_trim=False)
         if img2d:
             figures['Fig2_2D_Diagram.png'] = img2d
+    if req.include_superimpose:
+        pymol_img = _render_pymol_superimpose(req) if req.use_pymol_superimpose else None
+        if pymol_img:
+            figures['Fig1b_PyMOL_Superimpose.png'] = pymol_img
+        elif req.superimpose_3d_b64:
+            img_sup = _decode_png_b64(req.superimpose_3d_b64, auto_trim=True)
+            if img_sup:
+                figures['Fig1b_3D_Superimpose.png'] = img_sup
+    if req.include_pandamap and req.pandamap_b64:
+        img_pm = _decode_png_b64(req.pandamap_b64, auto_trim=False)
+        if img_pm:
+            figures['Fig2b_PandaMap_Diagram.png'] = img_pm
     if req.include_plots:
-        p1 = _make_pose_profile_plot(rows)
+        p1 = _make_pose_profile_plot(rows, theme['primary'], theme['secondary'])
         if p1:
             figures['Fig3_Pose_Profile.png'] = p1
-        p2 = _make_score_landscape_plot(rows)
+        p2 = _make_score_landscape_plot(rows, theme['primary'], theme['secondary'])
         if p2:
             figures['Fig4_Score_Landscape.png'] = p2
     if req.include_prolif and contacts:
-        p3 = _make_prolif_chart(contacts)
+        p3 = _make_prolif_chart(contacts, theme['secondary'])
         if p3:
             figures['Fig5_ProLIF_Interactions.png'] = p3
+    if req.include_atomdock and req.include_plots and req.atomdock_explain:
+        p6 = _make_atomdock_chart(req.atomdock_explain, theme['primary'], theme['secondary'])
+        if p6:
+            figures['Fig6_AtomDock_Explain.png'] = p6
+    if req.include_calibration and req.include_plots and req.redock_bench:
+        p7 = _make_redock_rmsd_chart(req.redock_bench, theme['primary'], theme['secondary'])
+        if p7:
+            figures['Fig7_Calibration_RMSD.png'] = p7
+    if req.include_calibration and req.enrichment_plot_b64:
+        img_enr = _decode_png_b64(req.enrichment_plot_b64, auto_trim=False)
+        if img_enr:
+            figures['Fig8_Enrichment_Curve.png'] = img_enr
 
     slug = _safe_slug(req.project_name)
-    headers_base = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
+    headers_base = {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-DockForge-Report-Id': report_id,
+    }
 
     if req.format == 'pdf':
-        pdf_bytes = _build_pdf(req, user_label, rows, contacts, figures)
+        pdf_bytes = _build_pdf(req, user_display, rows, contacts, figures, report_id)
         return Response(
             pdf_bytes,
             media_type='application/pdf',
@@ -600,7 +1363,7 @@ def generate_report(req: ReportRequest, request: Request):
         for fname, fbytes in figures.items():
             zf.writestr(f'figures/{fname}', fbytes)
         if req.format == 'bundle_zip':
-            pdf_bytes = _build_pdf(req, user_label, rows, contacts, figures)
+            pdf_bytes = _build_pdf(req, user_display, rows, contacts, figures, report_id)
             zf.writestr(f'{slug}_DockForge_Report.pdf', pdf_bytes)
             if rows:
                 zf.writestr('tables/pose_scores.csv', _rows_to_csv_bytes(rows))
@@ -609,13 +1372,15 @@ def generate_report(req: ReportRequest, request: Request):
             zf.writestr(
                 'tables/run_config.json',
                 json.dumps({
+                    'report_id': report_id,
+                    'report_schema_version': REPORT_SCHEMA_VERSION,
                     'project_name': req.project_name,
-                    'project_id': req.project_id,
+                    'project_id': '' if req.hide_internal_ids else req.project_id,
                     'mode': req.mode,
                     'rank_metric': req.rank_metric,
-                    'researcher': user_label,
+                    'researcher': user_display if req.include_researcher_name else None,
                     'config': req.config,
-                    'notes': req.notes,
+                    'notes': _redact_paths(req.notes) if req.include_notes else '',
                 }, indent=2).encode('utf-8'),
             )
     suffix = 'Figures_500DPI.zip' if req.format == 'images_zip' else 'Complete_Report_Bundle.zip'

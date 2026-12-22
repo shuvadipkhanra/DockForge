@@ -18,6 +18,8 @@ review_python_tests=(
   tests/test_storage_security.py
   tests/test_workspace_persistence.py
   tests/test_workspace_preferences.py
+  tests/test_wiring_guard.py
+  tests/test_report_redesign.py
 )
 review_node_tests=(
   tests/test_annotation_contract.cjs
@@ -59,6 +61,7 @@ excluded_review_tests=(
   tests/test_engine_results_integration.py
   tests/test_fullinput_error_integrity.py
   tests/test_prolif_runtime.py
+  tests/test_pandamap.py
   tests/test_qc_api.py
   tests/test_matrix_api.py
   tests/test_redock_bench_api.py

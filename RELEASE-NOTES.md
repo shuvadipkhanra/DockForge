@@ -1,4 +1,4 @@
-# DockForge — v1.2.1.dev0 (GS25A-07)
+# DockForge — v1.2.1 (GS25A-07)
 
 **Development candidate only — owner version approval pending.** See `docs/GS25A-07-QUALIFICATION.md` for current evidence and acceptance commands. Use a disposable source copy and `bash scripts/check.sh` in the dedicated environment; strict `bash scripts/qualify.sh` remains blocked until source freeze and manifest regeneration. No dependency changes, permanent installation, data migration or scientific qualification are authorized by this milestone.
 

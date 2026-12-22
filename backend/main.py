@@ -35,7 +35,8 @@ from backend.api.workspace import router as workspace_router
 from backend.api.project_backup import router as backup_router
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
-              docs_url=None, redoc_url=None, openapi_url=None)
+              docs_url=None, redoc_url=None,
+              openapi_url=None if is_auth_enabled() else '/openapi.json')
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
 app.include_router(router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)

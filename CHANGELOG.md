@@ -2,6 +2,15 @@
 
 All notable changes to **DockForge** are documented in this file.
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **AtomDockExplain (ADE) Integration:** Isolated worker (`backend/atomdock_worker.py`) and `POST /api/v1/qc/atomdock-explain` endpoint with pure-Python SDF/MOL2-to-PDB conversion for per-residue and per-ligand-atom binding energy decomposition (`vdW`, electrostatic, H-bond, hydrophobic).
+- **Pose View `Residue Energy (ADE)` Sub-Tab:** Interactive stabilizing/destabilizing residue bar chart, ProLIF contact cross-reference column, click-to-focus 3D/2D residue highlighting, configurable distance cutoff (`4.0–8.0 Å`), CSV export, and standalone interactive HTML report download.
+- **Active Pose Telemetry Strip:** Inline `Affinity`, `CNN`, `LE`, and `Rank Δ` pills alongside `MMFF94` strain and `rdFreeSASA` buried surface area in `#poseQcBar`.
+- **Scientific Mode 3D Controls in Pose View:** Exposed `3D background` (`Light / White / Graphite`) and `Screenshot` controls in 3D/Split modes while keeping Review Mode contracts intact.
+- **Automated Coverage:** Added `tests/test_atomdock_explain.py` (408 `pytest` + 303 Node tests green) and `start_dockforge.sh` auto-detection for `GNINA_STUDIO_ATOMDOCK_PYTHON`.
+
 ## [v1.0.0] — 2026-12-22
 
 First public scientific release of **DockForge** (built on foundation `GS25A-07 / v1.2.1.dev0`).

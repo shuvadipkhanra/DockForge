@@ -1,17 +1,21 @@
 cff-version: 1.2.0
-title: "DockForge: Local-First Scientific Molecular Docking, Auto-Calibration, and Structural QC Workstation"
-message: "If you use DockForge in your research, please cite this software."
+message: "If you use DockForge in your research, please cite it as below."
 type: software
-version: "1.0.0"
+title: "DockForge: Local Molecular Docking, Multi-Engine Calibration, and Structural Quality-Control Workbench"
+version: 1.1.0
 date-released: "2026-12-22"
 license: MIT
+repository-code: "https://github.com/shuvadipkhanra/DockForge"
+url: "https://github.com/shuvadipkhanra/DockForge"
 authors:
-  - name: "Shuvadip"
+  - family-names: "Khanra"
+    given-names: "Shuvadip"
+    orcid: "https://orcid.org/0009-0007-7782-2909"
 keywords:
   - molecular-docking
   - gnina
   - autodock-vina
   - prolif
-  - rdkit
+  - atomdockexplain
+  - computational-chemistry
   - structural-biology
-  - virtual-screening

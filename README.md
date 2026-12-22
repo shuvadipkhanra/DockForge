@@ -312,3 +312,7 @@ Builder review-mode evidence: 264 Python and 91 Node passed (355 total). This is
 ### GS25A-02 candidate: local workspace preference
 
 A successful protected workspace selection records the directory in a private per-installation server-side preference. On restart the saved selection takes precedence over the launcher workspace default; missing or invalid saved storage prevents startup rather than selecting another project store. Existing project snapshots remain in their original SQLite workspaces. Browser storage is only a navigation convenience for server-saved projects. Backups remain separate. See the GS25A-02 sections in docs/API.md and docs/TESTING.md. The Settings Centre adapter must be reconciled with the current AI-2 frontend before accepting the integrated milestone.
+
+### Per-Residue Energy Attribution (Optional — AtomDockExplain)
+
+If `atomdockexplain` is installed in an isolated environment (e.g. `~/miniconda3/envs/dock-exp/bin/python`, or via `GNINA_STUDIO_ATOMDOCK_PYTHON`), `start_dockforge.sh` auto-detects it and enables the **Pose View → Interactions → Residue Energy (ADE)** tab for per-residue/per-atom energy decomposition, ProLIF cross-referencing, CSV export, and standalone HTML reports.

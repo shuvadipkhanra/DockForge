@@ -12,6 +12,7 @@ from backend.auth import (
     SESSION_TTL_SECONDS,
     get_auth_store,
     get_current_user,
+    check_guest_rate_limit,
     is_auth_enabled,
 )
 from backend.config import FRONTEND
@@ -71,12 +72,15 @@ def _clear_session_cookie(response: Response) -> None:
 
 
 def _user_payload(user, store) -> dict:
+    is_guest = user.role == 'guest'
     return {
         'user_id': user.user_id,
         'display_name': user.display_name,
         'role': user.role,
+        'is_guest': is_guest,
+        'expires_at': getattr(user, 'expires_at', None),
         'workspace_dir': str(user.workspace_dir),
-        'remaining_recovery_codes': store.remaining_recovery_codes(user.user_id),
+        'remaining_recovery_codes': 0 if is_guest else store.remaining_recovery_codes(user.user_id),
     }
 
 
@@ -85,6 +89,8 @@ def auth_status(request: Request):
     enabled = is_auth_enabled()
     store = get_auth_store()
     user = get_current_user()
+    if enabled:
+        store.purge_expired_guests()
     if user is None and enabled:
         user = store.resolve_session(request.cookies.get(SESSION_COOKIE_NAME))
     return {
@@ -133,13 +139,38 @@ def login(payload: LoginPayload, request: Request, response: Response):
     }
 
 
+@router.post('/auth/guest', status_code=201)
+def create_guest_session(request: Request, response: Response):
+    if not is_auth_enabled():
+        raise HTTPException(400, 'Authentication is disabled')
+    store = get_auth_store()
+    try:
+        check_guest_rate_limit(_client_key(request))
+        user = store.create_guest_user()
+    except AuthError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from None
+    token = store.create_session(user.user_id, user_agent=request.headers.get('user-agent', ''))
+    _set_session_cookie(response, request, token)
+    return {
+        'authenticated': True,
+        'user': _user_payload(user, store),
+        'retention_days': 30,
+    }
+
+
 @router.post('/auth/logout')
 def logout(request: Request, response: Response):
     store = get_auth_store()
-    store.revoke_session(request.cookies.get(SESSION_COOKIE_NAME))
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    user = get_current_user()
+    if user is None and is_auth_enabled() and token:
+        user = store.resolve_session(token)
+    store.revoke_session(token)
     _clear_session_cookie(response)
-    return {'authenticated': False}
-
+    guest_deleted = False
+    if user is not None and user.role == 'guest':
+        guest_deleted = store.cleanup_unsaved_guest(user.user_id)
+    return {'ok': True, 'guest_deleted': guest_deleted}
 
 @router.post('/auth/recover')
 def recover(payload: RecoverPayload, request: Request, response: Response):

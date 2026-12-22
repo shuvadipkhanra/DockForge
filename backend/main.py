@@ -34,7 +34,7 @@ from backend.api.workspace import router as workspace_router
 from backend.api.project_backup import router as backup_router
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
-              docs_url=None, redoc_url=None)
+              docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
 app.include_router(router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)
@@ -80,6 +80,37 @@ async def auth_context_middleware(request: Request, call_next):
         return await call_next(request)
     finally:
         reset_current_user(token)
+
+
+_CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self' blob: data:; "
+    "worker-src 'self' blob:; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
+
+
+@app.middleware('http')
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Referrer-Policy', 'same-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    response.headers.setdefault('Content-Security-Policy', _CSP_POLICY)
+    path = request.url.path
+    if path.startswith(f'{API_PREFIX}/auth/') and not path.startswith(f'{API_PREFIX}/auth/logo/'):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Pragma'] = 'no-cache'
+    return response
+
 
 @app.get('/', include_in_schema=False)
 def index():

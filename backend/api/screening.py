@@ -8,6 +8,37 @@ from fastapi.responses import PlainTextResponse
 from backend.api.projects import bounded_body, decode_json, project_id, require_json, write_guard
 from backend.engine.screening import ScreeningError, default_vsw_preset
 
+from backend.auth import get_auth_store, get_current_user, is_auth_enabled
+
+
+def _claim_screening_owner(resource_type: str, resource_id: str | None) -> None:
+    if not is_auth_enabled() or not resource_id:
+        return
+    user = get_current_user()
+    if user is not None:
+        get_auth_store().claim_resource(resource_type, str(resource_id), user.user_id)
+
+
+def _require_screening_owner(resource_type: str, resource_id: str, detail: str) -> None:
+    if not is_auth_enabled():
+        return
+    user = get_current_user()
+    if user is None:
+        raise HTTPException(401, 'Authentication required')
+    owner = get_auth_store().get_resource_owner(resource_type, str(resource_id))
+    if owner != user.user_id:
+        raise HTTPException(404, detail)
+
+
+def _filter_owned_campaigns(campaigns: list[dict]) -> list[dict]:
+    if not is_auth_enabled():
+        return campaigns
+    user = get_current_user()
+    if user is None:
+        return []
+    owned = get_auth_store().list_owned_resources('screening', user.user_id)
+    return [c for c in campaigns if str(c.get('campaign_id') or c.get('id') or '') in owned]
+
 router = APIRouter(tags=['Virtual Screening (Multi-Ligand & Glide-Style VSW)'])
 MAX_SCREENING_BODY = 32 * 1024 * 1024
 
@@ -32,7 +63,9 @@ async def create_screening_campaign(request: Request):
     body = await bounded_body(request, MAX_SCREENING_BODY, 'Screening request exceeds maximum size')
     payload = decode_json(body)
     try:
-        return await asyncio.to_thread(store.create_campaign, payload)
+        rec = await asyncio.to_thread(store.create_campaign, payload)
+        _claim_screening_owner('screening', rec.get('campaign_id') or rec.get('id'))
+        return rec
     except ScreeningError as exc:
         raise HTTPException(422, str(exc)) from None
 
@@ -43,12 +76,13 @@ def list_screening_campaigns(request: Request, project_id_filter: str | None = N
     if raw_pid is not None:
         project_id(raw_pid)
     store = _get_screening_store(request)
-    return {'campaigns': store.list_campaigns(project_id=raw_pid)}
+    return {'campaigns': _filter_owned_campaigns(store.list_campaigns(project_id=raw_pid))}
 
 
 @router.get('/screening/{campaign_id}')
 def get_screening_campaign(campaign_id: str, request: Request):
     project_id(campaign_id)
+    _require_screening_owner('screening', campaign_id, 'Screening campaign not found')
     store = _get_screening_store(request)
     rec = store.get_campaign(campaign_id)
     if rec is None:
@@ -60,6 +94,7 @@ def get_screening_campaign(campaign_id: str, request: Request):
 async def pause_screening_campaign(campaign_id: str, request: Request):
     write_guard(request)
     project_id(campaign_id)
+    _require_screening_owner('screening', campaign_id, 'Screening campaign not found')
     store = _get_screening_store(request)
     try:
         rec = await asyncio.to_thread(store.pause_campaign, campaign_id)
@@ -74,6 +109,7 @@ async def pause_screening_campaign(campaign_id: str, request: Request):
 async def resume_screening_campaign(campaign_id: str, request: Request):
     write_guard(request)
     project_id(campaign_id)
+    _require_screening_owner('screening', campaign_id, 'Screening campaign not found')
     store = _get_screening_store(request)
     try:
         rec = await asyncio.to_thread(store.resume_campaign, campaign_id)
@@ -88,6 +124,7 @@ async def resume_screening_campaign(campaign_id: str, request: Request):
 async def cancel_screening_campaign(campaign_id: str, request: Request):
     write_guard(request)
     project_id(campaign_id)
+    _require_screening_owner('screening', campaign_id, 'Screening campaign not found')
     store = _get_screening_store(request)
     engine_store = getattr(request.app.state, 'engine_jobs', None)
     rec = await asyncio.to_thread(store.cancel_campaign, campaign_id, engine_store)
@@ -99,6 +136,7 @@ async def cancel_screening_campaign(campaign_id: str, request: Request):
 @router.get('/screening/{campaign_id}/export')
 def export_screening_hits(campaign_id: str, request: Request):
     project_id(campaign_id)
+    _require_screening_owner('screening', campaign_id, 'Screening campaign not found')
     store = _get_screening_store(request)
     sdf = store.export_top_hits_sdf(campaign_id)
     if sdf is None:
@@ -307,12 +345,16 @@ async def create_matrix_campaign(request: Request):
     }
     _compute_matrix_summary(rec)
     _save_matrix_record(store, rec)
+    _claim_screening_owner('screening_matrix', rec.get('matrix_id'))
+    for _cid in rec.get('campaign_ids', []):
+        _claim_screening_owner('screening', _cid)
     return rec
 
 
 @router.get('/screening/matrix/{matrix_id}')
 def get_matrix_campaign(matrix_id: str, request: Request):
     project_id(matrix_id)
+    _require_screening_owner('screening_matrix', matrix_id, 'Matrix docking campaign not found')
     store = _get_screening_store(request)
     rec = _load_matrix_record(store, matrix_id)
     if rec is None:
@@ -347,6 +389,7 @@ def get_matrix_campaign(matrix_id: str, request: Request):
 @router.get('/screening/matrix/{matrix_id}/export.csv')
 def export_matrix_csv(matrix_id: str, request: Request):
     project_id(matrix_id)
+    _require_screening_owner('screening_matrix', matrix_id, 'Matrix docking campaign not found')
     store = _get_screening_store(request)
     rec = _load_matrix_record(store, matrix_id)
     if rec is None:

@@ -16,6 +16,37 @@ from backend.engine.settings import DISABLED_MESSAGE
 from backend.engine.spec import SpecError, parse_request
 from backend.engine.store import EngineJobConflict, EngineJobLimit, EngineRefused, STORAGE_ERRORS, _safe_regular
 
+from backend.auth import get_auth_store, get_current_user, is_auth_enabled
+
+
+def _claim_job_owner(job_id: str | None) -> None:
+    if not is_auth_enabled() or not job_id:
+        return
+    user = get_current_user()
+    if user is not None:
+        get_auth_store().claim_resource('engine_job', str(job_id), user.user_id)
+
+
+def _require_job_owner(job_id: str) -> None:
+    if not is_auth_enabled():
+        return
+    user = get_current_user()
+    if user is None:
+        raise HTTPException(401, 'Authentication required')
+    owner = get_auth_store().get_resource_owner('engine_job', str(job_id))
+    if owner != user.user_id:
+        raise HTTPException(404, 'Engine job not found')
+
+
+def _filter_owned_jobs(jobs: list[dict]) -> list[dict]:
+    if not is_auth_enabled():
+        return jobs
+    user = get_current_user()
+    if user is None:
+        return []
+    owned = get_auth_store().list_owned_resources('engine_job', user.user_id)
+    return [j for j in jobs if str(j.get('job_id') or j.get('id') or '') in owned]
+
 router = APIRouter(tags=['Engine jobs (GNINA execution core)'])
 MAX_BODY = 32 * 1024 * 1024
 MAX_LOG_READ_BYTES = 2 * 1024 * 1024
@@ -179,7 +210,9 @@ async def create_engine_job(request: Request):
     except (ValueError, TypeError, RecursionError, OverflowError):
         raise HTTPException(422, 'Request is not valid JSON') from None
     try:
-        return await asyncio.to_thread(store.create, spec)
+        rec = await asyncio.to_thread(store.create, spec)
+        _claim_job_owner(rec.get('job_id') or rec.get('id'))
+        return rec
     except EngineRefused as exc:
         raise HTTPException(503, str(exc)) from None
     except EngineJobLimit as exc:
@@ -198,14 +231,16 @@ def list_engine_jobs(request: Request, project_id_filter: str | None = None):
         data = store.list()
     except STORAGE_ERRORS:
         raise HTTPException(503, STORAGE_DETAIL) from None
+    jobs = _filter_owned_jobs(data.get('jobs', []))
     if raw_pid is not None:
-        data = {'jobs': [j for j in data.get('jobs', []) if j.get('spec', {}).get('project_id') == raw_pid]}
-    return data
+        jobs = [j for j in jobs if j.get('spec', {}).get('project_id') == raw_pid]
+    return {'jobs': jobs}
 
 
 @router.get('/engine-jobs/{identifier}')
 def get_engine_job(identifier: str, request: Request):
     project_id(identifier)
+    _require_job_owner(identifier)
     store = get_store(request)
     try:
         record = store.get(identifier)
@@ -220,6 +255,7 @@ def get_engine_job(identifier: str, request: Request):
 async def cancel_engine_job(identifier: str, request: Request):
     write_guard(request)
     project_id(identifier)
+    _require_job_owner(identifier)
     store = get_store(request)
     body = await bounded_body(request, 1024, 'Engine request too large')
     if body:
@@ -243,6 +279,7 @@ def get_engine_job_log(
     offset: int = Query(0, ge=0),
 ):
     project_id(identifier)
+    _require_job_owner(identifier)
     if stream not in ('stdout', 'stderr'):
         raise HTTPException(422, 'Log stream must be stdout or stderr')
     store = get_store(request)
@@ -286,6 +323,7 @@ def get_engine_job_log(
 @router.get('/engine-jobs/{identifier}/stream')
 async def stream_engine_job(identifier: str, request: Request):
     project_id(identifier)
+    _require_job_owner(identifier)
     store = get_store(request)
     try:
         initial = await asyncio.to_thread(store.get, identifier)
@@ -373,6 +411,7 @@ async def stream_engine_job(identifier: str, request: Request):
 @router.get('/engine-jobs/{identifier}/output')
 def get_engine_job_output(identifier: str, request: Request):
     project_id(identifier)
+    _require_job_owner(identifier)
     raw_pid = request.query_params.get('project_id')
     verified_pid = project_id(raw_pid) if raw_pid is not None else None
     store = get_store(request)

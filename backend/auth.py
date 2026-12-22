@@ -9,6 +9,7 @@ import hmac
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import threading
 import time
@@ -47,6 +48,7 @@ class AuthUser:
     display_name: str
     role: str
     workspace_dir: Path
+    expires_at: int | None = None
 
 
 class AuthError(Exception):
@@ -184,6 +186,29 @@ def clear_auth_failures(key: str) -> None:
         _FAILED_ATTEMPTS.pop(key, None)
 
 
+_GUEST_RATE_LOCK = threading.Lock()
+_GUEST_RATE_HITS: dict[str, list[float]] = {}
+
+
+def check_guest_rate_limit(client_key: str) -> None:
+    try:
+        max_hits = max(1, int(os.environ.get('DOCKFORGE_GUEST_RATE_LIMIT', '6')))
+    except ValueError:
+        max_hits = 6
+    try:
+        window = max(10, int(os.environ.get('DOCKFORGE_GUEST_RATE_WINDOW', '600')))
+    except ValueError:
+        window = 600
+    now = time.monotonic()
+    with _GUEST_RATE_LOCK:
+        hits = [t for t in _GUEST_RATE_HITS.get(client_key, []) if now - t < window]
+        if len(hits) >= max_hits:
+            _GUEST_RATE_HITS[client_key] = hits
+            raise AuthError('Too many guest workspaces created. Please wait before starting another.', 429)
+        hits.append(now)
+        _GUEST_RATE_HITS[client_key] = hits
+
+
 class AuthStore:
     def __init__(self, workspace_root: Path | None = None):
         self.workspace_root = (workspace_root or base_workspace_root()).absolute()
@@ -247,6 +272,9 @@ class AuthStore:
                     CREATE INDEX IF NOT EXISTS idx_owners_user ON resource_owners(user_id, resource_type);
                     '''
                 )
+                cols = {r[1] for r in con.execute('PRAGMA table_info(users)').fetchall()}
+                if 'expires_at' not in cols:
+                    con.execute('ALTER TABLE users ADD COLUMN expires_at INTEGER')
                 con.commit()
             finally:
                 con.close()
@@ -260,7 +288,7 @@ class AuthStore:
         self.initialize()
         con = self._connect()
         try:
-            row = con.execute('SELECT COUNT(*) AS c FROM users').fetchone()
+            row = con.execute("SELECT COUNT(*) AS c FROM users WHERE role != 'guest'").fetchone()
             return int(row['c']) if row else 0
         finally:
             con.close()
@@ -268,11 +296,154 @@ class AuthStore:
     def ensure_user_workspace(self, user_id: str) -> Path:
         udir = user_workspace_dir(user_id, self.workspace_root)
         udir.mkdir(parents=True, exist_ok=True)
+        for _d in (udir.parent, udir):
+            try:
+                os.chmod(_d, 0o700)
+            except OSError:
+                pass
         return udir
+
+    @staticmethod
+    def guest_ttl_seconds() -> int:
+        try:
+            return max(1, int(os.environ.get('DOCKFORGE_GUEST_TTL_SECONDS', str(30 * 86400))))
+        except ValueError:
+            return 30 * 86400
+
+    def purge_expired_guests(self) -> int:
+        self.initialize()
+        now = int(time.time())
+        con = self._connect()
+        expired_ids: list[str] = []
+        try:
+            rows = con.execute(
+                "SELECT user_id FROM users WHERE role = 'guest' AND expires_at IS NOT NULL AND expires_at <= ?",
+                (now,),
+            ).fetchall()
+            expired_ids = [r['user_id'] for r in rows]
+            if expired_ids:
+                for uid in expired_ids:
+                    con.execute('DELETE FROM resource_owners WHERE user_id = ?', (uid,))
+                    con.execute('DELETE FROM users WHERE user_id = ?', (uid,))
+                con.commit()
+        finally:
+            con.close()
+        users_root = (self.workspace_root / 'users').resolve()
+        for uid in expired_ids:
+            if not uid.startswith('guest_'):
+                continue
+            target = (users_root / uid).resolve()
+            if target.parent == users_root and target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+        return len(expired_ids)
+
+    def guest_has_saved_data(self, user_id: str) -> bool:
+        self.initialize()
+        con = self._connect()
+        try:
+            owned = con.execute(
+                'SELECT 1 FROM resource_owners WHERE user_id = ? LIMIT 1',
+                (user_id,),
+            ).fetchone()
+            if owned:
+                return True
+        finally:
+            con.close()
+
+        users_root = (self.workspace_root / 'users').resolve()
+        udir = (users_root / user_id).resolve()
+        if udir.parent != users_root or not udir.is_dir():
+            return False
+
+        ignored_db_files = {'projects.sqlite3', 'projects.sqlite3-wal', 'projects.sqlite3-shm'}
+        for entry in udir.iterdir():
+            if entry.name not in ignored_db_files:
+                return True
+
+        proj_db = udir / 'projects.sqlite3'
+        if proj_db.is_file():
+            try:
+                pcon = sqlite3.connect(proj_db)
+                try:
+                    tbl = pcon.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name='projects'"
+                    ).fetchone()
+                    if tbl and pcon.execute('SELECT 1 FROM projects LIMIT 1').fetchone():
+                        return True
+                finally:
+                    pcon.close()
+            except sqlite3.Error:
+                return True
+        return False
+
+    def cleanup_unsaved_guest(self, user_id: str) -> bool:
+        self.initialize()
+        if not user_id.startswith('guest_'):
+            return False
+        con = self._connect()
+        try:
+            row = con.execute(
+                'SELECT role FROM users WHERE user_id = ?',
+                (user_id,),
+            ).fetchone()
+            if not row or row['role'] != 'guest':
+                return False
+        finally:
+            con.close()
+
+        if self.guest_has_saved_data(user_id):
+            return False
+
+        con = self._connect()
+        try:
+            con.execute('DELETE FROM resource_owners WHERE user_id = ?', (user_id,))
+            con.execute('DELETE FROM users WHERE user_id = ?', (user_id,))
+            con.commit()
+        finally:
+            con.close()
+
+        users_root = (self.workspace_root / 'users').resolve()
+        target = (users_root / user_id).resolve()
+        if target.parent == users_root and target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+        return True
+
+    def create_guest_user(self, display_name: str = '') -> AuthUser:
+        self.purge_expired_guests()
+        try:
+            max_guests = max(1, int(os.environ.get('DOCKFORGE_MAX_ACTIVE_GUESTS', '100')))
+        except ValueError:
+            max_guests = 100
+        con_cap = self._connect()
+        try:
+            active_guests = int(con_cap.execute("SELECT COUNT(*) AS c FROM users WHERE role = 'guest'").fetchone()['c'])
+        finally:
+            con_cap.close()
+        if active_guests >= max_guests:
+            raise AuthError('Maximum active guest workspace limit reached. Please register an account.', 429)
+        now = int(time.time())
+        expires_at = now + self.guest_ttl_seconds()
+        uid = f'guest_{secrets.token_hex(4)}'
+        clean_name = (display_name or '').strip()[:80] or f'Guest ({uid[-4:]})'
+        pw_hash = hash_secret(secrets.token_urlsafe(24))
+        con = self._connect()
+        try:
+            con.execute(
+                'INSERT INTO users (user_id, display_name, password_hash, role, disabled, created_at, updated_at, expires_at) '
+                'VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+                (uid, clean_name, pw_hash, 'guest', now, now, expires_at),
+            )
+            con.commit()
+        finally:
+            con.close()
+        ws = self.ensure_user_workspace(uid)
+        return AuthUser(user_id=uid, display_name=clean_name, role='guest', workspace_dir=ws, expires_at=expires_at)
 
     def register_user(self, user_id: str, password: str, display_name: str = '') -> tuple[AuthUser, list[str]]:
         self.initialize()
         uid = normalize_user_id(user_id)
+        if uid.startswith('guest_'):
+            raise AuthError("User IDs starting with 'guest_' are reserved for temporary guest sessions.", 400)
         pwd = validate_password(password)
         dname = (display_name or uid).strip()[:80] or uid
         now = int(time.time())
@@ -287,7 +458,7 @@ class AuthStore:
             if exists:
                 con.rollback()
                 raise AuthError('That User ID is already registered. Please sign in or choose another.', 409)
-            cnt = int(con.execute('SELECT COUNT(*) AS c FROM users').fetchone()['c'])
+            cnt = int(con.execute("SELECT COUNT(*) AS c FROM users WHERE role != 'guest'").fetchone()['c'])
             role = 'admin' if cnt == 0 else 'user'
             con.execute(
                 'INSERT INTO users (user_id, display_name, password_hash, role, disabled, created_at, updated_at) '
@@ -367,7 +538,8 @@ class AuthStore:
         con = self._connect()
         try:
             row = con.execute(
-                'SELECT s.expires_at, u.user_id, u.display_name, u.role, u.disabled '
+                'SELECT s.expires_at, u.user_id, u.display_name, u.role, u.disabled, '
+                'u.expires_at AS user_expires_at '
                 'FROM sessions s JOIN users u ON u.user_id = s.user_id '
                 'WHERE s.token_hash = ?',
                 (thash,),
@@ -377,16 +549,26 @@ class AuthStore:
                     con.execute('DELETE FROM sessions WHERE token_hash=?', (thash,))
                     con.commit()
                 return None
-            con.execute('UPDATE sessions SET last_seen_at=? WHERE token_hash=?', (now, thash))
-            con.commit()
+            guest_expired = (
+                row['role'] == 'guest'
+                and row['user_expires_at'] is not None
+                and int(row['user_expires_at']) <= now
+            )
+            if not guest_expired:
+                con.execute('UPDATE sessions SET last_seen_at=? WHERE token_hash=?', (now, thash))
+                con.commit()
         finally:
             con.close()
+        if guest_expired:
+            self.purge_expired_guests()
+            return None
         udir = self.ensure_user_workspace(row['user_id'])
         return AuthUser(
             user_id=row['user_id'],
             display_name=row['display_name'],
             role=row['role'],
             workspace_dir=udir,
+            expires_at=row['user_expires_at'],
         )
 
     def revoke_session(self, token: str | None) -> None:
@@ -454,6 +636,13 @@ class AuthStore:
 
     def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
         self.initialize()
+        con_chk = self._connect()
+        try:
+            r_chk = con_chk.execute('SELECT role FROM users WHERE user_id = ?', (user_id,)).fetchone()
+            if r_chk and r_chk['role'] == 'guest':
+                raise AuthError('Guest accounts do not support password or recovery changes', 403)
+        finally:
+            con_chk.close()
         pwd = validate_password(new_password)
         con = self._connect()
         try:
@@ -469,6 +658,13 @@ class AuthStore:
 
     def regenerate_recovery_codes(self, user_id: str, current_password: str) -> list[str]:
         self.initialize()
+        con_chk = self._connect()
+        try:
+            r_chk = con_chk.execute('SELECT role FROM users WHERE user_id = ?', (user_id,)).fetchone()
+            if r_chk and r_chk['role'] == 'guest':
+                raise AuthError('Guest accounts do not support password or recovery changes', 403)
+        finally:
+            con_chk.close()
         con = self._connect()
         try:
             row = con.execute('SELECT password_hash FROM users WHERE user_id=?', (user_id,)).fetchone()

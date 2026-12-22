@@ -440,8 +440,10 @@ body[data-scientific="true"] #figurePanel.is-prolif-active .figure-canvas{overfl
 .review-drop-zone .ui-icon{width:15px;height:15px;flex:none}
 /* GS25A-07-FE01: compact review-only input actions. */
 #projectInputPanel .review-panel-eye{display:none;flex:none;box-sizing:border-box;width:30px;height:30px;min-height:30px;padding:4px;align-items:center;justify-content:center;border:1px solid transparent;background:transparent;color:var(--accent);border-radius:6px}
-#projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .filepick{display:none}
-#projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .review-panel-eye{display:flex}
+body:not([data-scientific="true"]) #projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .filepick{display:none}
+body:not([data-scientific="true"]) #projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .review-panel-eye{display:flex}
+body[data-scientific="true"] #projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .filepick{display:none}
+body[data-scientific="true"] #projectInputPanel .field:has(.review-drop-zone:not([hidden])) .smart-section-heading .review-panel-eye{display:flex}
 #projectInputPanel .review-panel-eye:disabled{opacity:.4;cursor:default}
 #projectInputPanel .review-panel-eye:not(:disabled):hover,#projectInputPanel .review-panel-eye:focus-visible{border-color:var(--line);outline:2px solid var(--accent);outline-offset:1px}
 .review-panel-eye .ui-icon{width:16px;height:16px}
@@ -9031,7 +9033,7 @@ initScreeningControls();
     const notesEl=document.getElementById('notes');
     const notesLbl=document.querySelector('label[for="notes"]');
     const notesField=notesEl?.closest('.field');
-    if(notesEl&¬esLbl&¬esField&&!notesLbl.dataset.wired9a){
+    if(notesEl && notesLbl && notesField && !notesLbl.dataset.wired9a){
       notesLbl.dataset.wired9a='1';
       notesLbl.classList.add('notes-toggle-lbl');
       if(String(notesEl.value||'').trim())notesField.classList.add('notes-open');
@@ -9091,7 +9093,7 @@ initScreeningControls();
     p.config['Search / CNN scoring']=spec.cnn;
     p.config['Search / Number of poses']=String(spec.modes);
     if(typeof setPoseCount==='function')setPoseCount(spec.modes);
-    if(typeof renderConfigFields==='function')renderConfigFields();
+    document.querySelectorAll('#configFields [data-key]').forEach(el=>{const k=el.dataset.key;if(k&&Object.prototype.hasOwnProperty.call(p.config,k))el.value=p.config[k];});
     if(typeof renderConfig==='function')renderConfig();
     if(typeof dirty==='function')dirty();
     presetRow.querySelectorAll('button').forEach(b=>b.classList.toggle('is-active',b===btn));

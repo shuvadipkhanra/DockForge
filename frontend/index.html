@@ -600,6 +600,29 @@ body[data-scientific="true"] #inputPane .smart-section-heading label::before{dis
 body[data-scientific="true"] #inputPane .field:has(#receptor) .smart-section-heading label::before{content:"1"}
 body[data-scientific="true"] #inputPane .field:has(#ligands) .smart-section-heading label::before{content:"2"}
 body[data-scientific="true"] #inputPane .field:has(#reference) .smart-section-heading label::before{content:"3"}
+
+/* Phase 7: Light Instrument Visual Polish */
+#resultsTable,#redockCalTable,#vswHitsTable,.int-table,#poseQcBar,.consensus-metrics,#enrMetricsGrid{font-variant-numeric:tabular-nums}
+.panel,.vsw-card,#redockBenchCard{box-shadow:0 1px 2px rgba(15,23,42,.04);border-color:#dce3ec}
+.rail button{border-radius:7px;transition:background .12s ease,color .12s ease}
+.rail button.active{background:#f4e8d8;color:#754514;box-shadow:inset 3px 0 0 #92591d}
+button{transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+button.primary{box-shadow:0 1px 2px rgba(146,89,29,.22)}
+table th{background:#f1f5f9;color:#334155;font-size:11.5px;letter-spacing:.01em;border-bottom:1px solid #cbd5e1}
+#resultsTable tbody tr:nth-child(even),#redockCalTable tbody tr:nth-child(even),#vswHitsTable tbody tr:nth-child(even){background:#fafbfc}
+#resultsTable tbody tr:hover,#redockCalTable tbody tr:hover,#vswHitsTable tbody tr:hover{background:#fff8f0}
+#redockCalTable th,#redockCalTable td{padding:6px 8px;font-size:11.5px}
+#resultsTable th,#resultsTable td{padding:7px 10px;font-size:12.5px}
+.pose-qc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px!important;padding:4px 7px!important;background:rgba(255,255,255,.92)!important;backdrop-filter:blur(4px);border:1px solid #dce3ec;border-radius:8px;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+.pose-qc-bar .qc-badge{font-size:11px!important;padding:2px 7px!important;border-radius:999px;font-weight:600;line-height:1.25}
+.pose-qc-bar button{font-size:11px!important;padding:2px 7px!important;border-radius:6px}
+.qc-badge.is-pass{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}
+.qc-badge.is-warn{background:#fef3c7;color:#92400e;border:1px solid #fde68a}
+.qc-badge.is-fail{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+.qc-badge.is-info{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1}
+.cal-pane-head{background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%);border-color:#dce3ec}
+.scr-subtab{transition:background .12s ease,border-color .12s ease,color .12s ease}
+.scr-subtab:hover:not(.is-active){background:#f8fafc;border-color:#94a3b8}
 </style><style id="prolif2dPolishStyle">
 .prolif-focus-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;font-size:11.5px;font-weight:600;line-height:1.2}
 .prolif-focus-chip[hidden]{display:none}

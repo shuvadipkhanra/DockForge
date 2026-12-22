@@ -624,12 +624,6 @@ table th{background:#f1f5f9;color:#334155;font-size:11.5px;letter-spacing:.01em;
 .scr-subtab{transition:background .12s ease,border-color .12s ease,color .12s ease}
 .scr-subtab:hover:not(.is-active){background:#f8fafc;border-color:#94a3b8}
 
-/* Phase 7.1: Micro-polish (reclaim top bar height, single-line footer, tidy pose dropdown) */
-body[data-scientific="true"] #scientificWorkspaceBar{display:none!important}
-body[data-scientific="true"] .panel *:has(> #runBtn){flex-wrap:nowrap!important;gap:6px!important;align-items:center!important}
-body[data-scientific="true"] .panel *:has(> #runBtn) > button{white-space:nowrap!important;padding:6px 9px!important;font-size:12px!important;line-height:1.2!important}
-#poseSelect{max-width:360px;text-overflow:ellipsis}
-
 /* Phase 8: Branding & Real-App Polish */
 body[data-scientific="true"] #scientificWorkspaceBar{display:none!important}
 body[data-scientific="true"] #receptorFormatHint,
@@ -653,10 +647,11 @@ body[data-scientific="true"] .viewer-context-info summary{opacity:.55;transition
 body[data-scientific="true"] .engine-info-btn:hover,
 body[data-scientific="true"] .review-panel-eye:hover,
 body[data-scientific="true"] .viewer-context-info summary:hover{opacity:1}
-body[data-scientific="true"] footer.footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px}
-body[data-scientific="true"] footer.footer > #saveState{flex:1 0 100%;font-size:11px;color:#64748b;margin-bottom:2px}
-body[data-scientific="true"] footer.footer > button{white-space:nowrap!important;padding:6px 9px!important;font-size:12px!important;line-height:1.2!important;height:32px}
-body[data-scientific="true"] footer.footer > #dockBtn{margin-left:auto;padding:6px 12px!important;font-weight:600}
+body[data-scientific="true"] footer.footer{display:grid!important;grid-template-columns:1fr 1fr;gap:6px!important;padding:8px 10px!important;align-items:center!important;position:relative;overflow:visible!important}
+body[data-scientific="true"] footer.footer > #saveState{grid-column:1 / -1!important;font-size:11px;color:#64748b;margin:0 0 2px!important}
+body[data-scientific="true"] footer.footer > #resetBtn,body[data-scientific="true"] footer.footer > #saveBtn{width:100%!important;min-width:0!important;height:32px!important;padding:0 8px!important;font-size:12px!important;line-height:1.2!important;white-space:nowrap!important;justify-content:center}
+body[data-scientific="true"] footer.footer > #computeSettingsBtn{grid-column:1 / 2!important;grid-row:3!important;justify-self:start!important;width:34px!important;min-width:34px!important;max-width:34px!important;height:34px!important;padding:0!important;z-index:2}
+body[data-scientific="true"] footer.footer > #dockBtn{grid-column:1 / -1!important;grid-row:3!important;margin-left:40px!important;width:calc(100% - 40px)!important;height:34px!important;padding:0 12px!important;font-size:12.5px!important;font-weight:600!important;white-space:nowrap!important}
 #poseSelect{max-width:340px;text-overflow:ellipsis}
 </style><style id="prolif2dPolishStyle">
 .prolif-focus-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;font-size:11.5px;font-weight:600;line-height:1.2}
@@ -1044,7 +1039,7 @@ if(typeof ensureDockingBoxToggleUi==='function')ensureDockingBoxToggleUi();
 }
 
 function fileSize(n){return n<1024?n+' B':(n/1024).toFixed(1)+' KB'}
-function renderFilesLists(){const owner=p;for(const role of ['receptor','ligands','reference']){const box=$(role+'List');box.replaceChildren();for(const f of p.files.filter(x=>x.role===role)){const line=el('div',undefined,'fileitem');const execExts={receptor:['.pdb','.pdb.gz','.pdbqt','.cif','.mmcif'],ligands:['.sdf','.sdf.gz','.mol','.mol2','.pdbqt','.pdb'],reference:['.sdf','.sdf.gz','.mol','.mol2','.pdb','.pdbqt']}[role]||[];const execOk=execExts.some(ext=>String(f.name||'').toLowerCase().endsWith(ext));const meta=el('div',undefined,'file-meta'),name=el('span',f.name,'file-name'),const _isSci=typeof document!=='undefined'&&document.body?.dataset?.scientific==='true';status=el('span',_isSci?((role==='ligands'?structureParts(f).length+' ligand(s)':'1 structure')+(execOk?' · Ready':' · Unsupported format')):((role==='ligands'?structureParts(f).length+' record(s) · ':'1 file record · ')+(execOk?'Request match · unqualified':'Not in request list')),'file-status'+(execOk?'':' warning'));name.title=f.name;status.title=execOk?'Recorded extension matches request list; execution suitability unqualified':'Not in recorded request extension list';meta.append(name,status);const remove=button('×',()=>{if(p!==owner||!owner.files.includes(f))return;if(role==='receptor'||role==='reference')importTickets[role]=Symbol();invalidateResults();p.files=p.files.filter(x=>x.id!==f.id);pruneOriginalFiles(p);dirty();renderFilesLists();renderSelections();renderFiles();clearViewer()},'file-remove');remove.setAttribute('aria-label','Remove '+f.name);remove.title='Remove '+f.name;if(typeof premiumIcon==='function')remove.innerHTML=premiumIcon('x');line.append(meta,remove);box.append(line)}}const _nLig=p.files.filter(f=>f.role==='ligands').reduce((n,f)=>n+structureParts(f).length,0);$('structureCount').textContent=(typeof document!=='undefined'&&document.body?.dataset?.scientific==='true')?(_nLig===1?'1 ligand loaded':_nLig+' ligands loaded'):(_nLig+' structure records · identities not deduplicated');if(typeof syncSmartUploads==='function')syncSmartUploads()}
+function renderFilesLists(){const owner=p;for(const role of ['receptor','ligands','reference']){const box=$(role+'List');box.replaceChildren();for(const f of p.files.filter(x=>x.role===role)){const line=el('div',undefined,'fileitem');const execExts={receptor:['.pdb','.pdb.gz','.pdbqt','.cif','.mmcif'],ligands:['.sdf','.sdf.gz','.mol','.mol2','.pdbqt','.pdb'],reference:['.sdf','.sdf.gz','.mol','.mol2','.pdb','.pdbqt']}[role]||[];const execOk=execExts.some(ext=>String(f.name||'').toLowerCase().endsWith(ext));const meta=el('div',undefined,'file-meta'),name=el('span',f.name,'file-name'),status=el('span',(typeof document!=='undefined'&&document.body?.dataset?.scientific==='true')?((role==='ligands'?structureParts(f).length+' ligand(s)':'1 structure')+(execOk?' · Ready':' · Unsupported format')):((role==='ligands'?structureParts(f).length+' record(s) · ':'1 file record · ')+(execOk?'Request match · unqualified':'Not in request list')),'file-status'+(execOk?'':' warning'));name.title=f.name;status.title=execOk?'Recorded extension matches request list; execution suitability unqualified':'Not in recorded request extension list';meta.append(name,status);const remove=button('×',()=>{if(p!==owner||!owner.files.includes(f))return;if(role==='receptor'||role==='reference')importTickets[role]=Symbol();invalidateResults();p.files=p.files.filter(x=>x.id!==f.id);pruneOriginalFiles(p);dirty();renderFilesLists();renderSelections();renderFiles();clearViewer()},'file-remove');remove.setAttribute('aria-label','Remove '+f.name);remove.title='Remove '+f.name;if(typeof premiumIcon==='function')remove.innerHTML=premiumIcon('x');line.append(meta,remove);box.append(line)}}const _nLig=p.files.filter(f=>f.role==='ligands').reduce((n,f)=>n+structureParts(f).length,0);$('structureCount').textContent=(typeof document!=='undefined'&&document.body?.dataset?.scientific==='true')?(_nLig===1?'1 ligand loaded':_nLig+' ligands loaded'):(_nLig+' structure records · identities not deduplicated');if(typeof syncSmartUploads==='function')syncSmartUploads()}
 function invalidateResults(){importTickets.csvImport=Symbol();if(p.rows.length||p.files.some(f=>f.role==='output')){p.rows=[];p.demo=false;p.files=p.files.filter(f=>f.role!=='output');pruneOriginalFiles(p);visibleCols=null;renderResults();}}
 // Original bytes and the preview are derived from the same single read.
 function bytesToBase64(bytes){
@@ -8973,7 +8968,7 @@ initScreeningControls();
   const clean=()=>{
     for(const opt of sel.options){
       const raw=String(opt.textContent||'');
-      const short=raw.replace(/(?:[A-Za-z]:\\|\/)[^\s·|]+?[\/\\]/g,'');
+      const short=raw.replace(/(?:[A-Za-z]:\\|\/)[^\s·|]*[\/\\]/g,'');
       if(short!==raw){if(!opt.title)opt.title=raw;opt.textContent=short;}
     }
   };

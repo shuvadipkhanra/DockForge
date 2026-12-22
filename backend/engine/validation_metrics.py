@@ -71,7 +71,9 @@ def _roc_pr_bedroc(scored: list[tuple[float, int]], alpha: float = 20.0) -> dict
     denom = (1.0 - math.exp(-alpha))
     rie_min = (1.0 - math.exp(alpha * ra)) / (ra * (1.0 - math.exp(alpha))) if abs(1.0 - math.exp(alpha)) > 1e-12 else 0.0
     rie_max = (1.0 - math.exp(-alpha * ra)) / (ra * denom) if abs(denom) > 1e-12 else 1.0
-    rie = (ri_sum / n_pos) * (alpha / denom) if abs(denom) > 1e-12 else 0.0
+    step = alpha / n
+    mean_exp = (math.exp(-step) * denom) / (n * (1.0 - math.exp(-step))) if abs(1.0 - math.exp(-step)) > 1e-12 else (1.0 / n)
+    rie = (ri_sum / n_pos) / mean_exp if mean_exp > 1e-15 else 0.0
     bedroc = (rie - rie_min) / (rie_max - rie_min) if abs(rie_max - rie_min) > 1e-12 else 0.0
     bedroc = max(0.0, min(1.0, bedroc))
     return {

@@ -73,6 +73,7 @@ excluded_review_tests=(
   tests/test_virtual_scoring.py
   tests/test_screening_vsw.py
   tests/test_q1_scientific_metrics.py
+  tests/test_atomdock_explain.py
   tests/test_stage4_results_ui.cjs
   tests/test_stage6_prolif_ui.cjs
   tests/test_multi_engine_stage3_ui.cjs

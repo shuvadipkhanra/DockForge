@@ -1,3 +1,5 @@
+from pydantic import BaseModel, Field
+import os
 """Scientific QC endpoints (pre-docking input checks and post-docking pose validation)."""
 import asyncio
 import json
@@ -385,3 +387,56 @@ async def qc_enrichment(request: Request):
         return compute_enrichment(payload['pairs'], higher_is_better=higher_is_better, mode=mode, alpha=alpha)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+class AtomDockExplainRequest(BaseModel):
+    receptor_pdb: str = Field(..., min_length=10)
+    ligand_data: str = Field(..., min_length=10)
+    ligand_ext: str = Field(default='sdf', max_length=12)
+    pose_index: int = Field(default=1, ge=1, le=500)
+    max_distance: float | None = Field(default=5.0, ge=2.0, le=15.0)
+    include_html: bool = Field(default=False)
+    title: str = Field(default='DockForge Pose', max_length=160)
+
+
+def _resolve_atomdock_python() -> str | None:
+    env_py = os.environ.get('GNINA_STUDIO_ATOMDOCK_PYTHON', '').strip()
+    if env_py and Path(env_py).is_file():
+        return env_py
+    default_py = Path.home() / 'miniconda3' / 'envs' / 'dock-exp' / 'bin' / 'python'
+    if default_py.is_file():
+        return str(default_py)
+    return None
+
+
+@router.post('/qc/atomdock-explain')
+def qc_atomdock_explain(body: AtomDockExplainRequest):
+    """Run isolated AtomDockExplain per-residue and per-atom energy attribution."""
+    py = _resolve_atomdock_python()
+    if not py:
+        raise HTTPException(
+            status_code=503,
+            detail='AtomDockExplain runtime not configured (set GNINA_STUDIO_ATOMDOCK_PYTHON).',
+        )
+    worker = Path(__file__).resolve().parent.parent / 'atomdock_worker.py'
+    if not worker.is_file():
+        raise HTTPException(status_code=500, detail='atomdock_worker.py not found.')
+    payload = body.model_dump()
+    try:
+        proc = subprocess.run(
+            [py, str(worker)],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=45,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail='AtomDockExplain timed out after 45s.')
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or 'AtomDockExplain failed').strip()
+        raise HTTPException(status_code=422, detail=err[-500:])
+    try:
+        return json.loads(proc.stdout)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'Invalid AtomDockExplain JSON: {exc}')

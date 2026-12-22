@@ -23,10 +23,15 @@ if [[ ! -x "$UVICORN_BIN" ]]; then
   UVICORN_BIN="$(command -v uvicorn)"
 fi
 
+if [[ -z "${GNINA_STUDIO_ATOMDOCK_PYTHON:-}" ]] && [[ -x "$HOME/miniconda3/envs/dock-exp/bin/python" ]]; then
+  export GNINA_STUDIO_ATOMDOCK_PYTHON="$HOME/miniconda3/envs/dock-exp/bin/python"
+fi
+
 echo "Launching DockForge in Scientific Mode:"
 echo "  GNINA : ${GNINA_STUDIO_GNINA_PATH:-not found}"
 echo "  SHA256: ${GNINA_STUDIO_GNINA_SHA256:-unset}"
 echo "  GPU   : ${GNINA_STUDIO_GPU_UUID:-CPU-only}"
 echo "  SciPy : ${GNINA_STUDIO_PROLIF_PYTHON:-unset}"
+echo "  ADE   : ${GNINA_STUDIO_ATOMDOCK_PYTHON:-unset}"
 
 exec "$UVICORN_BIN" backend.main:app --host "${DOCKFORGE_HOST:-127.0.0.1}" --port "${DOCKFORGE_PORT:-8000}"

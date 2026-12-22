@@ -686,6 +686,30 @@ body[data-scientific="true"] .presetrow{display:none!important}
 body[data-scientific="true"] #configPane > .notice{display:none!important}
 body[data-scientific="true"] #projectWork[data-subsection="pose"] #molSetupResetBtn{display:none!important}
 body[data-scientific="true"] #projectWork[data-subsection="docking"] #molQuickBar.is-setup-ready{display:flex!important}
+body[data-scientific="true"] #projectWork[data-subsection="pose"] #viz3dTools:not([hidden]){display:inline-flex!important;align-items:center;gap:5px}
+body[data-scientific="true"] #projectWork[data-subsection="pose"] #viz3dTools #vizCamera{display:none}
+.ade-wrap{padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+.ade-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.ade-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ade-actions select,.ade-actions button{font-size:11.5px;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.ade-actions button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.ade-pills{display:flex;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums}
+.ade-pill{font-size:11.5px;padding:3px 8px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#1e293b}
+.ade-pill.is-good{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+.ade-pill.is-bad{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+.ade-bars{display:flex;flex-direction:column;gap:4px;padding:8px 10px;background:#f8fafc;border:1px solid var(--line);border-radius:6px}
+.ade-bar-row{display:grid;grid-template-columns:86px minmax(0,1fr) 68px;align-items:center;gap:8px;font-size:11.5px;cursor:pointer;padding:2px 4px;border-radius:4px}
+.ade-bar-row:hover{background:#eef2f6}
+.ade-bar-track{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;position:relative}
+.ade-bar-fill{height:100%;border-radius:999px}
+.ade-bar-fill.is-stab{background:#0d9488}
+.ade-bar-fill.is-destab{background:#dc2626}
+.ade-num{text-align:right;font-variant-numeric:tabular-nums}
+.ade-stab{color:#0f766e;font-weight:600}
+.ade-destab{color:#b91c1c;font-weight:600}
+.ade-atoms-details{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:#fff}
+.ade-atoms-details summary{cursor:pointer;font-size:12px;font-weight:600;color:#334155}
+
 body[data-scientific="true"] #projectWork[data-subsection="docking"] #molAllContactsBtn,
 body[data-scientific="true"] #projectWork[data-subsection="docking"] #molLabelsBtn,
 body[data-scientific="true"] #projectWork[data-subsection="docking"] #molComparePoseSelect{display:none!important}
@@ -5719,12 +5743,15 @@ function renderInteractionsPanel(result,opts={}){
  bSingle.onclick=()=>{interactionsSubMode='single';renderInteractionsPanel(lastProlifData);};
  const bMatrix=el('button','Multi-Pose IFP Matrix');bMatrix.type='button';if(interactionsSubMode==='matrix')bMatrix.className='active';
  bMatrix.onclick=()=>{interactionsSubMode='matrix';renderInteractionsPanel(lastProlifData);};
- seg.append(bSingle,bMatrix);
- const modeHint=el('span',interactionsSubMode==='matrix'?'Compare residue contacts & GNINA scores across poses · Click any cell to inspect in 3D/2D':'Click any residue row to focus in 3D/2D','muted');
+ const bAde=el('button','Residue Energy (ADE)');bAde.type='button';if(interactionsSubMode==='ade')bAde.className='active';
+ bAde.onclick=()=>{interactionsSubMode='ade';renderInteractionsPanel(lastProlifData);};
+ seg.append(bSingle,bMatrix,bAde);
+ const modeHint=el('span',interactionsSubMode==='matrix'?'Compare residue contacts & GNINA scores across poses · Click any cell to inspect in 3D/2D':(interactionsSubMode==='ade'?'Per-residue energy attribution (AtomDockExplain) · Click any residue to focus in 3D/2D':'Click any residue row to focus in 3D/2D'),'muted');
  modeHint.style.fontSize='11.5px';
  modeBar.append(seg,modeHint);
  panel.append(modeBar);
  if(interactionsSubMode==='matrix'){_renderIfpMatrixBody(panel,opts);return;}
+ if(interactionsSubMode==='ade'){_renderAtomDockExplainBody(panel,opts);return;}
  const pose=result?.poses?.[0];
  if(!pose){
   const msg=el('div','Select a receptor and ligand/pose to inspect ProLIF interactions.');
@@ -6689,6 +6716,302 @@ async function runPreDockInputQc(){
   if(btn&&seq===qcInputReqSeq)btn.disabled=false;
  }
 }
+const adeExplainCache=new Map();
+let adeReqSeq=0,adeDistanceCutoff=5.0,adeAbortCtrl=null;
+
+function _getActiveAdeContext(){
+ const rec=(p?.files||[]).find(f=>f.id===$('recSelect')?.value);
+ const activePose=typeof getActivePoseExportRecord==='function'?getActivePoseExportRecord(p):null;
+ if(rec&&activePose&&activePose.data){
+  return {
+   rec,
+   ligData:activePose.data,
+   ligExt:activePose.ext||'sdf',
+   poseIndex:1,
+   poseLabel:(activePose.file?.name||'Ligand')+' (Pose '+(activePose.poseNumber||1)+')',
+   cacheId:[p.id,rec.id,activePose.file?.id||'',activePose.poseNumber||1,adeDistanceCutoff].join('|'),
+  };
+ }
+ const [pid,idxStr]=String($('poseSelect')?.value||'').split('|');
+ const lig=(p?.files||[]).find(f=>f.id===pid);
+ if(!rec||!lig||!lig.data)return null;
+ const poseNum=(Number.isInteger(Number(idxStr))?Number(idxStr):0)+1;
+ const ext=String(lig.name||'').split('.').pop()||'sdf';
+ return {
+  rec,
+  ligData:lig.data,
+  ligExt:ext,
+  poseIndex:poseNum,
+  poseLabel:(lig.name||'Ligand')+' (Pose '+poseNum+')',
+  cacheId:[p.id,rec.id,lig.id,poseNum,adeDistanceCutoff].join('|'),
+ };
+}
+
+function _normAdeResidueForFocus(r){
+ const chain=String(r.chain||'').trim();
+ const name=String(r.residue_name||'').trim();
+ const num=String(r.residue_number??'').trim();
+ if(name&&num&&chain)return `${name}${num}.${chain}`;
+ return String(r.residue_id||'').replace(':','.');
+}
+
+async function runAtomDockExplain(opts={}){
+ const ctx=_getActiveAdeContext();
+ if(!ctx)return null;
+ if(!opts.force&&!opts.includeHtml&&adeExplainCache.has(ctx.cacheId)){
+  const cached=adeExplainCache.get(ctx.cacheId);
+  if(interactionsSubMode==='ade')renderInteractionsPanel(lastProlifData,{adeData:cached});
+  return cached;
+ }
+ const seq=++adeReqSeq,reqPid=p.id;
+ if(!opts.includeHtml){
+  if(adeAbortCtrl){try{adeAbortCtrl.abort();}catch{}}
+  adeAbortCtrl=(typeof AbortController==='function')?new AbortController():null;
+  if(interactionsSubMode==='ade')renderInteractionsPanel(lastProlifData,{adeLoading:true});
+ }
+ try{
+  const r=await fetch('/api/v1/qc/atomdock-explain',{
+   method:'POST',
+   signal:opts.includeHtml?undefined:adeAbortCtrl?.signal,
+   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+   body:JSON.stringify({
+    receptor_pdb:ctx.rec.data||'',
+    ligand_data:ctx.ligData,
+    ligand_ext:ctx.ligExt,
+    pose_index:ctx.poseIndex,
+    max_distance:adeDistanceCutoff,
+    include_html:Boolean(opts.includeHtml),
+    title:'DockForge — '+ctx.poseLabel,
+   }),
+  });
+  const data=await r.json().catch(()=>({}));
+  if(!opts.includeHtml&&(seq!==adeReqSeq||p.id!==reqPid))return null;
+  if(!r.ok)throw new Error(data?.detail||('AtomDockExplain failed ('+r.status+')'));
+  if(!opts.includeHtml){
+   adeExplainCache.set(ctx.cacheId,data);
+   if(interactionsSubMode==='ade')renderInteractionsPanel(lastProlifData,{adeData:data});
+  }
+  return data;
+ }catch(err){
+  if(err?.name==='AbortError')return null;
+  if(!opts.includeHtml&&seq===adeReqSeq&&p.id===reqPid&&interactionsSubMode==='ade'){
+   renderInteractionsPanel(lastProlifData,{adeError:err?.message||'AtomDockExplain unavailable'});
+  }
+  return null;
+ }
+}
+
+function _exportAdeCsv(data,poseLabel){
+ const rows=Array.isArray(data?.by_residue)?data.by_residue:[];
+ const header=['residue_id','residue_name','residue_number','chain','total_energy_kcal','vdw_energy','electrostatic_energy','hbond_energy','hydrophobic_energy','n_contacts'];
+ const lines=[header.join(',')];
+ for(const r of rows){
+  lines.push([
+   r.residue_id,r.residue_name,r.residue_number,r.chain,
+   r.total_energy,r.vdw_energy,r.electrostatic_energy,r.hbond_energy,r.hydrophobic_energy,r.n_contacts
+  ].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(','));
+ }
+ const blob=new Blob([lines.join('\n')+'\n'],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download=(poseLabel||'pose').replace(/[^a-zA-Z0-9._-]+/g,'_')+'_atomdock_energy.csv';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
+function _renderAtomDockExplainBody(panel,opts={}){
+ const wrap=el('div');wrap.className='ade-wrap';
+ const ctx=_getActiveAdeContext();
+ if(!ctx){
+  wrap.append(el('div','Select a receptor and ligand/pose to run AtomDockExplain per-residue energy attribution.','muted'));
+  panel.append(wrap);return;
+ }
+ if(opts.adeLoading){
+  wrap.append(el('div','Computing AtomDockExplain per-residue energy attribution ('+adeDistanceCutoff.toFixed(1)+' Å cutoff)...','muted'));
+  panel.append(wrap);return;
+ }
+ if(opts.adeError){
+  const box=el('div');box.className='notice';
+  box.append(el('strong','AtomDockExplain unavailable: '),el('span',String(opts.adeError)+' '));
+  const retry=el('button','Retry');retry.type='button';retry.onclick=()=>runAtomDockExplain({force:true});
+  box.append(retry);wrap.append(box);panel.append(wrap);return;
+ }
+ const data=opts.adeData||adeExplainCache.get(ctx.cacheId);
+ if(!data){
+  wrap.append(el('div','Loading AtomDockExplain attribution...','muted'));
+  panel.append(wrap);
+  setTimeout(()=>runAtomDockExplain({force:false}),0);
+  return;
+ }
+
+ const sum=data.summary||{};
+ const resList=Array.isArray(data.by_residue)?data.by_residue:[];
+ const atomList=Array.isArray(data.by_ligand_atom)?data.by_ligand_atom:[];
+
+ // Map ProLIF contacts by residue key for cross-reference
+ const prolifMap=new Map();
+ for(const it of (lastProlifData?.poses?.[0]?.interactions||[])){
+  const key=String(it.residue||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!prolifMap.has(key))prolifMap.set(key,new Set());
+  prolifMap.get(key).add(it.type);
+ }
+
+ const head=el('div');head.className='ade-head';
+ const title=el('strong',`AtomDockExplain · ${ctx.poseLabel} · ${resList.length} pocket residue(s)`);
+ const actions=el('div');actions.className='ade-actions';
+ const distSel=document.createElement('select');
+ distSel.title='Interaction distance cutoff (Å)';
+ for(const d of [4.0,5.0,6.0,8.0]){
+  const o=document.createElement('option');o.value=String(d);o.textContent=`Cutoff ${d.toFixed(1)} Å`;
+  if(Math.abs(adeDistanceCutoff-d)<0.01)o.selected=true;
+  distSel.append(o);
+ }
+ distSel.onchange=()=>{adeDistanceCutoff=Number(distSel.value)||5.0;runAtomDockExplain({force:true});};
+ const rerunBtn=el('button','Re-run');rerunBtn.type='button';rerunBtn.onclick=()=>runAtomDockExplain({force:true});
+ const csvBtn=el('button','Export CSV');csvBtn.type='button';csvBtn.onclick=()=>_exportAdeCsv(data,ctx.poseLabel);
+ const htmlBtn=el('button','HTML Report');htmlBtn.type='button';
+ htmlBtn.title='Generate and download standalone interactive AtomDockExplain HTML report';
+ htmlBtn.onclick=async()=>{
+  htmlBtn.disabled=true;htmlBtn.textContent='Building HTML...';
+  const full=await runAtomDockExplain({includeHtml:true});
+  htmlBtn.disabled=false;htmlBtn.textContent='HTML Report';
+  if(full?.report_html){
+   const blob=new Blob([full.report_html],{type:'text/html;charset=utf-8'});
+   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+   a.download=(ctx.poseLabel||'pose').replace(/[^a-zA-Z0-9._-]+/g,'_')+'_atomdock_report.html';
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }else{toast('Could not generate HTML report.');}
+ };
+ actions.append(distSel,rerunBtn,csvBtn,htmlBtn);
+ head.append(title,actions);
+ wrap.append(head);
+
+ // Summary energy pills
+ const pills=el('div');pills.className='ade-pills';
+ const fmtE=v=>Number.isFinite(Number(v))?(Number(v)>=0?'+':'')+Number(v).toFixed(2):'—';
+ const pTot=el('span',`Total ΔE: ${fmtE(sum.total_energy)} kcal/mol`,'ade-pill '+(Number(sum.total_energy)<0?'is-good':'is-bad'));
+ pills.append(
+  pTot,
+  el('span',`vdW: ${fmtE(sum.total_vdw)}`,'ade-pill'),
+  el('span',`Elec: ${fmtE(sum.total_electrostatic)}`,'ade-pill'),
+  el('span',`H-Bond: ${fmtE(sum.total_hbond)} (${sum.n_hbonds||0})`,'ade-pill'),
+  el('span',`Hydrophobic: ${fmtE(sum.total_hydrophobic)} (${sum.n_hydrophobic||0})`,'ade-pill')
+ );
+ wrap.append(pills);
+
+ // Top stabilizing & destabilizing bar chart
+ if(resList.length){
+  const topStab=resList.filter(r=>Number(r.total_energy)<0).slice(0,8);
+  const topDestab=resList.filter(r=>Number(r.total_energy)>0).slice(-3).reverse();
+  const featured=[...topStab,...topDestab];
+  const maxAbs=Math.max(0.1,...featured.map(r=>Math.abs(Number(r.total_energy)||0)));
+  const bars=el('div');bars.className='ade-bars';
+  bars.append(el('small','Top energy-contributing pocket residues (click to focus in 3D/2D)','muted'));
+  for(const r of featured){
+   const val=Number(r.total_energy)||0;
+   const row=el('div');row.className='ade-bar-row';
+   const focusSpec=_normAdeResidueForFocus(r);
+   row.title=`Click to focus ${focusSpec} in 3D/2D`;
+   row.onclick=()=>{_clearInteractionsMode();setFocusedProlifResidue(focusSpec,{switchToSplit:true,force:true});};
+   const lbl=el('span',r.residue_id||focusSpec);lbl.style.fontWeight='600';
+   const track=el('div');track.className='ade-bar-track';
+   const fill=el('div');fill.className='ade-bar-fill '+(val<0?'is-stab':'is-destab');
+   fill.style.width=Math.max(4,Math.min(100,(Math.abs(val)/maxAbs)*100)).toFixed(1)+'%';
+   track.append(fill);
+   const num=el('span',fmtE(val),'ade-num '+(val<0?'ade-stab':'ade-destab'));
+   row.append(lbl,track,num);
+   bars.append(row);
+  }
+  wrap.append(bars);
+ }
+
+ // Full residue energy table
+ const tbl=document.createElement('table');tbl.className='int-table';
+ const thead=document.createElement('thead');
+ const htr=document.createElement('tr');
+ for(const h of ['Residue','Total (kcal/mol)','vdW','Elec','H-Bond','Hydrophobic','Contacts','ProLIF Match']){
+  htr.append(el('th',h));
+ }
+ thead.append(htr);tbl.append(thead);
+ const tbody=document.createElement('tbody');
+ for(const r of resList){
+  const tr=document.createElement('tr');
+  const focusSpec=_normAdeResidueForFocus(r);
+  tr.dataset.residue=focusSpec;
+  const val=Number(r.total_energy)||0;
+  const normKey=`${r.residue_name||''}${r.residue_number||''}${r.chain||''}`.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const pMatch=prolifMap.get(normKey);
+  const tdRes=el('td',r.residue_id||focusSpec);tdRes.style.fontWeight='600';
+  const tdTot=el('td',fmtE(val),'ade-num '+(val<0?'ade-stab':'ade-destab'));
+  tr.append(
+   tdRes,tdTot,
+   el('td',fmtE(r.vdw_energy),'ade-num'),
+   el('td',fmtE(r.electrostatic_energy),'ade-num'),
+   el('td',fmtE(r.hbond_energy),'ade-num'),
+   el('td',fmtE(r.hydrophobic_energy),'ade-num'),
+   el('td',String(r.n_contacts??0),'ade-num'),
+   el('td',pMatch?Array.from(pMatch).join(', '):'—','muted')
+  );
+  tbody.append(tr);
+ }
+ tbl.append(tbody);
+ wrap.append(tbl);
+
+ // Collapsible per-ligand-atom attribution
+ if(atomList.length){
+  const det=document.createElement('details');det.className='ade-atoms-details';
+  det.append(el('summary',`Per-Ligand-Atom Attribution (${atomList.length} atoms)`));
+  const atbl=document.createElement('table');atbl.className='int-table';atbl.style.marginTop='6px';
+  const athead=document.createElement('thead');const ahtr=document.createElement('tr');
+  for(const h of ['Atom','Elem','Total (kcal/mol)','vdW','Elec','H-Bond','Hydrophobic','Contacts'])ahtr.append(el('th',h));
+  athead.append(ahtr);atbl.append(athead);
+  const atbody=document.createElement('tbody');
+  for(const a of atomList.slice(0,25)){
+   const atr=document.createElement('tr');
+   const av=Number(a.total_energy)||0;
+   atr.append(
+    el('td',String(a.atom_name||('#'+a.atom_index))),
+    el('td',String(a.element||'')),
+    el('td',fmtE(av),'ade-num '+(av<0?'ade-stab':'ade-destab')),
+    el('td',fmtE(a.vdw_energy),'ade-num'),
+    el('td',fmtE(a.electrostatic_energy),'ade-num'),
+    el('td',fmtE(a.hbond_energy),'ade-num'),
+    el('td',fmtE(a.hydrophobic_energy),'ade-num'),
+    el('td',String(a.n_contacts??0),'ade-num')
+   );
+   atbody.append(atr);
+  }
+  atbl.append(atbody);det.append(atbl);wrap.append(det);
+ }
+ panel.append(wrap);
+}
+
+function _getActivePoseTelemetryBadges(){
+ const out=[];
+ try{
+  const rows=Array.isArray(p?.results)?p.results:[];
+  if(!rows.length)return out;
+  const activePose=typeof getActivePoseExportRecord==='function'?getActivePoseExportRecord(p):null;
+  const poseNum=activePose?.poseNumber||1;
+  const fileId=activePose?.file?.id||'';
+  const fileName=String(activePose?.file?.name||'');
+  const match=rows.find(r=>
+   (fileId&&r.fileId===fileId&&(Number(r.pose||r.poseNumber||r.rank)===poseNum))
+   ||(fileName&&String(r.sourceFile||r.file||'')===fileName&&(Number(r.pose||r.poseNumber||r.rank)===poseNum))
+  )||rows.find(r=>Number(r.pose||r.poseNumber||r.rank)===poseNum)||null;
+  if(!match)return out;
+  const aff=match.affinity??match.vina_affinity??match.minimizedAffinity;
+  if(Number.isFinite(Number(aff)))out.push({text:`Affinity ${Number(aff).toFixed(2)}`,status:'info',title:'Empirical binding affinity (kcal/mol)'});
+  const cnn=match.cnn_score??match.cnnscore??match.CNNscore;
+  if(Number.isFinite(Number(cnn)))out.push({text:`CNN ${Number(cnn).toFixed(2)}`,status:Number(cnn)>=0.7?'pass':'info',title:'GNINA CNN pose score (0–1)'});
+  const le=match.le??match.ligand_efficiency;
+  if(Number.isFinite(Number(le)))out.push({text:`LE ${Number(le).toFixed(2)}`,status:'info',title:'Ligand Efficiency (kcal/mol per heavy atom)'});
+  const rg=match.rank_gap??match.rankGap;
+  if(Number.isFinite(Number(rg))&&Number(rg)!==0)out.push({text:`Rank Δ ${Number(rg)>0?'+':''}${Number(rg)}`,status:Math.abs(Number(rg))>=5?'warn':'info',title:'Vina vs. CNN rank gap'});
+ }catch{}
+ return out;
+}
+
 function _renderPoseQcBar(data,opts={}){
  const bar=$('poseQcBar');
  if(!bar)return;
@@ -6703,7 +7026,7 @@ function _renderPoseQcBar(data,opts={}){
   const retry=el('button','Retry');retry.type='button';retry.onclick=()=>runPoseQcAnalysis({force:true});
   bar.append(b,retry);bar.hidden=false;return;
  }
- const badges=formatPoseQcBadges(data);
+ const badges=[..._getActivePoseTelemetryBadges(),...formatPoseQcBadges(data)];
  if(!badges.length){bar.hidden=true;return;}
  for(const item of badges){
   const sp=el('span',item.text);

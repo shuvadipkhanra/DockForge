@@ -112,10 +112,16 @@ def _mol2_to_pdb(mol2_text: str, pose_index: int = 1, resname: str = "LIG") -> s
     return "\n".join(pdb_lines) + "\n"
 
 
-def _prepare_ligand_file(tmp_dir: Path, ligand_data: str, ligand_ext: str, pose_index: int) -> Path:
+def _safe_stem(name: str, fallback: str) -> str:
+    raw = Path(str(name or "")).stem
+    clean = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in raw).strip("._-")
+    return (clean[:48] or fallback)
+
+
+def _prepare_ligand_file(tmp_dir: Path, ligand_data: str, ligand_ext: str, pose_index: int, stem: str = "ligand") -> Path:
     ext = (ligand_ext or "sdf").lower().lstrip(".")
     if ext in ("pdb", "pdbqt"):
-        out = tmp_dir / f"ligand.{ext}"
+        out = tmp_dir / f"{stem}.{ext}"
         out.write_text(ligand_data, encoding="utf-8")
         return out
     if ext == "mol2":
@@ -123,7 +129,7 @@ def _prepare_ligand_file(tmp_dir: Path, ligand_data: str, ligand_ext: str, pose_
     else:
         block = _extract_sdf_block(ligand_data, pose_index=pose_index)
         pdb_text = _sdf_v2000_to_pdb(block)
-    out = tmp_dir / "ligand.pdb"
+    out = tmp_dir / f"{stem}.pdb"
     out.write_text(pdb_text, encoding="utf-8")
     return out
 
@@ -145,10 +151,14 @@ def run_atomdock_explain(payload: dict) -> dict:
 
     with tempfile.TemporaryDirectory(prefix="dockforge_ade_") as td:
         tmp = Path(td)
+        rec_stem = _safe_stem(payload.get("receptor_name"), "receptor")
+        lig_stem = _safe_stem(payload.get("ligand_name"), "ligand")
+        if lig_stem == rec_stem:
+            lig_stem = f"{lig_stem}_lig"
         rec_ext = "pdbqt" if "ROOT" in rec_text or "TORSDOF" in rec_text else "pdb"
-        rec_path = tmp / f"receptor.{rec_ext}"
+        rec_path = tmp / f"{rec_stem}.{rec_ext}"
         rec_path.write_text(rec_text, encoding="utf-8")
-        lig_path = _prepare_ligand_file(tmp, lig_text, lig_ext, pose_index)
+        lig_path = _prepare_ligand_file(tmp, lig_text, lig_ext, pose_index, stem=lig_stem)
 
         protein = ade.load_protein(str(rec_path))
         ligand = ade.load_ligand(str(lig_path))

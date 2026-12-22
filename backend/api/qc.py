@@ -397,6 +397,8 @@ class AtomDockExplainRequest(BaseModel):
     max_distance: float | None = Field(default=5.0, ge=2.0, le=15.0)
     include_html: bool = Field(default=False)
     title: str = Field(default='DockForge Pose', max_length=160)
+    receptor_name: str = Field(default='receptor', max_length=120)
+    ligand_name: str = Field(default='ligand', max_length=120)
 
 
 def _resolve_atomdock_python() -> str | None:

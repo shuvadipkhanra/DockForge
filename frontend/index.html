@@ -688,10 +688,12 @@ body[data-scientific="true"] #projectWork[data-subsection="pose"] #molSetupReset
 body[data-scientific="true"] #projectWork[data-subsection="docking"] #molQuickBar.is-setup-ready{display:flex!important}
 body[data-scientific="true"] #projectWork[data-subsection="pose"] #viz3dTools:not([hidden]){display:inline-flex!important;align-items:center;gap:5px}
 body[data-scientific="true"] #projectWork[data-subsection="pose"] #viz3dTools #vizCamera{display:none}
+body[data-scientific="true"] #projectWork[data-subsection="pose"] #visualWorkspace:has(#visualPanels[data-mode="interactions"]) #viz3dTools,
+body[data-scientific="true"] #projectWork[data-subsection="pose"] #visualWorkspace:has(#visualPanels[data-mode="2d"]) #viz3dTools{display:none!important}
 .ade-wrap{padding:10px 12px;display:flex;flex-direction:column;gap:10px}
 .ade-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .ade-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.ade-actions select,.ade-actions button{font-size:11.5px;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.ade-actions select,.ade-actions button{font-size:11.5px;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:#fff;cursor:pointer;width:auto;max-width:none}
 .ade-actions button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
 .ade-pills{display:flex;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums}
 .ade-pill{font-size:11.5px;padding:3px 8px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#1e293b}
@@ -6782,6 +6784,8 @@ async function runAtomDockExplain(opts={}){
     max_distance:adeDistanceCutoff,
     include_html:Boolean(opts.includeHtml),
     title:'DockForge — '+ctx.poseLabel,
+    receptor_name:ctx.rec?.name||'receptor',
+    ligand_name:(ctx.poseLabel||'ligand').split(' (Pose')[0],
    }),
   });
   const data=await r.json().catch(()=>({}));
@@ -6851,9 +6855,14 @@ function _renderAtomDockExplainBody(panel,opts={}){
  // Map ProLIF contacts by residue key for cross-reference
  const prolifMap=new Map();
  for(const it of (lastProlifData?.poses?.[0]?.interactions||[])){
-  const key=String(it.residue||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(!prolifMap.has(key))prolifMap.set(key,new Set());
-  prolifMap.get(key).add(it.type);
+  const raw=String(it.residue||'').toUpperCase();
+  const key=raw.replace(/[^A-Z0-9]/g,'');
+  const bare=raw.split('.')[0].replace(/[^A-Z0-9]/g,'');
+  for(const k of [key,bare]){
+   if(!k)continue;
+   if(!prolifMap.has(k))prolifMap.set(k,new Set());
+   prolifMap.get(k).add(it.type);
+  }
  }
 
  const head=el('div');head.className='ade-head';
@@ -6940,7 +6949,8 @@ function _renderAtomDockExplainBody(panel,opts={}){
   tr.dataset.residue=focusSpec;
   const val=Number(r.total_energy)||0;
   const normKey=`${r.residue_name||''}${r.residue_number||''}${r.chain||''}`.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const pMatch=prolifMap.get(normKey);
+  const bareKey=`${r.residue_name||''}${r.residue_number||''}`.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const pMatch=prolifMap.get(normKey)||prolifMap.get(bareKey);
   const tdRes=el('td',r.residue_id||focusSpec);tdRes.style.fontWeight='600';
   const tdTot=el('td',fmtE(val),'ade-num '+(val<0?'ade-stab':'ade-destab'));
   tr.append(

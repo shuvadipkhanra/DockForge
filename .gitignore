@@ -12,3 +12,6 @@ node_modules/
 benchmark_results/
 benchmark_results_full/
 benchmark_results*.log
+
+# Local patch backups
+.backups/

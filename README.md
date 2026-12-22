@@ -1,3 +1,56 @@
+<!-- DOCKFORGE_V1_OVERVIEW -->
+# DockForge (v1.0.0)
+
+**Local-first scientific workstation for molecular docking, bounded auto-calibration, structural quality control, and virtual screening.**
+
+DockForge combines **GNINA** (deep-learning CNN + empirical scoring) and **AutoDock Vina** with **RDKit**, **rdFreeSASA**, **ProLIF**, and **Mol\*** in a reproducible FastAPI + single-page web workspace.
+
+## Key Capabilities
+
+* **Dual-Engine Docking & Consensus:** Run GNINA (CUDA GPU / CPU) and AutoDock Vina with live monitoring, SHA-256 binary provenance, and multi-engine 3D consensus ranking.
+* **4-Rung Re-Docking Auto-Calibration:** Unbiased ETKDGv3 + MMFF94 conformer re-docking against co-crystallized reference ligands with clash/chirality/strain checks, PLIF recovery, and PyMOL (`.pml`) export.
+* **Post-Docking Structural QC:** Automated Ligand Efficiency (`LE`), `CNNvariance`, Vina-vs-CNN `Rank Gap`, MMFF94 conformational strain, `rdFreeSASA` buried surface area, and ProLIF interaction distances/angles with 3D/2D residue focusing.
+* **Enrichment & Correlation Validation:** Built-in ROC-AUC, PR-AUC, EF1/5/10%, discrete Truchon & Bayly (2007) BEDROC, and Spearman/Pearson correlation with bootstrap 95% CIs (`POST /api/v1/qc/enrichment`).
+* **Virtual Screening & Selectivity Matrix:** 3-tier VSW funnel (`HTVS -> SP -> XP`) with RDKit Lipinski/TPSA/PAINS triage and M x N cross-target selectivity heatmaps.
+* **Reproducible Methods Export:** 1-click **Copy Methods** in `Run Config` and full JSON/CSV/SVG/PNG/SDF exports.
+
+## Quick Start (Scientific Mode)
+
+```bash
+git clone <your-repo-url> DockForge
+cd DockForge
+./start_dockforge.sh
+# Open http://127.0.0.1:8000
+```
+
+## 15-Complex Re-Docking Benchmark Summary
+
+Paired evaluation across 15 diverse crystal complexes (`scripts/analyze_benchmark_stats.py`, unbiased ETKDGv3 + MMFF94 starting conformers, <= 2.0 A acceptance cutoff):
+
+| Metric | GNINA (CNN + Empirical) | AutoDock Vina (Empirical) |
+| :--- | :---: | :---: |
+| **Overall Pass Rate (<= 2.0 A, PoseBusters-valid)** | **13/15 (86.7%)** [62.1-96.3%] | **10/15 (66.7%)** [41.7-84.8%] |
+| **Auto-Calibrate Rescued (Rungs 2-4)** | +2 (`1M17`, `1HSG`) | +0 |
+| **Top-1 RMSD Median [IQR] (A)** | **1.045** [0.677-1.305] | **1.189** [0.837-2.996] |
+| **Clash-Free / Chirality-Intact** | 15/15 · 15/15 | 15/15 · 15/15 |
+| **Median Runtime (s)** | 28.1 s | 34.2 s |
+
+* **Paired Top-1 RMSD (Wilcoxon signed-rank, GNINA - Vina):** Median delta = -0.167 A (95% bootstrap CI: [-1.598, -0.013] A), W = 7.0, **p = 0.0012** (10 GNINA wins, 4 ties, 1 Vina win; Cliff's delta = -0.253).
+
+## Running the Test Suite
+
+```bash
+# Backend & scientific metrics (406 pytest tests)
+PYTHONPATH=. ~/miniconda3/envs/gnina-studio/bin/python -m pytest -q
+
+# Frontend UI contract tests (303 Node tests)
+node --test tests/*.cjs
+```
+
+See [`CHANGELOG.md`](CHANGELOG.md) for full release notes and [`CITATION.cff`](CITATION.cff) for citation metadata.
+
+---
+
 # GNINA Studio — GS25A-07 (1.2.1.dev0)
 
 ## General review software qualification — 2026-12-14

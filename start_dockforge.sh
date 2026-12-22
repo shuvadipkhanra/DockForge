@@ -4,7 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 export GNINA_STUDIO_ENGINE_ENABLED="${GNINA_STUDIO_ENGINE_ENABLED:-1}"
-export GNINA_STUDIO_GNINA_PATH="${GNINA_STUDIO_GNINA_PATH:-$(command -v gnina || echo "$HOME/bin/gnina")}"
+if [[ -z "${GNINA_STUDIO_GNINA_PATH:-}" ]]; then
+  if [[ -x "$HOME/bin/gnina-cuda12.sh" ]]; then
+    export GNINA_STUDIO_GNINA_PATH="$HOME/bin/gnina-cuda12.sh"
+  else
+    export GNINA_STUDIO_GNINA_PATH="$(command -v gnina || echo "$HOME/bin/gnina")"
+  fi
+fi
 
 if [[ -f "$GNINA_STUDIO_GNINA_PATH" ]]; then
   export GNINA_STUDIO_GNINA_SHA256="${GNINA_STUDIO_GNINA_SHA256:-$(sha256sum "$GNINA_STUDIO_GNINA_PATH" | awk '{print $1}')}"

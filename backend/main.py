@@ -16,6 +16,7 @@ from backend.api.projects import router as projects_router
 from backend.api.archives import router as archives_router
 from backend.api.imported_records import router as imported_records_router
 from backend.api.project_summary import router as summary_router
+from backend.api.report import router as report_router
 
 from backend.api.review_integrity import router as integrity_router
 
@@ -44,6 +45,7 @@ app.include_router(backup_router, prefix=API_PREFIX)
 app.include_router(archives_router, prefix=API_PREFIX)
 app.include_router(imported_records_router, prefix=API_PREFIX)
 app.include_router(summary_router, prefix=API_PREFIX)
+app.include_router(report_router, prefix=API_PREFIX)
 app.include_router(integrity_router, prefix=API_PREFIX)
 app.include_router(demo_jobs_router, prefix=API_PREFIX)
 app.include_router(engine_jobs_router, prefix=API_PREFIX)
@@ -84,12 +86,13 @@ async def auth_context_middleware(request: Request, call_next):
 
 _CSP_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; "
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; "
     "font-src 'self' data:; "
     "connect-src 'self' blob: data:; "
     "worker-src 'self' blob:; "
+    "child-src 'self' blob:; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'; "

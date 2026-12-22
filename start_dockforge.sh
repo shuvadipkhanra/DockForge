@@ -18,6 +18,7 @@ if [[ -z "${GNINA_STUDIO_PROLIF_PYTHON:-}" ]] && [[ -x "$HOME/miniconda3/envs/do
   export GNINA_STUDIO_PROLIF_PYTHON="$HOME/miniconda3/envs/dockforge-sci/bin/python"
 fi
 
+export DOCKFORGE_AUTH_ENABLED="${DOCKFORGE_AUTH_ENABLED:-1}"
 UVICORN_BIN="${UVICORN_BIN:-$HOME/miniconda3/envs/gnina-studio/bin/uvicorn}"
 if [[ ! -x "$UVICORN_BIN" ]]; then
   UVICORN_BIN="$(command -v uvicorn)"

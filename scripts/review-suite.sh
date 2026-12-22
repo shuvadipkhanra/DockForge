@@ -13,6 +13,7 @@ review_python_tests=(
   tests/test_project_summary.py
   tests/test_projects.py
   tests/test_review_environment.py
+      tests/test_auth_multiuser.py
   tests/test_review_integrity.py
   tests/test_storage_security.py
   tests/test_workspace_persistence.py

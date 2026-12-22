@@ -1,5 +1,13 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from backend.api.auth import router as auth_router
+from backend.auth import (
+    SESSION_COOKIE_NAME,
+    get_auth_store,
+    is_auth_enabled,
+    reset_current_user,
+    set_current_user,
+)
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.config import APP_NAME, APP_VERSION, API_PREFIX, FRONTEND, ROOT
 from backend.api.health import router
@@ -29,6 +37,7 @@ app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
               docs_url=None, redoc_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
 app.include_router(router, prefix=API_PREFIX)
+app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(projects_router, prefix=API_PREFIX)
 app.include_router(workspace_router, prefix=API_PREFIX)
 app.include_router(backup_router, prefix=API_PREFIX)
@@ -46,6 +55,31 @@ app.include_router(engines_router, prefix=API_PREFIX)
 app.include_router(consensus_router, prefix=API_PREFIX)
 app.include_router(copilot_router, prefix=API_PREFIX)
 app.include_router(screening_router, prefix=API_PREFIX)
+
+
+@app.middleware('http')
+async def auth_context_middleware(request: Request, call_next):
+    if not is_auth_enabled():
+        return await call_next(request)
+    path = request.url.path
+    public_prefixes = (
+        f'{API_PREFIX}/auth/',
+        f'{API_PREFIX}/health',
+        '/vendor/',
+    )
+    is_public = (
+        path in ('/', '/favicon.ico')
+        or any(path.startswith(p) for p in public_prefixes)
+    )
+    store = get_auth_store()
+    user = store.resolve_session(request.cookies.get(SESSION_COOKIE_NAME))
+    if not is_public and path.startswith(f'{API_PREFIX}/') and user is None:
+        return JSONResponse(status_code=401, content={'detail': 'Authentication required'})
+    token = set_current_user(user)
+    try:
+        return await call_next(request)
+    finally:
+        reset_current_user(token)
 
 @app.get('/', include_in_schema=False)
 def index():

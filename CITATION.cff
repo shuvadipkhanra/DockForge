@@ -4,7 +4,6 @@ type: software
 title: "DockForge: Local Molecular Docking, Multi-Engine Calibration, and Structural Quality-Control Workbench"
 version: 1.1.0
 date-released: "2026-12-22"
-license: MIT
 repository-code: "https://github.com/shuvadipkhanra/DockForge"
 url: "https://github.com/shuvadipkhanra/DockForge"
 authors:

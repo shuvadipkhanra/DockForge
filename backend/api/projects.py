@@ -51,6 +51,10 @@ def project_id(value):
 
 
 def db_path():
+    from backend.auth import get_current_user
+    user = get_current_user()
+    if user is not None:
+        return user.workspace_dir / 'projects.sqlite3'
     return Path(os.environ.get('GNINA_STUDIO_WORKSPACE', str(ROOT.parent / 'GNINA-Studio-Workspace'))) / 'projects.sqlite3'
 
 

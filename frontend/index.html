@@ -1069,6 +1069,16 @@ document.addEventListener('DOMContentLoaded', () => {
 .df-pm-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:12px;font-weight:600;cursor:pointer;line-height:1.2;margin-left:4px}
 .df-pm-btn:hover{background:#f8fafc;border-color:#94a3b8}
 .df-pm-btn[disabled]{opacity:.5;cursor:not-allowed}
+.df-pm-run-all{padding:7px 11px;border-radius:7px;border:1px solid #0f766e;background:#ffffff;color:#0f766e;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.df-pm-run-all:hover{background:#f0fdfa}
+.df-pm-run-all[disabled]{opacity:.5;cursor:not-allowed}
+.df-pm-thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;width:100%;border-bottom:1px solid #e2e8f0;margin-bottom:8px;flex-shrink:0}
+.df-pm-thumbs[hidden]{display:none!important}
+.df-pm-thumb{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:1.5px solid #cbd5e1;border-radius:7px;background:#fff;cursor:pointer;min-width:92px;max-width:108px;flex:0 0 auto;text-align:center}
+.df-pm-thumb:hover{border-color:#0f766e}
+.df-pm-thumb.is-active{border-color:#0f766e;background:#f0fdfa;box-shadow:0 0 0 2px rgba(15,118,110,.16)}
+.df-pm-thumb img{width:84px;height:54px;object-fit:contain;border-radius:4px;background:#f8fafc}
+.df-pm-thumb span{font-size:10px;font-weight:600;color:#1e293b;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
 .df-pm-backdrop{position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,.52);display:flex;align-items:center;justify-content:center;padding:18px}
 .df-pm-backdrop[hidden]{display:none!important}
 .df-pm-dialog{width:min(1040px,96vw);max-height:92vh;background:#fff;border-radius:12px;border:1px solid #cbd5e1;box-shadow:0 20px 50px rgba(15,23,42,.25);display:flex;flex-direction:column;overflow:hidden;color:#0f172a}
@@ -9863,7 +9873,7 @@ initScreeningControls();
 })();
 
 
-;(function initPandaMapStudio(){
+function initPandaMapStudio(){
  const openBtn=document.getElementById('dfPmBtn');
  const modal=document.getElementById('dfPmModal');
  const closeBtn=document.getElementById('dfPmCloseBtn');
@@ -9879,6 +9889,8 @@ initScreeningControls();
  const fmtSel=document.getElementById('dfPmFormat');
  const titleInp=document.getElementById('dfPmCustomTitle');
  const runBtn=document.getElementById('dfPmRunBtn');
+ const runAllBtn=document.getElementById('dfPmRunAllBtn');
+ const thumbsEl=document.getElementById('dfPmThumbs');
  const dlBtn=document.getElementById('dfPmDownloadBtn');
  const statusEl=document.getElementById('dfPmStatus');
  const emptyEl=document.getElementById('dfPmEmpty');
@@ -9953,6 +9965,165 @@ initScreeningControls();
   modal.hidden=true;
  }
 
+ let pmGalleryKey='';
+ let pmActiveDiagram='';
+
+ function downscalePngForReport(dataUri,maxW=2200){
+  return new Promise((resolve)=>{
+   if(!dataUri||dataUri.length<1800000){resolve(dataUri);return;}
+   const img=new Image();
+   img.onload=()=>{
+    try{
+     const w=img.naturalWidth||img.width;
+     const h=img.naturalHeight||img.height;
+     if(!w||!h||w<=maxW){resolve(dataUri);return;}
+     const scale=maxW/w;
+     const c=document.createElement('canvas');
+     c.width=Math.round(w*scale);
+     c.height=Math.round(h*scale);
+     const ctx=c.getContext('2d');
+     ctx.fillStyle='#ffffff';
+     ctx.fillRect(0,0,c.width,c.height);
+     ctx.drawImage(img,0,0,c.width,c.height);
+     resolve(c.toDataURL('image/png'));
+    }catch{resolve(dataUri);}
+   };
+   img.onerror=()=>resolve(dataUri);
+   img.src=dataUri;
+  });
+ }
+
+ function showGalleryItem(item){
+  if(!item)return;
+  pmActiveDiagram=item.diagram;
+  if(dlBtn){
+   dlBtn.href=item.blobUrl;
+   dlBtn.download=item.filename;
+   dlBtn.hidden=false;
+  }
+  if(item.format==='pdf'){
+   if(previewImg)previewImg.hidden=true;
+   if(emptyEl){
+    emptyEl.hidden=false;
+    emptyEl.innerHTML=`PDF vector figure ready (<strong>${item.filename}</strong>, ${Math.round((item.sizeBytes||0)/1024)} KB). Click <strong>Download</strong> on the left to save or open it.`;
+   }
+  }else{
+   if(emptyEl)emptyEl.hidden=true;
+   if(previewImg){
+    previewImg.src=item.blobUrl;
+    previewImg.hidden=false;
+   }
+  }
+  if(captionEl){
+   if(item.caption){
+    captionEl.textContent=item.caption;
+    captionEl.hidden=false;
+   }else{
+    captionEl.hidden=true;
+   }
+  }
+  renderThumbStrip();
+ }
+
+ function renderThumbStrip(){
+  if(!thumbsEl)return;
+  const list=Array.isArray(window.__dfPandaMapGallery)?window.__dfPandaMapGallery:[];
+  if(!list.length){
+   thumbsEl.hidden=true;
+   thumbsEl.replaceChildren();
+   return;
+  }
+  thumbsEl.hidden=false;
+  thumbsEl.replaceChildren();
+  for(const item of list){
+   const b=document.createElement('button');
+   b.type='button';
+   b.className='df-pm-thumb'+(item.diagram===pmActiveDiagram?' is-active':'');
+   b.title=`${item.label} (${Math.round((item.sizeBytes||0)/1024)} KB)`;
+   if(item.format!=='pdf'){
+    const im=document.createElement('img');
+    im.src=item.blobUrl;
+    im.alt=item.label;
+    b.appendChild(im);
+   }
+   const sp=document.createElement('span');
+   sp.textContent=item.label;
+   b.appendChild(sp);
+   b.addEventListener('click',()=>showGalleryItem(item));
+   thumbsEl.appendChild(b);
+  }
+ }
+
+ async function renderOneDiagram(diagramVal,diagramLabel,rec,lig,poseIndex,fmtOverride){
+  const complexKey=`${rec.name}|${lig.name}|${poseIndex}`;
+  if(pmGalleryKey!==complexKey){
+   if(Array.isArray(window.__dfPandaMapGallery)){
+    for(const old of window.__dfPandaMapGallery){if(old?.blobUrl)URL.revokeObjectURL(old.blobUrl);}
+   }
+   window.__dfPandaMapGallery=[];
+   pmGalleryKey=complexKey;
+  }
+  const fmt=fmtOverride||fmtSel.value;
+  const payload={
+   receptor:{name:rec.name,data_base64:bytesToBase64(new TextEncoder().encode(rec.data))},
+   ligands:{name:lig.name,data_base64:bytesToBase64(new TextEncoder().encode(lig.data))},
+   pose_index:poseIndex,
+   diagram:diagramVal,
+   color_scheme:schemeSel.value,
+   pocket_contour:Boolean(contourChk&&contourChk.checked),
+   journal:journalSel.value,
+   dpi:Number(dpiSel.value)||300,
+   format:fmt,
+  };
+  const customTitle=(titleInp?.value||'').trim();
+  if(customTitle)payload.title=customTitle;
+
+  const r=await fetch('/api/v1/pandamap/render',{
+   method:'POST',
+   cache:'no-store',
+   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+   body:JSON.stringify(payload),
+  });
+  const data=await r.json();
+  if(!r.ok)throw new Error(data?.detail||('HTTP '+r.status));
+
+  const binStr=atob(data.image_base64||'');
+  const bytes=new Uint8Array(binStr.length);
+  for(let i=0;i<binStr.length;i++)bytes[i]=binStr.charCodeAt(i);
+  const blob=new Blob([bytes],{type:data.mime_type||'application/octet-stream'});
+  const blobUrl=URL.createObjectURL(blob);
+  const caption=data.caption||(`PandaMap ${diagramLabel} diagram (${data.dpi||300} DPI, ${data.filename||'figure.'+fmt}).`);
+  const rawUri=(data.format==='png'&&data.image_base64)?('data:image/png;base64,'+data.image_base64):'';
+  const reportDataUri=rawUri?await downscalePngForReport(rawUri,2200):'';
+
+  const entry={
+   diagram:diagramVal,
+   label:diagramLabel,
+   format:data.format||fmt,
+   filename:data.filename||('pandamap_'+diagramVal+'.'+fmt),
+   caption,
+   sizeBytes:data.size_bytes||bytes.length,
+   dpi:data.dpi||payload.dpi,
+   blobUrl,
+   dataUri:rawUri,
+   reportDataUri,
+  };
+  if(rawUri){
+   window.__dfLastPandaMap={dataUri:reportDataUri||rawUri,caption,filename:entry.filename};
+  }
+  const gallery=Array.isArray(window.__dfPandaMapGallery)?window.__dfPandaMapGallery:[];
+  const prevIdx=gallery.findIndex(x=>x.diagram===diagramVal);
+  if(prevIdx>=0){
+   if(gallery[prevIdx]?.blobUrl)URL.revokeObjectURL(gallery[prevIdx].blobUrl);
+   gallery[prevIdx]=entry;
+  }else{
+   gallery.push(entry);
+  }
+  window.__dfPandaMapGallery=gallery;
+  showGalleryItem(entry);
+  return entry;
+ }
+
  async function runRender(){
   const {rec,lig,poseIndex}=resolveActiveComplex();
   if(!rec||!lig){
@@ -9960,77 +10131,57 @@ initScreeningControls();
    return;
   }
   runBtn.disabled=true;
+  if(runAllBtn)runAllBtn.disabled=true;
   if(dlBtn)dlBtn.hidden=true;
-  setStatus(`Rendering PandaMap ${diagramSel.value} diagram for ${lig.name} (Pose ${poseIndex})…`,false);
+  const opt=diagramSel.options[diagramSel.selectedIndex];
+  const label=opt?opt.textContent.trim():diagramSel.value;
+  setStatus(`Rendering PandaMap ${label} for ${lig.name} (Pose ${poseIndex})…`,false);
   try{
-   const payload={
-    receptor:{name:rec.name,data_base64:bytesToBase64(new TextEncoder().encode(rec.data))},
-    ligands:{name:lig.name,data_base64:bytesToBase64(new TextEncoder().encode(lig.data))},
-    pose_index:poseIndex,
-    diagram:diagramSel.value,
-    color_scheme:schemeSel.value,
-    pocket_contour:Boolean(contourChk&&contourChk.checked),
-    journal:journalSel.value,
-    dpi:Number(dpiSel.value)||300,
-    format:fmtSel.value,
-   };
-   const customTitle=(titleInp?.value||'').trim();
-   if(customTitle)payload.title=customTitle;
-
-   const r=await fetch('/api/v1/pandamap/render',{
-    method:'POST',
-    cache:'no-store',
-    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-    body:JSON.stringify(payload),
-   });
-   const data=await r.json();
-   if(!r.ok)throw new Error(data?.detail||('HTTP '+r.status));
-
-   if(data.format==='png'&&data.image_base64){
-    window.__dfLastPandaMap={
-     dataUri:'data:image/png;base64,'+data.image_base64,
-     caption:data.caption||(`PandaMap ${diagramSel.value} diagram (${data.dpi||300} DPI, ${data.filename||'figure.png'}).`),
-     filename:data.filename||'pandamap.png',
-    };
-   }
-   if(pmBlobUrl)URL.revokeObjectURL(pmBlobUrl);
-   const binStr=atob(data.image_base64||'');
-   const bytes=new Uint8Array(binStr.length);
-   for(let i=0;i<binStr.length;i++)bytes[i]=binStr.charCodeAt(i);
-   const blob=new Blob([bytes],{type:data.mime_type||'application/octet-stream'});
-   pmBlobUrl=URL.createObjectURL(blob);
-
-   if(dlBtn){
-    dlBtn.href=pmBlobUrl;
-    dlBtn.download=data.filename||('pandamap.'+payload.format);
-    dlBtn.hidden=false;
-   }
-   if(data.format==='pdf'){
-    if(previewImg)previewImg.hidden=true;
-    if(emptyEl){
-     emptyEl.hidden=false;
-     emptyEl.innerHTML=`PDF vector figure ready (<strong>${data.filename}</strong>, ${Math.round((data.size_bytes||0)/1024)} KB). Click <strong>Download</strong> on the left to save or open it.`;
-    }
-   }else{
-    if(emptyEl)emptyEl.hidden=true;
-    if(previewImg){
-     previewImg.src=pmBlobUrl;
-     previewImg.hidden=false;
-    }
-   }
-   if(captionEl){
-    if(data.caption){
-     captionEl.textContent=data.caption;
-     captionEl.hidden=false;
-    }else{
-     captionEl.hidden=true;
-    }
-   }
-   setStatus(`Rendered ${data.filename} (${Math.round((data.size_bytes||0)/1024)} KB · ${data.dpi} DPI · PandaMap).`,false);
+   const entry=await renderOneDiagram(diagramSel.value,label,rec,lig,poseIndex);
+   const pngCount=(window.__dfPandaMapGallery||[]).filter(x=>x.dataUri).length;
+   const pdfNote=pngCount?` · ${pngCount} figure${pngCount>1?'s':''} queued for PDF Report`:'';
+   setStatus(`Rendered ${entry.filename} (${Math.round((entry.sizeBytes||0)/1024)} KB · ${entry.dpi} DPI${pdfNote}).`,false);
   }catch(err){
    setStatus(err?.message||'PandaMap rendering failed.',true);
   }finally{
    runBtn.disabled=false;
+   if(runAllBtn)runAllBtn.disabled=false;
+  }
+ }
+
+ async function runRenderAll(){
+  const {rec,lig,poseIndex}=resolveActiveComplex();
+  if(!rec||!lig){
+   setStatus('Select both a receptor and a ligand/pose before rendering.',true);
+   return;
+  }
+  const opts=[...diagramSel.options].map(o=>({value:o.value,label:o.textContent.trim()}));
+  runBtn.disabled=true;
+  if(runAllBtn)runAllBtn.disabled=true;
+  const useFmt='png';
+  if(fmtSel&&fmtSel.value!=='png')fmtSel.value='png';
+  let ok=0;
+  const failed=[];
+  try{
+   for(let i=0;i<opts.length;i++){
+    const o=opts[i];
+    setStatus(`Generating all (${i+1}/${opts.length}): ${o.label}…`,false);
+    try{
+     await renderOneDiagram(o.value,o.label,rec,lig,poseIndex,useFmt);
+     ok++;
+    }catch(err){
+     failed.push(`${o.label}: ${err?.message||'failed'}`);
+    }
+   }
+   const pngCount=(window.__dfPandaMapGallery||[]).filter(x=>x.dataUri).length;
+   if(failed.length){
+    setStatus(`Generated ${ok}/${opts.length} styles (${pngCount} queued for PDF Report). Failed: ${failed.join('; ')}`,true);
+   }else{
+    setStatus(`Generated all ${ok}/${opts.length} PandaMap styles · All ${pngCount} figures will be included in the PDF Report.`,false);
+   }
+  }finally{
+   runBtn.disabled=false;
+   if(runAllBtn)runAllBtn.disabled=false;
   }
  }
 
@@ -10040,7 +10191,13 @@ initScreeningControls();
  document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
  diagramSel?.addEventListener('change',syncOptionVisibility);
  runBtn?.addEventListener('click',runRender);
-})();
+ runAllBtn?.addEventListener('click',runRenderAll);
+}
+if(document.readyState==='loading'){
+ document.addEventListener('DOMContentLoaded',initPandaMapStudio,{once:true});
+}else{
+ initPandaMapStudio();
+}
 </script>
 <div id="dfAuthOverlay" class="df-auth-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="dfAuthTitle">
   <canvas id="dfMolCanvas" class="df-mol-canvas" aria-hidden="true"></canvas>
@@ -11176,7 +11333,8 @@ initScreeningControls();
       const includeScreening = Boolean(document.getElementById('dfRepScreening')?.checked);
 
       // PandaMap cached PNG
-      const pmCache = (includePandaMap && window.__dfLastPandaMap && window.__dfLastPandaMap.dataUri) ? window.__dfLastPandaMap : null;
+      const pmGallery = (includePandaMap && Array.isArray(window.__dfPandaMapGallery)) ? window.__dfPandaMapGallery.filter((x) => x && (x.reportDataUri || x.dataUri)) : [];
+      const pmCache = (includePandaMap && window.__dfLastPandaMap && window.__dfLastPandaMap.dataUri) ? window.__dfLastPandaMap : (pmGallery[0] ? { dataUri: pmGallery[0].reportDataUri || pmGallery[0].dataUri, caption: pmGallery[0].caption } : null);
 
       const usePymolRay = Boolean(document.getElementById('dfRepPymolRay')?.checked);
       let pymolRec = null, pymolLig = null, pymolRef = null;
@@ -11290,6 +11448,7 @@ initScreeningControls();
         figure_2d_b64: fig2d,
         pandamap_b64: pmCache ? pmCache.dataUri : null,
         pandamap_caption: pmCache ? pmCache.caption : '',
+        pandamap_figures: pmGallery.map((x) => ({ diagram: x.diagram, label: x.label, filename: x.filename, caption: x.caption, data_base64: x.reportDataUri || x.dataUri })),
         superimpose_3d_b64: superimposeSnap,
         use_pymol_superimpose: Boolean(usePymolRay && pymolLig && pymolRef),
         pymol_receptor_data: (usePymolRay && pymolRec) ? pymolRec.data : null,
@@ -11459,13 +11618,15 @@ initScreeningControls();
      <label for="dfPmCustomTitle">Figure title (optional)</label>
      <input id="dfPmCustomTitle" type="text" maxlength="120" placeholder="Auto-generated from ligand & pose">
     </div>
-    <div class="df-pm-actions">
+    <div class="df-pm-actions" style="flex-wrap:wrap">
      <button id="dfPmRunBtn" type="button" class="df-pm-run">Render Figure</button>
+     <button id="dfPmRunAllBtn" type="button" class="df-pm-run-all" title="Render all 7 PandaMap styles sequentially and queue all PNGs for the PDF report">Generate All (7)</button>
      <a id="dfPmDownloadBtn" class="df-pm-dl" href="#" download hidden>Download</a>
     </div>
     <div id="dfPmStatus" class="df-pm-status" role="status" aria-live="polite">Ready. Contacts use PandaMap crystallographic cutoffs (distinct from ProLIF 2.2.1).</div>
    </div>
    <div class="df-pm-stage">
+    <div id="dfPmThumbs" class="df-pm-thumbs" hidden aria-label="Rendered PandaMap figures"></div>
     <div id="dfPmEmpty" class="df-pm-empty">Choose a diagram preset on the left and click <strong>Render Figure</strong> to generate a publication-ready PandaMap diagram for the currently selected receptor and pose.</div>
     <img id="dfPmPreviewImg" class="df-pm-preview" alt="PandaMap figure preview" hidden>
     <div id="dfPmCaption" class="df-pm-caption" hidden></div>

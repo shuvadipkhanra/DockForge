@@ -151,3 +151,38 @@ def test_full_multimodule_report_pdf():
     assert r.status_code == 200, r.text
     assert r.content.startswith(b'%PDF-')
     assert len(r.content) > 50000
+
+
+def test_multifigure_pandamap_report_pdf_and_zip():
+    import base64
+    import io
+    import zipfile
+    from PIL import Image
+
+    def _png_b64(rgb: tuple[int, int, int]) -> str:
+        buf = io.BytesIO()
+        Image.new('RGB', (160, 100), rgb).save(buf, format='PNG')
+        return base64.b64encode(buf.getvalue()).decode('ascii')
+
+    client = TestClient(app, base_url='http://127.0.0.1:8000')
+    headers = {'X-Studio-Request': 'review-project'}
+    payload = {
+        'format': 'pdf',
+        'project_name': 'PandaMap Multi-Figure Test',
+        'rows': [
+            {'rank': 1, 'ligand': 'demo_lig', 'pose': 'pose_1', 'affinity': -8.4, 'cnn_score': 0.85, 'cnn_affinity': 7.1, 'le': 0.35, 'rmsd': 1.1},
+        ],
+        'include_pandamap': True,
+        'pandamap_figures': [
+            {'diagram': 'modern', 'label': 'Modern 2D', 'caption': 'PandaMap Modern 2D test caption.', 'data_base64': _png_b64((15, 118, 110))},
+            {'diagram': 'atlas', 'label': 'Pocket Atlas Blueprint', 'caption': 'PandaMap Pocket Atlas test caption.', 'data_base64': _png_b64((152, 96, 33))},
+        ],
+    }
+    r_pdf = client.post('/api/v1/report/generate', headers=headers, json=payload)
+    assert r_pdf.status_code == 200 and r_pdf.content.startswith(b'%PDF')
+    r_zip = client.post('/api/v1/report/generate', headers=headers, json={**payload, 'format': 'bundle_zip'})
+    assert r_zip.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r_zip.content)) as zf:
+        names = set(zf.namelist())
+        assert any(n.endswith('Fig2b_PandaMap_01_modern.png') for n in names), names
+        assert any(n.endswith('Fig2b_PandaMap_02_atlas.png') for n in names), names

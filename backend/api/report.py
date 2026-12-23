@@ -175,6 +175,7 @@ class ReportRequest(BaseModel):
     figure_2d_b64: str | None = None
     pandamap_b64: str | None = None
     pandamap_caption: str = Field(default='', max_length=400)
+    pandamap_figures: list[dict[str, Any]] = Field(default_factory=list)
     superimpose_3d_b64: str | None = None
     use_pymol_superimpose: bool = False
     pymol_receptor_data: str | None = None
@@ -924,7 +925,23 @@ def _build_pdf(
     if 'Fig2_2D_Diagram.png' in figures:
         add_figure(figures['Fig2_2D_Diagram.png'], 'Recorded 2D interaction diagram exported from DockForge (computational contacts; not experimentally verified).')
 
-    if 'Fig2b_PandaMap_Diagram.png' in figures:
+    pm_multi_keys = [k for k in figures if k.startswith('Fig2b_PandaMap_') and k != 'Fig2b_PandaMap_Diagram.png']
+    if pm_multi_keys:
+        if len(pm_multi_keys) > 1:
+            story.append(next_sec('PandaMap Publication Figures'))
+        pm_meta = {
+            f"Fig2b_PandaMap_{idx:02d}_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(item.get('diagram') or f'fig{idx}')).strip('_') or f'fig{idx}'}.png": item
+            for idx, item in enumerate(req.pandamap_figures[:12], start=1)
+            if isinstance(item, dict)
+        }
+        for k in pm_multi_keys:
+            meta = pm_meta.get(k) or {}
+            cap = str(meta.get('caption') or '').strip()
+            if not cap:
+                lbl = str(meta.get('label') or meta.get('diagram') or 'Publication').strip()
+                cap = f'PandaMap {lbl} interaction diagram (separate cutoff model from ProLIF).'
+            add_figure(figures[k], cap)
+    elif 'Fig2b_PandaMap_Diagram.png' in figures:
         pm_cap = req.pandamap_caption.strip() or 'Publication-grade 2D/pocket interaction diagram rendered via PandaMap (separate cutoff model from ProLIF).'
         add_figure(figures['Fig2b_PandaMap_Diagram.png'], pm_cap)
 
@@ -1360,10 +1377,22 @@ def generate_report(req: ReportRequest, request: Request):
             img_sup = _decode_png_b64(req.superimpose_3d_b64, auto_trim=True)
             if img_sup:
                 figures['Fig1b_3D_Superimpose.png'] = img_sup
-    if req.include_pandamap and req.pandamap_b64:
-        img_pm = _decode_png_b64(req.pandamap_b64, auto_trim=False)
-        if img_pm:
-            figures['Fig2b_PandaMap_Diagram.png'] = img_pm
+    if req.include_pandamap:
+        pm_loaded = 0
+        if req.pandamap_figures:
+            for idx, item in enumerate(req.pandamap_figures[:12], start=1):
+                if not isinstance(item, dict):
+                    continue
+                raw_b64 = item.get('data_base64') or item.get('dataUri') or item.get('image_base64')
+                img_pm = _decode_png_b64(raw_b64, auto_trim=False) if isinstance(raw_b64, str) else None
+                if img_pm:
+                    safe_diag = re.sub(r'[^A-Za-z0-9_-]+', '_', str(item.get('diagram') or f'fig{idx}')).strip('_') or f'fig{idx}'
+                    figures[f'Fig2b_PandaMap_{idx:02d}_{safe_diag}.png'] = img_pm
+                    pm_loaded += 1
+        if pm_loaded == 0 and req.pandamap_b64:
+            img_pm = _decode_png_b64(req.pandamap_b64, auto_trim=False)
+            if img_pm:
+                figures['Fig2b_PandaMap_Diagram.png'] = img_pm
     if req.include_plots:
         p1 = _make_pose_profile_plot(rows, theme['primary'], theme['secondary'])
         if p1:

@@ -92,7 +92,20 @@ def _load_ligands(path: Path, pose_index: int | None = None):
         parts = text.split(marker)
         blocks = [marker + part for part in parts[1:] if part.strip()]
         for idx, blk in enumerate(blocks, start=1):
-            m = Chem.MolFromMol2Block(blk, removeHs=False)
+            m = Chem.MolFromMol2Block(blk, sanitize=True, removeHs=False)
+            if m is None:
+                m = Chem.MolFromMol2Block(blk, sanitize=False, removeHs=False)
+                if m is not None:
+                    try:
+                        m.UpdatePropertyCache(strict=False)
+                        Chem.SanitizeMol(
+                            m,
+                            sanitizeOps=Chem.SanitizeFlags.SANITIZE_ALL
+                            ^ Chem.SanitizeFlags.SANITIZE_PROPERTIES
+                            ^ Chem.SanitizeFlags.SANITIZE_KEKULIZE,
+                        )
+                    except Exception:
+                        pass
             if m is None:
                 continue
             name = m.GetProp('_Name').strip() if m.HasProp('_Name') and m.GetProp('_Name').strip() else f'Pose_{idx}'
@@ -104,12 +117,12 @@ def _load_ligands(path: Path, pose_index: int | None = None):
     else:
         raise ValueError(f'Unsupported ligand format for ProLIF: {path.name}')
 
+    if not mols:
+        raise ValueError(f'No valid ligand poses could be parsed from {path.name}')
     if pose_index is not None:
         mols = [item for item in mols if item[0] == pose_index]
         if not mols:
             raise ValueError(f'Requested pose_index {pose_index} not found')
-    if not mols:
-        raise ValueError('No valid ligand poses could be parsed')
     return mols
 
 

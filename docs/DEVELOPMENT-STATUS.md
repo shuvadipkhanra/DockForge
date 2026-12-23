@@ -12,7 +12,7 @@ The GS25A-07 / `1.2.1.dev0` label below is the retained development identity, no
 
 ## Historical development records (not current acceptance instructions)
 
-**Current build: GS25A-07 / v1.2.1.dev0 — proposed development identity, pending owner approval; review-mode software qualification only. No release or scientific qualification is implied.**
+**Current build: GS25A-07 / v1.3.0.dev0 — proposed development identity, pending owner approval; review-mode software qualification only. No release or scientific qualification is implied.**
 
 ## GS25A-07 — Current candidate contract
 

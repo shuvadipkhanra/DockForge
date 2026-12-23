@@ -178,17 +178,17 @@ def test_aud06_release_identity():
     import tomllib
     root = Path(__file__).resolve().parents[1]
     page = req('GET','/').text
-    assert APP_VERSION == '1.2.1'
+    assert APP_VERSION == '1.3.0'
     assert tomllib.loads((root/'pyproject.toml').read_text())['project']['version'] == APP_VERSION
     assert req('GET','/openapi.json').json()['info']['version'] == APP_VERSION
-    assert '<title>DockForge · GS25A-07 · 1.2.1' in page
-    assert 'GS25A-07 · 1.2.1 · Visualization workspace' in page
+    assert '<title>DockForge · GS25A-07 · 1.3.0' in page
+    assert 'GS25A-07 · 1.3.0 · Visualization workspace' in page
 
 
 def test_aud07_document_versions():
     root = Path(__file__).resolve().parents[1]
     for name in ('README.md','PROJECT-GOALS.md','docs/API.md','docs/ARCHITECTURE.md','docs/TESTING.md','docs/DEVELOPMENT-STATUS.md','docs/AMBERFLOW-INTEGRATION.md'):
-        assert '**Current build: GS25A-07 / v1.2.1' in (root/name).read_text(), name
+        assert '**Current build: GS25A-07 / v1.3.0' in (root/name).read_text(), name
 
 
 def test_aud09_status_reconciliation():

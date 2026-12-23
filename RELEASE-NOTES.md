@@ -1,4 +1,13 @@
-# DockForge — v1.2.1 (GS25A-07)
+# DockForge — v1.3.0 (GS25A-07)
+
+## Highlights in v1.3.0
+- **PandaMap Figure Studio (Pose View):** Isolated `dockforge-sci` bridge supporting all 7 diagram presets (`modern`, `pub_figure`, `classic`, `3d`, `chord`, `section`, `atlas`) plus **Generate All (7)** batch rendering and thumbnail gallery.
+- **Multi-Module Maestro-Style PDF & ZIP Reports:** Embedded multi-figure PandaMap sections, optional 300 DPI headless PyMOL ray-traced 3D superimposition (with Mol* fallback), Pose/Input QC, AtomDockExplain, Calibration & Enrichment, Multi-Engine Consensus, VSW Screening, and privacy redaction.
+- **ProLIF Worker Robustness:** Added MOL2 sanitization fallback for strict Tripos valence/aromaticity edge cases.
+
+---
+
+## Previous Build — v1.2.1 (GS25A-07)
 
 **Development candidate only — owner version approval pending.** See `docs/GS25A-07-QUALIFICATION.md` for current evidence and acceptance commands. Use a disposable source copy and `bash scripts/check.sh` in the dedicated environment; strict `bash scripts/qualify.sh` remains blocked until source freeze and manifest regeneration. No dependency changes, permanent installation, data migration or scientific qualification are authorized by this milestone.
 

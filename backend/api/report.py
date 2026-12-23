@@ -715,6 +715,16 @@ class _NumberedCanvas(rl_canvas.Canvas):
         self.restoreState()
 
 
+
+def _fill_blank_cells(rows):
+    out = []
+    for r_i, row in enumerate(rows):
+        if r_i == 0:
+            out.append(row)
+        else:
+            out.append(['-' if (c is None or (isinstance(c, str) and not c.strip())) else c for c in row])
+    return out
+
 def _build_pdf(
     req: ReportRequest,
     user_display: str,
@@ -835,7 +845,7 @@ def _build_pdf(
             [P('Application Version', st_cell_b), P(f'DockForge v{APP_VERSION} (Schema {REPORT_SCHEMA_VERSION})')],
             [P('Validation Status', st_cell_b), P('Not independently established')],
         ]
-        t_cov = Table(cover_meta, colWidths=[content_w * 0.30, content_w * 0.70])
+        t_cov = Table(_fill_blank_cells(cover_meta), colWidths=[content_w * 0.30, content_w * 0.70])
         t_cov.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (0, -1), c_alt),
             ('GRID', (0, 0), (-1, -1), 0.5, c_border),
@@ -902,7 +912,7 @@ def _build_pdf(
         ]
         if contact_label:
             summary_rows.append([P('Contact', st_cell_b), P(contact_label), P('Workspace Mode', st_cell_b), P(req.mode)])
-        t_sum = Table(summary_rows, colWidths=[content_w * 0.20, content_w * 0.32, content_w * 0.23, content_w * 0.25])
+        t_sum = Table(_fill_blank_cells(summary_rows), colWidths=[content_w * 0.20, content_w * 0.32, content_w * 0.23, content_w * 0.25])
         t_sum.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (0, -1), c_alt),
             ('BACKGROUND', (2, 0), (2, -1), c_alt),
@@ -927,6 +937,7 @@ def _build_pdf(
 
     pm_multi_keys = [k for k in figures if k.startswith('Fig2b_PandaMap_') and k != 'Fig2b_PandaMap_Diagram.png']
     if pm_multi_keys:
+        sec_start = len(story)
         if len(pm_multi_keys) > 1:
             story.append(next_sec('PandaMap Publication Figures'))
         pm_meta = {
@@ -934,13 +945,17 @@ def _build_pdf(
             for idx, item in enumerate(req.pandamap_figures[:12], start=1)
             if isinstance(item, dict)
         }
-        for k in pm_multi_keys:
+        for idx_k, k in enumerate(pm_multi_keys):
             meta = pm_meta.get(k) or {}
             cap = str(meta.get('caption') or '').strip()
             if not cap:
-                lbl = str(meta.get('label') or meta.get('diagram') or 'Publication').strip()
+                lbl = re.sub(r'\s+diagram$', '', str(meta.get('label') or meta.get('diagram') or 'Publication').strip(), flags=re.I)
                 cap = f'PandaMap {lbl} interaction diagram (separate cutoff model from ProLIF).'
             add_figure(figures[k], cap)
+            if idx_k == 0 and len(pm_multi_keys) > 1 and len(story) > sec_start:
+                grouped = story[sec_start:]
+                del story[sec_start:]
+                story.append(KeepTogether(grouped))
     elif 'Fig2b_PandaMap_Diagram.png' in figures:
         pm_cap = req.pandamap_caption.strip() or 'Publication-grade 2D/pocket interaction diagram rendered via PandaMap (separate cutoff model from ProLIF).'
         add_figure(figures['Fig2b_PandaMap_Diagram.png'], pm_cap)
@@ -970,7 +985,7 @@ def _build_pdf(
                     P(f"{r['rmsd']:.2f}" if r['rmsd'] is not None else '—', st_cell_r),
                 ])
             col_w = [content_w * f for f in (0.06, 0.36, 0.13, 0.12, 0.11, 0.10, 0.12)]
-            t_poses = Table(pose_data, colWidths=col_w, repeatRows=1)
+            t_poses = Table(_fill_blank_cells(pose_data), colWidths=col_w, repeatRows=1)
             t_poses.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('BACKGROUND', (0, 1), (-1, 1), c_tint),
@@ -998,7 +1013,7 @@ def _build_pdf(
         story.append(next_sec('Recorded Protein–Ligand Interaction Profile (ProLIF)'))
         c_hdr = [TH('Residue'), TH('Interaction Type'), TH('Distance (Å)', right=True), TH('Pose', right=True)]
         c_data = [c_hdr] + [[P(c['residue']), P(c['interaction']), P(c['distance'], st_cell_r), P(c['pose'], st_cell_r)] for c in contacts[:40]]
-        t_c = Table(c_data, colWidths=[content_w * 0.28, content_w * 0.38, content_w * 0.18, content_w * 0.16], repeatRows=1)
+        t_c = Table(_fill_blank_cells(c_data), colWidths=[content_w * 0.28, content_w * 0.38, content_w * 0.18, content_w * 0.16], repeatRows=1)
         t_c.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1045,7 +1060,7 @@ def _build_pdf(
             if isinstance(warns, list) and warns:
                 qc_rows.append([P('Recorded Warnings', st_cell_b), P('; '.join(_redact_paths(str(w)) for w in warns[:8]))])
             if len(qc_rows) > 1:
-                t_qc = Table(qc_rows, colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
+                t_qc = Table(_fill_blank_cells(qc_rows), colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
                 t_qc.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                     ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1094,7 +1109,7 @@ def _build_pdf(
                     P(f'{e_el:+.2f}' if e_el is not None else '—', st_cell_r),
                     P(f'{e_hb:+.2f}' if e_hb is not None else '—', st_cell_r),
                 ])
-            t_ade = Table(ade_rows, colWidths=[content_w * 0.28, content_w * 0.18, content_w * 0.18, content_w * 0.18, content_w * 0.18], repeatRows=1)
+            t_ade = Table(_fill_blank_cells(ade_rows), colWidths=[content_w * 0.28, content_w * 0.18, content_w * 0.18, content_w * 0.18, content_w * 0.18], repeatRows=1)
             t_ade.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1135,7 +1150,7 @@ def _build_pdf(
                     P(padded[0], st_cell_b), P(padded[1]), P(padded[2], st_cell_r), P(padded[3], st_cell_r),
                     P(padded[4]), P(padded[7]), P(padded[8]), P(padded[9], st_cell_b),
                 ])
-            t_cal = Table(cal_data, colWidths=[content_w * f for f in (0.10, 0.21, 0.10, 0.10, 0.11, 0.09, 0.17, 0.12)], repeatRows=1)
+            t_cal = Table(_fill_blank_cells(cal_data), colWidths=[content_w * f for f in (0.10, 0.21, 0.10, 0.10, 0.11, 0.09, 0.17, 0.12)], repeatRows=1)
             t_cal.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1178,7 +1193,7 @@ def _build_pdf(
             [P('RRF Consensus Score', st_cell_b), P(f"{_to_float(rec.get('rrf_score')):.4f}" if _to_float(rec.get('rrf_score')) is not None else '—')],
             [P('Stage 0 QC Status', st_cell_b), P('PASS' if rec.get('qc_pass') else 'WARNING / NOT VERIFIED')],
         ]
-        t_con = Table(c_rows, colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
+        t_con = Table(_fill_blank_cells(c_rows), colWidths=[content_w * 0.34, content_w * 0.66], repeatRows=1)
         t_con.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1205,7 +1220,7 @@ def _build_pdf(
             for h in hits[:15]:
                 padded = list(h) + ['—'] * max(0, 10 - len(h))
                 v_rows.append([P(padded[0], st_cell_r), P(padded[1]), P(padded[3]), P(padded[4]), P(padded[5], st_cell_r), P(padded[6], st_cell_r), P(padded[7], st_cell_r), P(padded[8], st_cell_r)])
-            t_vsw = Table(v_rows, colWidths=[content_w * f for f in (0.06, 0.26, 0.12, 0.12, 0.11, 0.11, 0.11, 0.11)], repeatRows=1)
+            t_vsw = Table(_fill_blank_cells(v_rows), colWidths=[content_w * f for f in (0.06, 0.26, 0.12, 0.12, 0.11, 0.11, 0.11, 0.11)], repeatRows=1)
             t_vsw.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1224,7 +1239,7 @@ def _build_pdf(
                 k1, v1 = cfg_items[i]
                 k2, v2 = cfg_items[i + 1] if i + 1 < len(cfg_items) else ('', '')
                 cfg_data.append([P(k1, st_cell_b), P(_redact_paths(str(v1))), P(k2, st_cell_b) if k2 else P(''), P(_redact_paths(str(v2))) if k2 else P('')])
-            t_cfg = Table(cfg_data, colWidths=[content_w * 0.24, content_w * 0.26, content_w * 0.24, content_w * 0.26], repeatRows=1)
+            t_cfg = Table(_fill_blank_cells(cfg_data), colWidths=[content_w * 0.24, content_w * 0.26, content_w * 0.24, content_w * 0.26], repeatRows=1)
             t_cfg.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1251,7 +1266,7 @@ def _build_pdf(
             sz = f.get('size')
             sz_str = f'{int(sz):,} B' if isinstance(sz, (int, float)) else '—'
             f_data.append([P(f.get('role', '—')), P(Path(str(f.get('name', '—'))).name), P(sz_str, st_cell_r)])
-        t_f = Table(f_data, colWidths=[content_w * 0.20, content_w * 0.60, content_w * 0.20], repeatRows=1)
+        t_f = Table(_fill_blank_cells(f_data), colWidths=[content_w * 0.20, content_w * 0.60, content_w * 0.20], repeatRows=1)
         t_f.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1281,7 +1296,7 @@ def _build_pdf(
             g_rows.append([P('RRF Consensus', st_cell_b), P('Reciprocal Rank Fusion score combining rankings across multiple docking engines (e.g., GNINA and Vina).')])
         if req.include_screening and req.vsw_summary:
             g_rows.append([P('VSW (HTVS / SP / XP)', st_cell_b), P('Multi-tier Virtual Screening Workflow progressing from fast triage to high-precision docking.')])
-        t_g = Table(g_rows, colWidths=[content_w * 0.24, content_w * 0.76], repeatRows=1)
+        t_g = Table(_fill_blank_cells(g_rows), colWidths=[content_w * 0.24, content_w * 0.76], repeatRows=1)
         t_g.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),

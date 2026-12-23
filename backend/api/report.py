@@ -398,9 +398,14 @@ def _make_pose_profile_plot(rows: list[dict[str, Any]], primary_hex: str, second
         ax2.spines['top'].set_visible(False)
 
     ax1.set_title('Recorded Top-Pose Affinity & CNNscore Profile', fontsize=10.5, fontweight='bold', color='#222C35', pad=10)
+    min_aff = min(y_aff) if y_aff else -1.0
+    if min_aff < 0:
+        ax1.set_ylim(min_aff * 1.14, 0.2)
     for b, val in zip(bars, y_aff):
         if val != 0.0 and len(top) <= 12:
-            ax1.text(b.get_x() + b.get_width() / 2, val - 0.15, f'{val:.1f}', ha='center', va='top', fontsize=6.5, color='#FFFFFF', fontweight='bold')
+            y_pos = val + 0.28 if val < 0 else val - 0.28
+            va_mode = 'bottom' if val < 0 else 'top'
+            ax1.text(b.get_x() + b.get_width() / 2, y_pos, f'{val:.2f}', ha='center', va=va_mode, fontsize=7.0, color='#FFFFFF', fontweight='bold')
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
@@ -487,10 +492,14 @@ def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary
     ax.set_title('AtomDockExplain Top Pocket Residue Contributions (500 DPI)', fontsize=10.5, fontweight='bold', color='#222C35', pad=9)
     ax.tick_params(labelsize=8)
     _style_ax(ax)
+    lo_x = min(min(vals), 0.0)
+    hi_x = max(max(vals), 0.0)
+    span = max(hi_x - lo_x, 1.0)
+    ax.set_xlim(lo_x - span * 0.22, hi_x + span * 0.22)
     for b, v in zip(bars, vals):
-        offset = -0.06 if v < 0 else 0.06
+        offset = -span * 0.025 if v < 0 else span * 0.025
         ha = 'right' if v < 0 else 'left'
-        ax.text(v + offset, b.get_y() + b.get_height() / 2, f'{v:+.2f}', va='center', ha=ha, fontsize=7.2, color='#222C35')
+        ax.text(v + offset, b.get_y() + b.get_height() / 2, f'{v:+.2f}', va='center', ha=ha, fontsize=7.5, fontweight='bold', color='#222C35')
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
@@ -836,33 +845,34 @@ def _build_pdf(
         story.append(PageBreak())
 
     # First-page Branded Header
-    hdr_left: list[Any] = []
-    if req.show_logo and LOGO_PRIMARY_PATH.is_file():
-        try:
-            logo = RLImage(str(LOGO_PRIMARY_PATH), width=42 * mm, height=16.9 * mm)
-            logo.hAlign = 'LEFT'
-            hdr_left.append(logo)
-        except Exception:
+    if not req.include_cover:
+        hdr_left: list[Any] = []
+        if req.show_logo and LOGO_PRIMARY_PATH.is_file():
+            try:
+                logo = RLImage(str(LOGO_PRIMARY_PATH), width=42 * mm, height=16.9 * mm)
+                logo.hAlign = 'LEFT'
+                hdr_left.append(logo)
+            except Exception:
+                hdr_left.append(Paragraph('<b>DockForge</b>', st_title))
+        else:
             hdr_left.append(Paragraph('<b>DockForge</b>', st_title))
-    else:
-        hdr_left.append(Paragraph('<b>DockForge</b>', st_title))
-    hdr_left.append(Paragraph('Molecular Research Workspace', st_sub))
+        hdr_left.append(Paragraph('Molecular Research Workspace', st_sub))
 
-    hdr_right = [
-        Paragraph(f'<b>{xml_escape(req.report_title)}</b>', ParagraphStyle('DFHdrR1', parent=st_body, fontName=_FONT_BOLD, fontSize=11 * fs, alignment=2)),
-        Paragraph(xml_escape(req.project_name), ParagraphStyle('DFHdrR2', parent=st_body, fontSize=9.5 * fs, textColor=c_primary, alignment=2)),
-        Paragraph(f'{xml_escape(report_id)}  ·  {generated_utc}  ·  v{APP_VERSION}', ParagraphStyle('DFHdrR3', parent=st_sub, fontSize=8 * fs, alignment=2)),
-    ]
-    t_hdr = Table([[hdr_left, hdr_right]], colWidths=[content_w * 0.45, content_w * 0.55])
-    t_hdr.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'BOTTOM'),
-        ('LEFTPADDING', (0, 0), (-1, -1), 0),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-        ('LINEBELOW', (0, 0), (-1, 0), 1.8, c_primary),
-    ]))
-    story.append(t_hdr)
-    story.append(Spacer(1, 5 * mm))
+        hdr_right = [
+            Paragraph(f'<b>{xml_escape(req.report_title)}</b>', ParagraphStyle('DFHdrR1', parent=st_body, fontName=_FONT_BOLD, fontSize=11 * fs, alignment=2)),
+            Paragraph(xml_escape(req.project_name), ParagraphStyle('DFHdrR2', parent=st_body, fontSize=9.5 * fs, textColor=c_primary, alignment=2)),
+            Paragraph(f'{xml_escape(report_id)}  ·  {generated_utc}  ·  v{APP_VERSION}', ParagraphStyle('DFHdrR3', parent=st_sub, fontSize=8 * fs, alignment=2)),
+        ]
+        t_hdr = Table([[hdr_left, hdr_right]], colWidths=[content_w * 0.45, content_w * 0.55])
+        t_hdr.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'BOTTOM'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('LINEBELOW', (0, 0), (-1, 0), 1.8, c_primary),
+        ]))
+        story.append(t_hdr)
+        story.append(Spacer(1, 5 * mm))
 
     sec_idx = 0
 
@@ -875,9 +885,9 @@ def _build_pdf(
     if req.include_overview or req.include_summary:
         story.append(next_sec('Project Overview & Recorded Summary'))
         top_row = rows[0] if rows else None
-        rec_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'receptor') or 'Not recorded'
-        lig_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() in ('ligand', 'ligands')) or 'Not recorded'
-        ref_names = ', '.join(str(f.get('name', '')) for f in req.files if str(f.get('role', '')).lower() == 'reference') or 'Not recorded'
+        rec_names = ', '.join(Path(str(f.get('name', ''))).name for f in req.files if str(f.get('role', '')).lower() == 'receptor' and f.get('name')) or 'Not recorded'
+        lig_names = ', '.join(Path(str(f.get('name', ''))).name for f in req.files if str(f.get('role', '')).lower() in ('ligand', 'ligands') and f.get('name')) or 'Not recorded'
+        ref_names = ', '.join(Path(str(f.get('name', ''))).name for f in req.files if str(f.get('role', '')).lower() == 'reference' and f.get('name')) or 'Not recorded'
 
         summary_rows = [
             [P('Researcher', st_cell_b), P(researcher_label), P('Report Identifier', st_cell_b), P(report_id)],
@@ -905,14 +915,14 @@ def _build_pdf(
     if 'Fig1_3D_Binding_Mode.png' in figures:
         add_figure(figures['Fig1_3D_Binding_Mode.png'], 'Recorded 3D binding-site snapshot captured from the DockForge Mol* viewer.')
 
-    if 'Fig2_2D_Diagram.png' in figures:
-        add_figure(figures['Fig2_2D_Diagram.png'], 'Recorded 2D interaction diagram exported from DockForge (computational contacts; not experimentally verified).')
-
     if 'Fig1b_PyMOL_Superimpose.png' in figures:
         add_figure(figures['Fig1b_PyMOL_Superimpose.png'], '300 DPI PyMOL ray-traced 3D pose superimposition (co-crystallized reference in cyan; docked pose in amber; coordinates as supplied).')
 
     if 'Fig1b_3D_Superimpose.png' in figures:
         add_figure(figures['Fig1b_3D_Superimpose.png'], 'Recorded 3D pose superimposition snapshot (Mol* reference/partner overlay; coordinates as supplied).')
+
+    if 'Fig2_2D_Diagram.png' in figures:
+        add_figure(figures['Fig2_2D_Diagram.png'], 'Recorded 2D interaction diagram exported from DockForge (computational contacts; not experimentally verified).')
 
     if 'Fig2b_PandaMap_Diagram.png' in figures:
         pm_cap = req.pandamap_caption.strip() or 'Publication-grade 2D/pocket interaction diagram rendered via PandaMap (separate cutoff model from ProLIF).'
@@ -986,17 +996,27 @@ def _build_pdf(
 
     # Pose QC & Pre-Docking Input QC
     if req.include_qc and (req.pose_qc or req.input_qc_summary.strip()):
-        story.append(next_sec('Pose & Input Quality Control (QC)'))
+        qc_block: list[Any] = [next_sec('Pose & Input Quality Control (QC)')]
         if req.input_qc_summary.strip():
-            story.append(Paragraph(f'<b>Pre-Docking Input QC:</b> {xml_escape(_redact_paths(req.input_qc_summary.strip()))}', st_body))
-            story.append(Spacer(1, 2.5 * mm))
+            qc_block.append(Paragraph(f'<b>Pre-Docking Input QC:</b> {xml_escape(_redact_paths(req.input_qc_summary.strip()))}', st_body))
+            qc_block.append(Spacer(1, 2.5 * mm))
         if isinstance(req.pose_qc, dict) and req.pose_qc:
+            qc_label_map = {
+                'status': 'Overall Pose QC Status',
+                'steric_clashes': 'Steric Clashes',
+                'clashes': 'Steric Clashes',
+                'chirality_preserved': 'Chirality Preserved',
+                'ligand_strain_kcal': 'Ligand Strain (kcal/mol)',
+                'strain_kcal': 'Ligand Strain (kcal/mol)',
+                'buried_surface_pct': 'Buried Surface (%)',
+            }
             qc_rows = [[TH('QC Metric / Check'), TH('Recorded Value / Status')]]
             skip_keys = {'ok', 'details', 'checks', 'warnings', 'issues', 'raw'}
             for k, v in req.pose_qc.items():
                 if k in skip_keys or isinstance(v, (dict, list)):
                     continue
-                qc_rows.append([P(str(k).replace('_', ' ').title(), st_cell_b), P(_redact_paths(str(v)))])
+                pretty_k = qc_label_map.get(str(k).lower(), str(k).replace('_', ' ').title())
+                qc_rows.append([P(pretty_k, st_cell_b), P(_redact_paths(str(v)))])
             checks = req.pose_qc.get('checks')
             if isinstance(checks, list):
                 for ch in checks[:15]:
@@ -1016,7 +1036,8 @@ def _build_pdf(
                     ('PADDING', (0, 0), (-1, -1), 4.5),
                     ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                 ]))
-                story.append(t_qc)
+                qc_block.append(t_qc)
+        story.append(KeepTogether(qc_block))
 
     # AtomDockExplain Per-Residue Energy Attribution
     if req.include_atomdock and isinstance(req.atomdock_explain, dict) and (req.atomdock_explain.get('by_residue') or req.atomdock_explain.get('summary')):
@@ -1097,7 +1118,7 @@ def _build_pdf(
                     P(padded[0], st_cell_b), P(padded[1]), P(padded[2], st_cell_r), P(padded[3], st_cell_r),
                     P(padded[4]), P(padded[7]), P(padded[8]), P(padded[9], st_cell_b),
                 ])
-            t_cal = Table(cal_data, colWidths=[content_w * f for f in (0.08, 0.21, 0.10, 0.10, 0.10, 0.10, 0.19, 0.12)], repeatRows=1)
+            t_cal = Table(cal_data, colWidths=[content_w * f for f in (0.10, 0.21, 0.10, 0.10, 0.11, 0.09, 0.17, 0.12)], repeatRows=1)
             t_cal.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
@@ -1108,11 +1129,25 @@ def _build_pdf(
             story.append(Spacer(1, 3 * mm))
         if 'Fig7_Calibration_RMSD.png' in figures:
             add_figure(figures['Fig7_Calibration_RMSD.png'], 'Recorded re-docking heavy-atom RMSD against the co-crystallized reference ligand (500 DPI).')
-        if req.enrichment_metrics:
-            story.append(Paragraph('<b>Recorded Enrichment Metrics:</b> ' + xml_escape('  ·  '.join(req.enrichment_metrics[:10])), st_body))
-            story.append(Spacer(1, 2 * mm))
-        if 'Fig8_Enrichment_Curve.png' in figures:
-            add_figure(figures['Fig8_Enrichment_Curve.png'], 'Recorded active/decoy enrichment or affinity correlation plot exported from the Calibration panel.')
+        if req.enrichment_metrics and 'Fig8_Enrichment_Curve.png' in figures:
+            fig_counter += 1
+            enr_img = _rl_image_fit(figures['Fig8_Enrichment_Curve.png'], max_w_mm=fig_max_w, max_h_mm=fig_max_h)
+            enr_block = [
+                Paragraph('<b>Recorded Enrichment Metrics:</b> ' + xml_escape('  ·  '.join(req.enrichment_metrics[:10])), st_body),
+                Spacer(1, 2 * mm),
+                enr_img,
+            ]
+            if req.show_captions:
+                enr_block.append(Paragraph(f'<b>Figure {fig_counter}.</b> Recorded active/decoy enrichment or affinity correlation plot exported from the Calibration panel.', st_cap))
+            else:
+                enr_block.append(Spacer(1, 3 * mm))
+            story.append(KeepTogether(enr_block))
+        else:
+            if req.enrichment_metrics:
+                story.append(Paragraph('<b>Recorded Enrichment Metrics:</b> ' + xml_escape('  ·  '.join(req.enrichment_metrics[:10])), st_body))
+                story.append(Spacer(1, 2 * mm))
+            if 'Fig8_Enrichment_Curve.png' in figures:
+                add_figure(figures['Fig8_Enrichment_Curve.png'], 'Recorded active/decoy enrichment or affinity correlation plot exported from the Calibration panel.')
 
     # Multi-Engine Consensus Recommendation
     if req.include_consensus and isinstance(req.consensus, dict) and isinstance(req.consensus.get('recommended'), dict):
@@ -1219,6 +1254,16 @@ def _build_pdf(
             [P('LE', st_cell_b), P('Ligand efficiency (affinity normalized by heavy-atom count), where recorded.')],
             [P('Ref RMSD (Å)', st_cell_b), P('Root-mean-square deviation relative to a reference ligand pose, where recorded.')],
         ]
+        if req.include_prolif and contacts:
+            g_rows.append([P('ProLIF', st_cell_b), P('Protein–Ligand Interaction Fingerprint used to classify geometric contacts (H-bonds, hydrophobic, π-stacking).')])
+        if req.include_atomdock and req.atomdock_explain:
+            g_rows.append([P('AtomDockExplain (ΔE)', st_cell_b), P('Per-residue interaction energy decomposition (vdW, electrostatic, H-bond) in kcal/mol.')])
+        if req.include_calibration and (req.redock_bench or req.enrichment_metrics):
+            g_rows.append([P('ROC-AUC / EF1% / BEDROC', st_cell_b), P('Active/decoy enrichment metrics measuring overall ranking (ROC-AUC) and early hit recovery (EF1%, BEDROC).')])
+        if req.include_consensus and req.consensus:
+            g_rows.append([P('RRF Consensus', st_cell_b), P('Reciprocal Rank Fusion score combining rankings across multiple docking engines (e.g., GNINA and Vina).')])
+        if req.include_screening and req.vsw_summary:
+            g_rows.append([P('VSW (HTVS / SP / XP)', st_cell_b), P('Multi-tier Virtual Screening Workflow progressing from fast triage to high-precision docking.')])
         t_g = Table(g_rows, colWidths=[content_w * 0.24, content_w * 0.76], repeatRows=1)
         t_g.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
@@ -1369,6 +1414,22 @@ def generate_report(req: ReportRequest, request: Request):
                 zf.writestr('tables/pose_scores.csv', _rows_to_csv_bytes(rows))
             if contacts:
                 zf.writestr('tables/prolif_interactions.csv', _contacts_to_csv_bytes(contacts))
+            if req.include_atomdock and isinstance(req.atomdock_explain, dict) and req.atomdock_explain.get('by_residue'):
+                abuf = io.StringIO()
+                aw = csv.writer(abuf)
+                aw.writerow(['Residue', 'Total_dE', 'vdW', 'Electrostatic', 'HBond_Other'])
+                for item in req.atomdock_explain['by_residue']:
+                    if isinstance(item, dict):
+                        aw.writerow([item.get('residue', ''), item.get('total_energy', item.get('energy', '')), item.get('vdw', ''), item.get('electrostatic', item.get('elec', '')), item.get('hbond', item.get('other', ''))])
+                zf.writestr('tables/atomdock_explain.csv', abuf.getvalue().encode('utf-8'))
+            if req.include_calibration and isinstance(req.redock_bench, dict) and req.redock_bench.get('poses'):
+                rbuf = io.StringIO()
+                rw = csv.writer(rbuf)
+                rw.writerow(['Rank', 'Label', 'RMSD_A'])
+                for item in req.redock_bench['poses']:
+                    if isinstance(item, dict):
+                        rw.writerow([item.get('rank', ''), item.get('label', ''), item.get('rmsd_angstrom', item.get('rmsd', ''))])
+                zf.writestr('tables/redock_calibration.csv', rbuf.getvalue().encode('utf-8'))
             zf.writestr(
                 'tables/run_config.json',
                 json.dumps({

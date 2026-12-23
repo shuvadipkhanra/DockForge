@@ -147,6 +147,7 @@
 .archive-actions button{display:flex;justify-content:flex-start;width:100%;gap:8px;padding:8px 10px;border-color:transparent;text-align:left}.archive-actions button:hover{border-color:var(--line);background:var(--soft)}
 .compact-top{position:relative;z-index:12}.viewer-info-body{min-width:220px;max-width:260px;white-space:normal;font-size:12px;padding:10px;color:var(--muted)}.viewer-info-body p{margin:4px 0}
 #workspaceState{margin:3px 12px 0;padding:3px 8px;font-size:11px}#projectWork{padding:4px 8px 8px;gap:7px}
+#projectWork[data-subsection="docking"] #dfPmBtn{display:none!important}
 #projectWork[data-subsection="docking"] #viz3dTools,
 #projectWork[data-subsection="docking"] #structurePanel,
 #projectWork[data-subsection="docking"] .viz-3d .viz-title{display:none!important}
@@ -2907,7 +2908,7 @@ function syncWorkspaceSubsection(projectMode){
  work.dataset.subsection=workspaceSubsection;
  $('projectInputPanel').hidden=!docking;work.dataset.inputOpen=String(docking);
  $('projectInputToggle').hidden=true;$('projectInputToggle').setAttribute('aria-expanded',String(docking));
- for(const id of ['viz3d','viz2d','vizSplit'])$(id).hidden=docking;
+ for(const id of ['viz3d','viz2d','vizSplit','dfPmBtn'])if($(id))$(id).hidden=docking;
  if(!docking&&typeof activeRight!=='undefined'&&activeRight!=='viewer')switchRight('viewer');
  applyVisualizationMode();
  if(typeof syncSmartWorkspace==='function')syncSmartWorkspace();

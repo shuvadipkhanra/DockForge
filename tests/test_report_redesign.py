@@ -108,6 +108,13 @@ def test_privacy_redaction_and_report_id_header():
     assert r.status_code == 200
     assert r.headers.get('x-dockforge-report-id', '').startswith('DF-RPT-')
     assert b'/home/shuvadip/' not in r.content
+    import shutil, subprocess, tempfile
+    if shutil.which('pdftotext'):
+        with tempfile.NamedTemporaryFile(suffix='.pdf') as tf:
+            tf.write(r.content)
+            tf.flush()
+            extracted = subprocess.run(['pdftotext', tf.name, '-'], capture_output=True, text=True, check=True).stdout
+            assert '/home/shuvadip' not in extracted, f'Path leaked in extracted PDF text!'
 
 
 def test_full_multimodule_report_pdf():

@@ -173,6 +173,7 @@ class ReportRequest(BaseModel):
     prolif: dict[str, Any] | None = None
     snapshot_3d_b64: str | None = None
     figure_2d_b64: str | None = None
+    ifp_matrix_b64: str | None = None
     pandamap_b64: str | None = None
     pandamap_caption: str = Field(default='', max_length=400)
     pandamap_figures: list[dict[str, Any]] = Field(default_factory=list)
@@ -347,13 +348,13 @@ def _extract_prolif_contacts(prolif: dict[str, Any] | None) -> list[dict[str, st
         for p in poses:
             if not isinstance(p, dict):
                 continue
-            p_idx = str(p.get('pose_index', '1'))
+            p_idx = str(p.get('pose') or p.get('pose_index') or '1')
             for item in (p.get('interactions') or p.get('contacts') or []):
                 if not isinstance(item, dict):
                     continue
                 res = str(item.get('residue') or item.get('protein_residue') or item.get('res') or '—')
                 itype = str(item.get('interaction') or item.get('type') or item.get('kind') or 'Contact')
-                dist = _to_float(item.get('distance'))
+                dist = _to_float(item.get('distance_angstrom') if item.get('distance_angstrom') is not None else item.get('distance'))
                 contacts.append({
                     'pose': p_idx,
                     'residue': res,
@@ -460,9 +461,36 @@ def _make_prolif_chart(contacts: list[dict[str, str]], secondary_hex: str) -> by
     ax.set_xlim(0, max(vals) * 1.18 + 0.5)
     fig.tight_layout()
     buf = io.BytesIO()
-    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
+    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white', bbox_inches='tight', pad_inches=0.14)
     plt.close(fig)
     return buf.getvalue()
+
+
+def _ade_res_label(item: dict[str, Any]) -> str:
+    for k in ('residue', 'residue_id', 'res_id', 'label', 'res', 'name', 'id'):
+        v = item.get(k)
+        if v not in (None, ''):
+            return str(v)
+    rname = item.get('residue_name') or item.get('res_name') or item.get('resname') or ''
+    rnum = item.get('residue_number') if item.get('residue_number') is not None else (
+        item.get('res_num') if item.get('res_num') is not None else (
+            item.get('resnum') if item.get('resnum') is not None else item.get('resseq')
+        )
+    )
+    chain = item.get('chain') or item.get('chain_id') or ''
+    if rname or rnum is not None:
+        base = f"{rname}{rnum if rnum is not None else ''}"
+        return f"{base}.{chain}" if chain else base
+    return '—'
+
+
+def _ade_comp(item: dict[str, Any], keys: tuple[str, ...]) -> float | None:
+    for k in keys:
+        if k in item and item[k] is not None:
+            v = _to_float(item[k])
+            if v is not None:
+                return v
+    return None
 
 
 def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary_hex: str) -> bytes | None:
@@ -475,9 +503,9 @@ def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary
     for item in res_list:
         if not isinstance(item, dict):
             continue
-        label = str(item.get('residue') or item.get('res') or item.get('name') or '—')
-        e = _to_float(item.get('total_energy') if 'total_energy' in item else item.get('energy'))
-        if e is not None:
+        label = _ade_res_label(item)
+        e = _ade_comp(item, ('total_energy', 'energy', 'total', 'delta_e'))
+        if e is not None and abs(e) >= 0.005:
             parsed.append((label, e))
     if not parsed:
         return None
@@ -485,9 +513,12 @@ def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary
     top = parsed[:12][::-1]
     labels = [x[0] for x in top]
     vals = [x[1] for x in top]
+    y_pos = list(range(len(top)))
     bar_colors = [secondary_hex if v < 0 else '#994747' for v in vals]
-    fig, ax = plt.subplots(figsize=(6.8, 3.6), dpi=PLOT_DPI)
-    bars = ax.barh(labels, vals, color=bar_colors, height=0.6)
+    fig, ax = plt.subplots(figsize=(6.8, max(2.6, 0.34 * len(top) + 1.2)), dpi=PLOT_DPI)
+    bars = ax.barh(y_pos, vals, color=bar_colors, height=0.6)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(labels)
     ax.axvline(0.0, color='#222C35', linewidth=0.8)
     ax.set_xlabel('Per-Residue Energy Contribution ΔE (kcal/mol)', fontsize=9, fontweight='bold', color='#222C35')
     ax.set_title('AtomDockExplain Top Pocket Residue Contributions (500 DPI)', fontsize=10.5, fontweight='bold', color='#222C35', pad=9)
@@ -495,15 +526,15 @@ def _make_atomdock_chart(ade: dict[str, Any] | None, primary_hex: str, secondary
     _style_ax(ax)
     lo_x = min(min(vals), 0.0)
     hi_x = max(max(vals), 0.0)
-    span = max(hi_x - lo_x, 1.0)
-    ax.set_xlim(lo_x - span * 0.22, hi_x + span * 0.22)
+    span = max(hi_x - lo_x, 0.5)
+    ax.set_xlim(lo_x - span * 0.24, hi_x + span * 0.24)
     for b, v in zip(bars, vals):
         offset = -span * 0.025 if v < 0 else span * 0.025
         ha = 'right' if v < 0 else 'left'
         ax.text(v + offset, b.get_y() + b.get_height() / 2, f'{v:+.2f}', va='center', ha=ha, fontsize=7.5, fontweight='bold', color='#222C35')
     fig.tight_layout()
     buf = io.BytesIO()
-    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white')
+    fig.savefig(buf, format='png', dpi=PLOT_DPI, facecolor='white', bbox_inches='tight', pad_inches=0.14)
     plt.close(fig)
     return buf.getvalue()
 
@@ -641,6 +672,18 @@ def _rl_image_fit(png_bytes: bytes, max_w_mm: float = 166, max_h_mm: float = 95)
     return img
 
 
+def _fit_logo_dims(path: Path, max_w: float, max_h: float) -> tuple[float, float]:
+    try:
+        with Image.open(path) as im:
+            iw, ih = im.size
+        if iw > 0 and ih > 0:
+            scale = min(max_w / float(iw), max_h / float(ih))
+            return iw * scale, ih * scale
+    except Exception:
+        pass
+    return max_w, max_h
+
+
 class _NumberedCanvas(rl_canvas.Canvas):
     """Two-pass ReportLab canvas for exact 'Page X of Y' footers and branded headers."""
 
@@ -679,24 +722,28 @@ class _NumberedCanvas(rl_canvas.Canvas):
             self.setStrokeColor(primary)
             self.setLineWidth(1.2)
             self.line(m_lr, hdr_y - 2.5 * mm, w - m_lr, hdr_y - 2.5 * mm)
+            logo_drawn = False
             text_x = m_lr
-            if ctx.get('show_logo') and LOGO_SECONDARY_PATH.is_file():
+            if ctx.get('show_logo') and LOGO_PRIMARY_PATH.is_file():
                 try:
+                    lw, lh = _fit_logo_dims(LOGO_PRIMARY_PATH, 26.0 * mm, 6.0 * mm)
                     self.drawImage(
-                        str(LOGO_SECONDARY_PATH),
+                        str(LOGO_PRIMARY_PATH),
                         m_lr,
-                        hdr_y - 1.2 * mm,
-                        width=5.5 * mm,
-                        height=5.5 * mm,
+                        hdr_y - 1.3 * mm,
+                        width=lw,
+                        height=lh,
                         preserveAspectRatio=True,
                         mask='auto',
                     )
-                    text_x = m_lr + 7.2 * mm
+                    text_x = m_lr + lw + 2.5 * mm
+                    logo_drawn = True
                 except Exception:
                     pass
             self.setFont(_FONT_BOLD, 8)
             self.setFillColor(graphite)
-            self.drawString(text_x, hdr_y, f"DockForge  ·  {ctx['project_name'][:54]}")
+            hdr_label = f"·  {ctx['project_name'][:52]}" if logo_drawn else f"DockForge  ·  {ctx['project_name'][:54]}"
+            self.drawString(text_x, hdr_y, hdr_label)
             self.setFont(_FONT_REG, 7.5)
             self.setFillColor(muted)
             self.drawRightString(w - m_lr, hdr_y, f"{ctx['report_id']}  ·  v{APP_VERSION}")
@@ -826,15 +873,18 @@ def _build_pdf(
     # Optional Cover Page
     if req.include_cover:
         story.append(Spacer(1, 22 * mm))
+        cov_logo_shown = False
         if req.show_logo and LOGO_PRIMARY_PATH.is_file():
             try:
-                logo = RLImage(str(LOGO_PRIMARY_PATH), width=56 * mm, height=22.5 * mm)
+                lw, lh = _fit_logo_dims(LOGO_PRIMARY_PATH, 68 * mm, 16 * mm)
+                logo = RLImage(str(LOGO_PRIMARY_PATH), width=lw, height=lh)
                 logo.hAlign = 'LEFT'
                 story.append(logo)
-                story.append(Spacer(1, 6 * mm))
+                story.append(Spacer(1, 4 * mm))
+                cov_logo_shown = True
             except Exception:
                 pass
-        story.append(Paragraph('DockForge · Molecular Research Workspace', st_sub))
+        story.append(Paragraph('Molecular Research Workspace' if cov_logo_shown else 'DockForge · Molecular Research Workspace', st_sub))
         story.append(Paragraph(xml_escape(req.report_title), st_title))
         story.append(Paragraph(xml_escape(req.project_name), ParagraphStyle('DFCoverProj', parent=st_h2, fontSize=14 * fs, spaceBefore=4, spaceAfter=14)))
         cover_meta = [
@@ -860,7 +910,8 @@ def _build_pdf(
         hdr_left: list[Any] = []
         if req.show_logo and LOGO_PRIMARY_PATH.is_file():
             try:
-                logo = RLImage(str(LOGO_PRIMARY_PATH), width=42 * mm, height=16.9 * mm)
+                lw, lh = _fit_logo_dims(LOGO_PRIMARY_PATH, 48 * mm, 11.5 * mm)
+                logo = RLImage(str(LOGO_PRIMARY_PATH), width=lw, height=lh)
                 logo.hAlign = 'LEFT'
                 hdr_left.append(logo)
             except Exception:
@@ -905,7 +956,7 @@ def _build_pdf(
             [P('Institution / Dept.', st_cell_b), P(f'{institution_label} / {dept_label}' if req.department.strip() else institution_label), P('Total Scored Poses', st_cell_b), P(len(rows))],
             [P('Receptor File(s)', st_cell_b), P(rec_names[:65]), P('Ranking Metric', st_cell_b), P(req.rank_metric)],
             [P('Ligand / Pose File(s)', st_cell_b), P(lig_names[:65]), P('Best Affinity (kcal/mol)', st_cell_b),
-             P(f"{top_row['affinity']:.2f}" if top_row and top_row['affinity'] is not None else 'Not recorded')],
+             P(f"{min(r['affinity'] for r in rows if r['affinity'] is not None):.2f}" if any(r['affinity'] is not None for r in rows) else 'Not recorded')],
             [P('Reference Ligand', st_cell_b), P(ref_names[:65]), P('Best CNNscore / CNNaff', st_cell_b),
              P(f"{top_row['cnn_score']:.3f} / {top_row['cnn_affinity']:.2f}" if top_row and top_row['cnn_score'] is not None and top_row['cnn_affinity'] is not None
                else (f"{top_row['cnn_score']:.3f}" if top_row and top_row['cnn_score'] is not None else 'Not recorded'))],
@@ -974,10 +1025,14 @@ def _build_pdf(
                 TH('Ref RMSD\n(Å)', right=True),
             ]
             pose_data = [hdr]
+            if rows and rows[0].get('rmsd') is None and isinstance(req.pose_qc, dict):
+                _qrmsd = req.pose_qc.get('rmsd')
+                if isinstance(_qrmsd, dict):
+                    rows[0]['rmsd'] = _to_float(_qrmsd.get('rmsd') if 'rmsd' in _qrmsd else _qrmsd.get('rmsd_angstrom'))
             for r in rows[:MAX_PDF_ROWS]:
                 pose_data.append([
                     P(r['rank'], st_cell_r),
-                    P(f"{r['ligand']} ({r['pose']})" if r['pose'] and r['pose'] not in r['ligand'] else r['ligand']),
+                    P(f"{r['ligand']} ({r['pose']})" if r['pose'] and f"({r['pose']})" not in r['ligand'] else r['ligand']),
                     P(f"{r['affinity']:.2f}" if r['affinity'] is not None else '—', st_cell_r),
                     P(f"{r['cnn_score']:.3f}" if r['cnn_score'] is not None else '—', st_cell_r),
                     P(f"{r['cnn_affinity']:.2f}" if r['cnn_affinity'] is not None else '—', st_cell_r),
@@ -1025,30 +1080,98 @@ def _build_pdf(
         if 'Fig5_ProLIF_Interactions.png' in figures:
             story.append(Spacer(1, 3 * mm))
             add_figure(figures['Fig5_ProLIF_Interactions.png'], 'Distribution of recorded protein–ligand interaction types detected by ProLIF (500 DPI).')
+        ifp_mat_png = _decode_png_b64(req.ifp_matrix_b64) if req.ifp_matrix_b64 else None
+        if ifp_mat_png:
+            figures['Fig5b_MultiPose_IFP_Matrix.png'] = ifp_mat_png
+            story.append(Spacer(1, 3 * mm))
+            add_figure(ifp_mat_png, 'Multi-pose ProLIF interaction fingerprint (IFP) matrix comparing residue contacts and docking scores across ranked poses.')
 
     # Pose QC & Pre-Docking Input QC
     if req.include_qc and (req.pose_qc or req.input_qc_summary.strip()):
         qc_block: list[Any] = [next_sec('Pose & Input Quality Control (QC)')]
         if req.input_qc_summary.strip():
-            qc_block.append(Paragraph(f'<b>Pre-Docking Input QC:</b> {xml_escape(_redact_paths(req.input_qc_summary.strip()))}', st_body))
+            in_txt = re.sub(r'^\s*pre[\s\-\u2013\u2014]*docking(?:\s+input)?\s+qc\s*[:\-\u2013\u2014]?\s*', '', req.input_qc_summary.strip(), flags=re.I)
+            qc_block.append(Paragraph(f'<b>Pre-Docking Input QC:</b> {xml_escape(_redact_paths(in_txt))}', st_body))
             qc_block.append(Spacer(1, 2.5 * mm))
         if isinstance(req.pose_qc, dict) and req.pose_qc:
-            qc_label_map = {
-                'status': 'Overall Pose QC Status',
-                'steric_clashes': 'Steric Clashes',
-                'clashes': 'Steric Clashes',
-                'chirality_preserved': 'Chirality Preserved',
-                'ligand_strain_kcal': 'Ligand Strain (kcal/mol)',
-                'strain_kcal': 'Ligand Strain (kcal/mol)',
-                'buried_surface_pct': 'Buried Surface (%)',
-            }
-            qc_rows = [[TH('QC Metric / Check'), TH('Recorded Value / Status')]]
+            qc_rows = [[TH('Pose QC Metric'), TH('Exact Recorded Value / Details')]]
+
+            def _fmt_qc_dict(key: str, d: dict[str, Any]) -> tuple[str, str]:
+                kl = key.lower()
+                if kl == 'clashes':
+                    cnt = d.get('clash_count', d.get('count', 0))
+                    md = _to_float(d.get('min_distance'))
+                    wp = d.get('worst_pair')
+                    parts = [f'{cnt} steric clash(es)']
+                    if md is not None:
+                        parts.append(f'min distance {md:.2f} Å')
+                    if wp:
+                        parts.append(f'closest pair: {wp}')
+                    if d.get('status'):
+                        parts.append(f'[{str(d["status"]).upper()}]')
+                    return 'Steric Clashes', ' · '.join(parts)
+                if kl == 'rmsd':
+                    rv = _to_float(d.get('rmsd') if 'rmsd' in d else (d.get('rmsd_angstrom') if 'rmsd_angstrom' in d else d.get('value')))
+                    parts = [f'{rv:.2f} Å' if rv is not None else '—']
+                    if d.get('method'):
+                        parts.append(str(d['method']))
+                    if d.get('status'):
+                        parts.append(f'[{str(d["status"]).upper()}]')
+                    return 'Reference Ligand RMSD', ' · '.join(parts)
+                if kl == 'ifp_recovery':
+                    pct = _to_float(d.get('recovery_pct') if 'recovery_pct' in d else (d.get('pct') if 'pct' in d else d.get('percent')))
+                    tan = _to_float(d.get('tanimoto') if 'tanimoto' in d else d.get('tanimoto_similarity'))
+                    parts = []
+                    if pct is not None:
+                        parts.append(f'{pct:.0f}% native contacts recovered')
+                    if tan is not None:
+                        parts.append(f'Tanimoto {tan:.2f}')
+                    if d.get('matched') is not None and d.get('total') is not None:
+                        parts.append(f'({d["matched"]}/{d["total"]})')
+                    if d.get('status'):
+                        parts.append(f'[{str(d["status"]).upper()}]')
+                    return 'Native IFP Recovery', ' · '.join(parts) or str(d)
+                if kl == 'geometry':
+                    st = str(d.get('status') or 'recorded').upper()
+                    passed = d.get('passed') if d.get('passed') is not None else d.get('checks_passed')
+                    total = d.get('total') if d.get('total') is not None else d.get('checks_total')
+                    parts = [st]
+                    if passed is not None and total is not None:
+                        parts.append(f'({passed}/{total} checks passed)')
+                    if d.get('summary') or d.get('message'):
+                        parts.append(str(d.get('summary') or d.get('message')))
+                    return 'Internal Pose Geometry', ' '.join(parts)
+                if kl == 'strain':
+                    sv = _to_float(d.get('strain_kcal') if 'strain_kcal' in d else (d.get('energy_kcal') if 'energy_kcal' in d else (d.get('delta_e') if 'delta_e' in d else d.get('value'))))
+                    parts = [f'{sv:.1f} kcal/mol' if sv is not None else '—']
+                    if d.get('force_field') or d.get('method'):
+                        parts.append(str(d.get('force_field') or d.get('method')))
+                    if d.get('status'):
+                        parts.append(f'[{str(d["status"]).upper()}]')
+                    return 'Ligand Strain Energy', ' · '.join(parts)
+                if kl == 'buried_sasa':
+                    bp = _to_float(d.get('buried_pct') if 'buried_pct' in d else d.get('pct'))
+                    ba = _to_float(d.get('buried_sasa_a2') if 'buried_sasa_a2' in d else (d.get('buried_area') if 'buried_area' in d else d.get('delta_sasa')))
+                    parts = []
+                    if bp is not None:
+                        parts.append(f'{bp:.0f}% buried')
+                    if ba is not None:
+                        parts.append(f'{ba:.1f} Å²')
+                    if d.get('status'):
+                        parts.append(f'[{str(d["status"]).upper()}]')
+                    return 'Buried Surface Area (SASA)', ' · '.join(parts) or str(d)
+                vals = [f'{sk.replace("_", " ")}: {sv}' for sk, sv in d.items() if sv not in (None, '', [], {}) and not isinstance(sv, (dict, list))]
+                return key.replace('_', ' ').title(), ' · '.join(vals) if vals else '—'
+
             skip_keys = {'ok', 'details', 'checks', 'warnings', 'issues', 'raw'}
             for k, v in req.pose_qc.items():
-                if k in skip_keys or isinstance(v, (dict, list)):
+                if k in skip_keys or v is None:
                     continue
-                pretty_k = qc_label_map.get(str(k).lower(), str(k).replace('_', ' ').title())
-                qc_rows.append([P(pretty_k, st_cell_b), P(_redact_paths(str(v)))])
+                if isinstance(v, dict):
+                    lbl, txt = _fmt_qc_dict(str(k), v)
+                    qc_rows.append([P(lbl, st_cell_b), P(_redact_paths(txt))])
+                elif not isinstance(v, list):
+                    qc_rows.append([P(str(k).replace('_', ' ').title(), st_cell_b), P(_redact_paths(str(v)))])
             checks = req.pose_qc.get('checks')
             if isinstance(checks, list):
                 for ch in checks[:15]:
@@ -1095,15 +1218,17 @@ def _build_pdf(
         res_list = req.atomdock_explain.get('by_residue') or []
         if isinstance(res_list, list) and res_list:
             ade_rows = [[TH('Residue'), TH('Total ΔE', right=True), TH('vdW', right=True), TH('Electrostatic', right=True), TH('H-Bond / Other', right=True)]]
-            for item in res_list[:15]:
-                if not isinstance(item, dict):
-                    continue
-                e_tot = _to_float(item.get('total_energy') if 'total_energy' in item else item.get('energy'))
-                e_vdw = _to_float(item.get('vdw'))
-                e_el = _to_float(item.get('electrostatic') if 'electrostatic' in item else item.get('elec'))
-                e_hb = _to_float(item.get('hbond') if 'hbond' in item else item.get('other'))
+            nonzero_res = [
+                it for it in res_list
+                if isinstance(it, dict) and abs(_ade_comp(it, ('total_energy', 'energy', 'total', 'delta_e')) or 0.0) >= 0.005
+            ] or [it for it in res_list if isinstance(it, dict)]
+            for item in nonzero_res[:15]:
+                e_tot = _ade_comp(item, ('total_energy', 'energy', 'total', 'delta_e'))
+                e_vdw = _ade_comp(item, ('vdw', 'vdw_energy', 'total_vdw', 'e_vdw'))
+                e_el = _ade_comp(item, ('electrostatic', 'elec', 'electrostatic_energy', 'elec_energy', 'total_electrostatic', 'e_elec'))
+                e_hb = _ade_comp(item, ('hbond', 'hbond_energy', 'total_hbond', 'e_hbond', 'hydrophobic', 'hydrophobic_energy', 'other'))
                 ade_rows.append([
-                    P(item.get('residue') or item.get('res') or '—', st_cell_b),
+                    P(_ade_res_label(item), st_cell_b),
                     P(f'{e_tot:+.2f}' if e_tot is not None else '—', st_cell_r),
                     P(f'{e_vdw:+.2f}' if e_vdw is not None else '—', st_cell_r),
                     P(f'{e_el:+.2f}' if e_el is not None else '—', st_cell_r),
@@ -1235,10 +1360,19 @@ def _build_pdf(
         cfg_items = [(k, v) for k, v in (req.config or {}).items() if v not in (None, '', [], {})]
         if cfg_items:
             cfg_data = [[TH('Parameter'), TH('Recorded Value'), TH('Parameter'), TH('Recorded Value')]]
+            def _fmt_cfg_val(v: Any) -> str:
+                if isinstance(v, bool):
+                    return 'Yes' if v else 'No'
+                sv = str(v).strip()
+                if sv.lower() == 'true':
+                    return 'Yes'
+                if sv.lower() == 'false':
+                    return 'No'
+                return _redact_paths(sv)
             for i in range(0, len(cfg_items), 2):
                 k1, v1 = cfg_items[i]
                 k2, v2 = cfg_items[i + 1] if i + 1 < len(cfg_items) else ('', '')
-                cfg_data.append([P(k1, st_cell_b), P(_redact_paths(str(v1))), P(k2, st_cell_b) if k2 else P(''), P(_redact_paths(str(v2))) if k2 else P('')])
+                cfg_data.append([P(k1, st_cell_b), P(_fmt_cfg_val(v1)), P(k2, st_cell_b) if k2 else P(''), P(_fmt_cfg_val(v2)) if k2 else P('')])
             t_cfg = Table(_fill_blank_cells(cfg_data), colWidths=[content_w * 0.24, content_w * 0.26, content_w * 0.24, content_w * 0.26], repeatRows=1)
             t_cfg.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
@@ -1264,7 +1398,7 @@ def _build_pdf(
         f_data = [f_hdr]
         for f in req.files[:50]:
             sz = f.get('size')
-            sz_str = f'{int(sz):,} B' if isinstance(sz, (int, float)) else '—'
+            sz_str = (f'{sz/1048576:.2f} MB' if sz >= 1048576 else (f'{sz/1024:.1f} KB' if sz >= 1024 else f'{int(sz):,} B')) if isinstance(sz, (int, float)) else '—'
             f_data.append([P(f.get('role', '—')), P(Path(str(f.get('name', '—'))).name), P(sz_str, st_cell_r)])
         t_f = Table(_fill_blank_cells(f_data), colWidths=[content_w * 0.20, content_w * 0.60, content_w * 0.20], repeatRows=1)
         t_f.setStyle(TableStyle([

@@ -11325,6 +11325,35 @@ if(document.readyState==='loading'){
       const snap3d = include3d ? await captureMolstarDataUri() : null;
       const fig2d = include2d ? await capture2dFigureDataUri() : null;
       const prolifObj = (includeProlif && typeof lastProlifData !== 'undefined' && lastProlifData) ? lastProlifData : null;
+      let ifpMatrixUri = null;
+      if (includeProlif && typeof prolifMatrixCache !== 'undefined' && prolifMatrixCache instanceof Map && prolifMatrixCache.size > 0 && typeof buildIfpMatrixModel === 'function' && typeof buildIfpMatrixSvg === 'function') {
+        try {
+          const activePoseRec = typeof getActivePoseExportRecord === 'function' ? getActivePoseExportRecord(proj) : null;
+          const ligFile = activePoseRec?.file || (proj.files || []).find((f) => f.role === 'output' || f.role === 'ligands') || null;
+          const recFile = (proj.files || []).find((f) => f.id === document.getElementById('recSelect')?.value) || (proj.files || []).find((f) => f.role === 'receptor') || null;
+          const mKey = (proj.id && recFile?.id && ligFile?.id) ? [proj.id, recFile.id, ligFile.id, 'matrix'].join('|') : null;
+          const matData = (mKey && prolifMatrixCache.get(mKey)) || Array.from(prolifMatrixCache.values()).pop();
+          if (matData && Array.isArray(matData.poses) && matData.poses.length) {
+            const matModel = buildIfpMatrixModel(matData.poses, {
+              sortBy: typeof ifpMatrixSortBy !== 'undefined' ? ifpMatrixSortBy : 'conservation',
+              scoreFn: (pNum) => (typeof _poseScoresForMatrix === 'function' && ligFile) ? _poseScoresForMatrix(proj, ligFile, pNum) : {},
+            });
+            const { svg, width, height } = buildIfpMatrixSvg(matModel, { receptor: recFile?.name || '', ligand: ligFile?.name || '' });
+            const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+            const u = URL.createObjectURL(blob);
+            try {
+              const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; });
+              const c = document.createElement('canvas');
+              c.width = Math.max(800, Math.round((width || 1100) * 2));
+              c.height = Math.max(300, Math.round((height || 460) * 2));
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+              ctx.drawImage(img, 0, 0, c.width, c.height);
+              ifpMatrixUri = c.toDataURL('image/png');
+            } finally { URL.revokeObjectURL(u); }
+          }
+        } catch {}
+      }
       const includePandaMap = Boolean(document.getElementById('dfRepPandaMap')?.checked);
       const includeSuperimpose = Boolean(document.getElementById('dfRepSuperimpose')?.checked);
       const includeQc = Boolean(document.getElementById('dfRepQc')?.checked);
@@ -11354,9 +11383,11 @@ if(document.readyState==='loading'){
 
       // Pose QC & Input QC
       let poseQcObj = null;
-      if (includeQc && typeof poseQcCache !== 'undefined' && poseQcCache instanceof Map && poseQcCache.size > 0) {
-        const vals = Array.from(poseQcCache.values());
-        poseQcObj = vals[vals.length - 1] || null;
+      if (includeQc) {
+        poseQcObj = (typeof getCachedPoseQc === 'function' ? getCachedPoseQc(proj) : null)
+          || (typeof poseQcCache !== 'undefined' && poseQcCache instanceof Map && poseQcCache.size > 0
+              ? Array.from(poseQcCache.values()).pop()
+              : null);
       }
       const inputQcTxt = includeQc ? (document.getElementById('autoQcStatus')?.textContent || '').trim() : '';
 
@@ -11447,6 +11478,7 @@ if(document.readyState==='loading'){
         prolif: prolifObj,
         snapshot_3d_b64: snap3d,
         figure_2d_b64: fig2d,
+        ifp_matrix_b64: ifpMatrixUri,
         pandamap_b64: pmCache ? pmCache.dataUri : null,
         pandamap_caption: pmCache ? pmCache.caption : '',
         pandamap_figures: pmGallery.map((x) => ({ diagram: x.diagram, label: x.label, filename: x.filename, caption: x.caption, data_base64: x.reportDataUri || x.dataUri })),

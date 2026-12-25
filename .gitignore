@@ -15,3 +15,10 @@ benchmark_results*.log
 
 # Local patch backups
 .backups/
+
+# Release archives & local artifacts
+release/*.zip
+.backups/
+benchmark_results*/
+*.bak*
+__pycache__/

@@ -337,6 +337,20 @@ def _build_2d_diagram(mol_h, interactions: list[dict], pose_num: int, pose_name:
         'svg': ''.join(svg),
     }
 
+def _inline_vis_network(html: str) -> str:
+    import re
+    vis_js = Path(__file__).resolve().parent.parent / 'vendor' / 'vis-network' / 'vis-network.min.js'
+    if not vis_js.is_file():
+        return html
+    js = re.sub(r'</script>', r'<\/script>', vis_js.read_text(encoding='utf-8', errors='replace'), flags=re.IGNORECASE)
+    return re.sub(
+        r'<script\b[^>]*\bsrc=[\x22\x27]https?://[^\x22\x27]*vis-network[^\x22\x27]*[\x22\x27][^>]*>\s*</script>',
+        lambda _m: f'<script>{js}</script>',
+        html,
+        flags=re.IGNORECASE,
+    )
+
+
 def _build_lignetwork_html(fp, mol_h, frame_idx):
     try:
         from prolif.plotting.network import LigNetwork
@@ -348,7 +362,7 @@ def _build_lignetwork_html(fp, mol_h, frame_idx):
         except TypeError:
             html = net._get_html()
         if isinstance(html, str) and html.strip():
-            return html, None
+            return _inline_vis_network(html), None
         return None, 'LigNetwork returned empty HTML'
     except Exception as exc:
         return None, f'{type(exc).__name__}: {exc}'

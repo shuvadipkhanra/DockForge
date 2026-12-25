@@ -1,5 +1,5 @@
 <!-- DOCKFORGE_V1_OVERVIEW -->
-# DockForge (v1.0.0)
+# DockForge (v1.3.0)
 <p align="center">
   <img src="https://raw.githubusercontent.com/shuvadipkhanra/DockForge/v1.3.0/frontend/assets/logo-primary.png" alt="DockForge" width="420" />
 </p>

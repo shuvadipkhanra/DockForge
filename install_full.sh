@@ -86,6 +86,9 @@ if command -v nvidia-smi >/dev/null 2>&1; then
   [ -n "\$GPU_UUID" ] && export GNINA_STUDIO_GPU_UUID="\$GPU_UUID"
 fi
 
+export GNINA_STUDIO_WORKSPACE="\${GNINA_STUDIO_WORKSPACE:-\${DOCKFORGE_STORAGE_DIR:-\$REPO_DIR/workspace}}"
+mkdir -p "\$GNINA_STUDIO_WORKSPACE"
+
 cd "\$REPO_DIR"
 exec bash start_dockforge.sh
 LAUNCHER

@@ -64,7 +64,7 @@ def is_auth_enabled() -> bool:
 
 
 def base_workspace_root() -> Path:
-    return Path(os.environ.get('GNINA_STUDIO_WORKSPACE', str(ROOT.parent / 'GNINA-Studio-Workspace'))).absolute()
+    return Path(os.environ.get('DOCKFORGE_STORAGE_DIR') or os.environ.get('GNINA_STUDIO_WORKSPACE') or str(ROOT / 'workspace')).absolute()
 
 
 def get_current_user() -> AuthUser | None:

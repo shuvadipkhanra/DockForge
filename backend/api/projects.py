@@ -55,7 +55,7 @@ def db_path():
     user = get_current_user()
     if user is not None:
         return user.workspace_dir / 'projects.sqlite3'
-    return Path(os.environ.get('GNINA_STUDIO_WORKSPACE', str(ROOT.parent / 'GNINA-Studio-Workspace'))) / 'projects.sqlite3'
+    return Path(os.environ.get('DOCKFORGE_STORAGE_DIR') or os.environ.get('GNINA_STUDIO_WORKSPACE') or str(ROOT / 'workspace')) / 'projects.sqlite3'
 
 
 def check_workspace(workspace, *, allow_missing=False):

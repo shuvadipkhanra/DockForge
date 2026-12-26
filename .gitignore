@@ -24,3 +24,4 @@ benchmark_results*/
 __pycache__/
 .tools/
 run_dockforge.sh
+workspace/

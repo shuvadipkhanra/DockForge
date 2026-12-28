@@ -8,7 +8,9 @@ Supports:
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,11 +48,55 @@ class CopilotChatRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
 
 
-def _validate_base_url(url: str) -> str:
+_SECRET_PATTERNS = (
+    re.compile(r"(?i)([?&]key=)[^&\s]+"),
+    re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
+    re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._\-]{16,}"),
+)
+
+
+def _redact_secrets(text: str) -> str:
+    out = str(text or "")
+    out = _SECRET_PATTERNS[0].sub(r"\1[REDACTED]", out)
+    out = _SECRET_PATTERNS[1].sub("[REDACTED_GOOGLE_KEY]", out)
+    out = _SECRET_PATTERNS[2].sub("[REDACTED_API_KEY]", out)
+    out = _SECRET_PATTERNS[3].sub(r"\1[REDACTED]", out)
+    return out
+
+
+def _is_loopback_host(host: str) -> bool:
+    h = (host or "").strip().lower().strip("[]")
+    if h in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def _validate_base_url(url: str, *, allow_local_http: bool = True) -> str:
     clean = url.strip().rstrip("/")
     parsed = urllib.parse.urlparse(clean)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise HTTPException(status_code=400, detail="Provider base_url must be a valid http:// or https:// URL.")
+    if parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="Provider base_url must not contain embedded credentials.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise HTTPException(status_code=400, detail="Provider base_url must include a valid hostname.")
+
+    is_local = _is_loopback_host(host)
+    if parsed.scheme == "http" and not (allow_local_http and is_local):
+        raise HTTPException(status_code=400, detail="Remote LLM providers must use https:// (http:// is only allowed for localhost).")
+
+    if not is_local:
+        try:
+            ip = ipaddress.ip_address(host.strip("[]"))
+            if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_private or ip.is_reserved:
+                raise HTTPException(status_code=400, detail="Provider base_url points to a restricted or private IP address.")
+        except ValueError:
+            pass
     return clean
 
 
@@ -63,6 +109,7 @@ def build_scientific_system_prompt(context: dict[str, Any]) -> str:
         "2. Clearly distinguish empirical binding affinity (kcal/mol, more negative is stronger), GNINA CNNscore (0 to 1 pose-quality probability, higher is better), and GNINA CNNaffinity (pK units, higher is better).",
         "3. Treat cross-engine heavy-atom RMSD <= 2.0 A between GNINA and AutoDock Vina as strong 3D binding-mode convergence (Tier 1).",
         "4. Keep responses concise, structured, and immediately actionable for wet-lab or publication reporting.",
+        "5. Format output in clean Markdown using plain scientific units (e.g. -5.39 kcal/mol, <= 2.0 A). Never wrap values in raw LaTeX delimiters like $...$ or \\text{...}."
         "",
         "=== ACTIVE DOCKING CONTEXT ===",
     ]
@@ -147,17 +194,17 @@ def _http_json(
         body = exc.read().decode("utf-8", errors="replace")[:400]
         raise HTTPException(
             status_code=502,
-            detail=f"LLM provider returned HTTP {exc.code}: {body or exc.reason}",
+            detail=_redact_secrets(f"LLM provider returned HTTP {exc.code}: {body or exc.reason}"),
         ) from exc
     except urllib.error.URLError as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Could not reach LLM provider at {url}: {exc.reason}",
+            detail=_redact_secrets(f"Could not reach LLM provider at {url}: {exc.reason}"),
         ) from exc
     except (TimeoutError, OSError) as exc:
         raise HTTPException(
             status_code=504,
-            detail=f"LLM provider request timed out or failed: {exc}",
+            detail=_redact_secrets(f"LLM provider request timed out or failed: {exc}"),
         ) from exc
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail="LLM provider returned invalid JSON.") from exc
@@ -207,7 +254,7 @@ def _call_provider(req: CopilotChatRequest, system_prompt: str) -> tuple[str, st
     if not api_key:
         raise HTTPException(status_code=400, detail="API key is required for Google Gemini.")
     encoded_model = urllib.parse.quote(model, safe="")
-    url = f"{base_url}/models/{encoded_model}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+    url = f"{base_url}/models/{encoded_model}:generateContent"
     contents = [
         {
             "role": "model" if m.role == "assistant" else "user",
@@ -220,8 +267,9 @@ def _call_provider(req: CopilotChatRequest, system_prompt: str) -> tuple[str, st
         "contents": contents,
         "generationConfig": {"temperature": 0.2},
     }
+    gemini_headers = {"x-goog-api-key": api_key}
     try:
-        data = _http_json(url, payload=payload)
+        data = _http_json(url, payload=payload, headers=gemini_headers)
     except HTTPException as exc:
         if "HTTP 404" in str(exc.detail):
             disc = _discover_provider_models("gemini", api_key=api_key, base_url=base_url)
@@ -229,8 +277,8 @@ def _call_provider(req: CopilotChatRequest, system_prompt: str) -> tuple[str, st
             if fallback and fallback != model:
                 model = fallback
                 encoded_model = urllib.parse.quote(model, safe="")
-                url = f"{base_url}/models/{encoded_model}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
-                data = _http_json(url, payload=payload)
+                url = f"{base_url}/models/{encoded_model}:generateContent"
+                data = _http_json(url, payload=payload, headers=gemini_headers)
             else:
                 raise
         else:
@@ -259,7 +307,10 @@ def _resolve_provider_base_url(provider: str, raw_url: str | None) -> str:
         return DEFAULT_BASE_URLS["gemini"]
     if provider == "openai_compat" and ("127.0.0.1:11434" in clean or "localhost:11434" in clean):
         return DEFAULT_BASE_URLS["openai_compat"]
-    return _validate_base_url(clean)
+    validated = _validate_base_url(clean, allow_local_http=(provider != 'gemini'))
+    if provider == 'ollama' and not _is_loopback_host(urllib.parse.urlparse(validated).hostname or ''):
+        raise HTTPException(status_code=400, detail='Local Ollama base_url must point to localhost / 127.0.0.1.')
+    return validated
 
 
 def _pick_best_gemini_model(models: list[str]) -> str:
@@ -321,8 +372,8 @@ def _discover_provider_models(
                 "detail": "Enter a Google Gemini API key to auto-detect available models.",
             }
         try:
-            url = f"{resolved_url}/models?key={urllib.parse.quote(key, safe='')}"
-            data = _http_json(url, payload=None, timeout=10.0)
+            url = f"{resolved_url}/models"
+            data = _http_json(url, payload=None, headers={"x-goog-api-key": key}, timeout=10.0)
             raw_models = data.get("models") or []
             models: list[str] = []
             for m in raw_models:

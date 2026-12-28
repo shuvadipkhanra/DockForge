@@ -1004,6 +1004,37 @@ body[data-scientific="true"] #projectWork[data-subsection="docking"] #molCompare
   border-top:1px solid rgba(31,41,51,.1);background:rgba(248,250,252,.8);
 }
 
+
+/* DockForge v2.0 Scientific AI Copilot Clean UI */
+.copilot-drawer{width:min(468px,calc(100vw - 24px))!important;border-color:#d5dce6!important;box-shadow:0 18px 44px rgba(15,23,42,.18)!important}
+.copilot-head{padding:11px 14px!important;background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%)!important}
+.copilot-head strong{font-size:13.5px!important;letter-spacing:-.01em}
+.copilot-head-acts button{padding:4px 9px;border-radius:7px;border:1px solid #d7dde5;background:#fff;color:#334155;font-size:11.5px;font-weight:600;cursor:pointer}
+.copilot-head-acts button:hover{border-color:#9a5b25;color:#9a5b25;background:#fffaf4}
+.copilot-chips{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:thin;padding:7px 12px!important;gap:6px!important}
+.copilot-chip{flex:0 0 auto;white-space:nowrap;padding:4px 10px!important;font-size:11.5px!important;font-weight:500;transition:all .12s ease}
+.copilot-chip:hover{background:#fffaf4!important;border-color:#9a5b25!important;color:#9a5b25!important}
+.copilot-log{padding:14px!important;gap:10px!important;background:#fcfdff!important}
+.copilot-msg{padding:10px 12px!important;border-radius:10px!important;font-size:12.5px!important;line-height:1.55!important;white-space:normal!important}
+.copilot-msg.user{white-space:pre-wrap!important;background:#fff5eb!important;border-color:#fed7aa!important;color:#1e293b!important;box-shadow:0 1px 2px rgba(146,89,29,.06)}
+.copilot-msg.assistant{background:#ffffff!important;border:1px solid #e2e8f0!important;box-shadow:0 1px 3px rgba(15,23,42,.05);max-width:98%!important;width:100%}
+.copilot-msg.meta{white-space:pre-wrap!important;text-align:center;border-radius:999px!important;padding:5px 12px!important}
+.copilot-md p{margin:0 0 7px}
+.copilot-md p:last-child{margin-bottom:0}
+.copilot-md h3,.copilot-md h4{margin:10px 0 5px;font-size:13px;font-weight:700;color:#0f172a;letter-spacing:-.01em}
+.copilot-md h3:first-child,.copilot-md h4:first-child{margin-top:0}
+.copilot-md ul,.copilot-md ol{margin:4px 0 8px;padding-left:18px}
+.copilot-md li{margin:3px 0}
+.copilot-md code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:#f1f5f9;color:#0f172a;padding:1px 5px;border-radius:4px;border:1px solid #e2e8f0}
+.copilot-md pre{margin:6px 0;padding:8px 10px;border-radius:7px;background:#0f172a;color:#e2e8f0;overflow-x:auto;font-size:11.5px;line-height:1.45}
+.copilot-md pre code{background:transparent;color:inherit;border:0;padding:0}
+.copilot-msg-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid #f1f5f9;font-size:10.5px;color:#64748b}
+.copilot-copy-btn{padding:2px 8px;border-radius:5px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:10.5px;font-weight:600;cursor:pointer}
+.copilot-copy-btn:hover{border-color:#9a5b25;color:#9a5b25;background:#fffaf4}
+.copilot-form{padding:10px 12px!important;background:#ffffff!important;border-top:1px solid #e2e8f0!important}
+.copilot-form textarea{border-radius:9px!important;padding:8px 10px!important;line-height:1.4}
+.copilot-form textarea:focus{outline:none;border-color:#9a5b25;box-shadow:0 0 0 2px rgba(154,91,37,.12)}
+
 </style><style id="prolif2dPolishStyle">
 .prolif-focus-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;font-size:11.5px;font-weight:600;line-height:1.2}
 .prolif-focus-chip[hidden]{display:none}
@@ -9155,16 +9186,114 @@ function buildCopilotScientificContext(){
   prolif_summary:prolifSummary,
  };
 }
+function _cleanCopilotLatex(str){
+ let s=String(str||'');
+ s=s.replace(/\$\$([\s\S]*?)\$\$/g,'$1');
+ s=s.replace(/\$([^$\n]+?)\$/g,'$1');
+ s=s.replace(/\\text\{([^}]*)\}/g,'$1');
+ s=s.replace(/\\mathrm\{([^}]*)\}/g,'$1');
+ s=s.replace(/\\mathbf\{([^}]*)\}/g,'$1');
+ s=s.replace(/\\mathring\{A\}|\\AA\b|\\angstrom\b/g,'Å');
+ s=s.replace(/\\leq\b|\\le\b/g,'≤');
+ s=s.replace(/\\geq\b|\\ge\b/g,'≥');
+ s=s.replace(/\\pm\b/g,'±');
+ s=s.replace(/\\times\b/g,'×');
+ s=s.replace(/\\Delta\b/g,'Δ');
+ s=s.replace(/\\alpha\b/g,'α').replace(/\\beta\b/g,'β').replace(/\\pi\b/g,'π');
+ s=s.replace(/\\,/g,' ').replace(/\\;/g,' ').replace(/\\ /g,' ');
+ return s;
+}
+function _formatCopilotMarkdown(raw){
+ const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const inline=t=>{
+  let out=esc(t);
+  out=out.replace(/`([^`]+)`/g,'<code>$1</code>');
+  out=out.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
+  out=out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>');
+  return out;
+ };
+ const cleaned=_cleanCopilotLatex(raw).replace(/\r\n/g,'\n');
+ const lines=cleaned.split('\n');
+ const html=[];
+ let inUl=false,inOl=false,inCode=false,codeBuf=[];
+ const closeLists=()=>{
+  if(inUl){html.push('</ul>');inUl=false;}
+  if(inOl){html.push('</ol>');inOl=false;}
+ };
+ for(const line of lines){
+  const t=line.trim();
+  if(t.startsWith('```')){
+   closeLists();
+   if(!inCode){inCode=true;codeBuf=[];}
+   else{html.push('<pre><code>'+esc(codeBuf.join('\n'))+'</code></pre>');inCode=false;codeBuf=[];}
+   continue;
+  }
+  if(inCode){codeBuf.push(line);continue;}
+  if(!t){closeLists();continue;}
+  const hm=/^(#{1,4})\s+(.+)$/.exec(t);
+  if(hm){
+   closeLists();
+   const tag=hm[1].length<=2?'h3':'h4';
+   html.push('<'+tag+'>'+inline(hm[2])+'</'+tag+'>');
+   continue;
+  }
+  const um=/^[-*•]\s+(.+)$/.exec(t);
+  if(um){
+   if(inOl){html.push('</ol>');inOl=false;}
+   if(!inUl){html.push('<ul>');inUl=true;}
+   html.push('<li>'+inline(um[1])+'</li>');
+   continue;
+  }
+  const om=/^\d+[.)]\s+(.+)$/.exec(t);
+  if(om){
+   if(inUl){html.push('</ul>');inUl=false;}
+   if(!inOl){html.push('<ol>');inOl=true;}
+   html.push('<li>'+inline(om[1])+'</li>');
+   continue;
+  }
+  closeLists();
+  html.push('<p>'+inline(t)+'</p>');
+ }
+ if(inCode)html.push('<pre><code>'+esc(codeBuf.join('\n'))+'</code></pre>');
+ closeLists();
+ return html.join('');
+}
 function _renderCopilotLog(){
  const log=$('copilotLog');
  if(!log)return;
  log.replaceChildren();
  if(!copilotHistory.length){
-  log.append(el('div','Grounded in your active docking results, consensus tiers, and ProLIF interactions. Configure Local Ollama or an API key in Settings.','copilot-msg meta'));
+  log.append(el('div','Grounded in active docking results, consensus tiers, and ProLIF interactions. Configure Local Ollama or an API key in Settings.','copilot-msg meta'));
   return;
  }
  for(const m of copilotHistory){
-  log.append(el('div',m.content,'copilot-msg '+m.role));
+  const box=document.createElement('div');
+  box.className='copilot-msg '+m.role;
+  if(m.role==='assistant'){
+   const body=document.createElement('div');
+   body.className='copilot-md';
+   body.innerHTML=_formatCopilotMarkdown(m.content);
+   const foot=document.createElement('div');
+   foot.className='copilot-msg-foot';
+   const lbl=document.createElement('span');
+   lbl.textContent='DockForge Copilot';
+   const copyBtn=document.createElement('button');
+   copyBtn.type='button';
+   copyBtn.className='copilot-copy-btn';
+   copyBtn.textContent='Copy';
+   copyBtn.onclick=()=>{
+    try{
+     navigator.clipboard?.writeText(_cleanCopilotLatex(m.content));
+     copyBtn.textContent='Copied';
+     setTimeout(()=>{copyBtn.textContent='Copy';},1500);
+    }catch{}
+   };
+   foot.append(lbl,copyBtn);
+   box.append(body,foot);
+  }else{
+   box.textContent=m.content;
+  }
+  log.append(box);
  }
  log.scrollTop=log.scrollHeight;
 }

@@ -25,3 +25,11 @@ __pycache__/
 .tools/
 run_dockforge.sh
 workspace/
+# DockForge security & secrets
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*.json
+*credentials*.json
+*.db

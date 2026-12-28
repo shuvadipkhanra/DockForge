@@ -109,7 +109,10 @@ def build_scientific_system_prompt(context: dict[str, Any]) -> str:
         "2. Clearly distinguish empirical binding affinity (kcal/mol, more negative is stronger), GNINA CNNscore (0 to 1 pose-quality probability, higher is better), and GNINA CNNaffinity (pK units, higher is better).",
         "3. Treat cross-engine heavy-atom RMSD <= 2.0 A between GNINA and AutoDock Vina as strong 3D binding-mode convergence (Tier 1).",
         "4. Keep responses concise, structured, and immediately actionable for wet-lab or publication reporting.",
-        "5. Format output in clean Markdown using plain scientific units (e.g. -5.39 kcal/mol, <= 2.0 A). Never wrap values in raw LaTeX delimiters like $...$ or \\text{...}."
+        "5. Format output in clean Markdown using plain scientific units (e.g., -5.39 kcal/mol, <= 2.0 Å, 92 Å²). Never wrap values in raw LaTeX delimiters like $...$ or \\\\text{...}.",
+        "6. Follow Q1 journal reporting precision: round binding affinities, energies, and CNNaffinity to 2 decimal places; round CNNscore, LE, and RMSD to 3 decimal places; report distances to 2 decimal places and angles to 1 decimal place.",
+        "7. When drafting Methods & Results or comparing multiple poses/residues, always include structured Markdown tables (Table 1: Pose Scoring, Efficiency & QC; Table 2: Residue-Level Interaction Profile) alongside candid discussion of validation gates (Ref RMSD, Native IFP, DeltaE_strain, and single-engine Tier 2 vs. multi-engine Tier 1 convergence).",
+        "8. STRICT DATA INTEGRITY: Post-Docking Pose QC, ProLIF, and ADE metrics apply ONLY to the actively inspected pose (typically Pose #1). Never copy Pose #1 Clashes, Strain, or Ref RMSD into other pose rows (use '—' for unmeasured poses), and never assign a ProLIF interaction type to a residue that only appears in ADE (use '—').",
         "",
         "=== ACTIVE DOCKING CONTEXT ===",
     ]
@@ -168,6 +171,82 @@ def build_scientific_system_prompt(context: dict[str, Any]) -> str:
         residues = prolif.get("residues")
         if isinstance(residues, list) and residues:
             lines.append("Key Interacting Residues: " + ", ".join(str(r) for r in residues[:15]))
+
+    files_ctx = context.get("files")
+    if isinstance(files_ctx, dict) and files_ctx:
+        f_parts = [f"{k}={v}" for k, v in files_ctx.items() if v]
+        if f_parts:
+            lines.append("Input Structures: " + ", ".join(f_parts))
+
+    run_cfg = context.get("run_config")
+    if isinstance(run_cfg, dict) and run_cfg:
+        cfg_parts = [f"{k}={v}" for k, v in run_cfg.items() if v not in (None, "", "—")]
+        if cfg_parts:
+            lines.append("Docking Protocol / Run Config: " + "; ".join(cfg_parts[:14]))
+
+    pose_qc = context.get("pose_qc")
+    if isinstance(pose_qc, dict) and pose_qc:
+        qc_parts = []
+        clashes = pose_qc.get("clashes")
+        if isinstance(clashes, dict):
+            c_cnt = clashes.get("count", clashes.get("clash_count"))
+            c_min = clashes.get("min_distance_angstrom", clashes.get("min_dist"))
+            if c_cnt is not None:
+                qc_parts.append(f"Clashes={c_cnt}" + (f" (min dist {c_min} A)" if c_min is not None else ""))
+        ref_rmsd = pose_qc.get("ref_rmsd")
+        if isinstance(ref_rmsd, dict) and ref_rmsd.get("rmsd_angstrom") is not None:
+            qc_parts.append(f"Ref RMSD={ref_rmsd['rmsd_angstrom']} A")
+        elif pose_qc.get("ref_rmsd_angstrom") is not None:
+            qc_parts.append(f"Ref RMSD={pose_qc['ref_rmsd_angstrom']} A")
+        nifp = pose_qc.get("native_ifp")
+        if isinstance(nifp, dict):
+            tan = nifp.get("tanimoto")
+            rec_pct = nifp.get("recovery_pct")
+            if rec_pct is not None or tan is not None:
+                qc_parts.append(f"Native IFP={rec_pct}% (Tanimoto {tan})")
+        geom = pose_qc.get("geometry")
+        if isinstance(geom, dict) and geom.get("checks_passed") is not None:
+            qc_parts.append(f"Geometry={geom['checks_passed']}/{geom.get('checks_total', 4)}")
+        strain = pose_qc.get("strain")
+        if isinstance(strain, dict) and strain.get("strain_kcal") is not None:
+            ff = strain.get("forcefield", "MMFF94")
+            rmsd_r = strain.get("relaxation_rmsd_angstrom")
+            s_str = f"DeltaE_strain={strain['strain_kcal']} kcal/mol ({ff})"
+            if rmsd_r is not None:
+                s_str += f", relax RMSD={rmsd_r} A"
+            qc_parts.append(s_str)
+        buried = pose_qc.get("buried_surface") or pose_qc.get("sasa")
+        if isinstance(buried, dict) and buried.get("buried_pct") is not None:
+            area = buried.get("buried_area_a2") or buried.get("buried_sasa")
+            qc_parts.append(f"Buried Surface={buried['buried_pct']}%" + (f" ({area} A^2)" if area is not None else ""))
+        if qc_parts:
+            lines.append("Post-Docking Pose QC: " + " | ".join(qc_parts))
+
+    ade = context.get("ade_summary")
+    if isinstance(ade, dict) and ade:
+        ade_parts = []
+        if ade.get("total_energy") is not None:
+            ade_parts.append(f"Total dE={ade['total_energy']} kcal/mol")
+        for label, key in (("vdW", "vdw"), ("Elec", "elec"), ("H-Bond", "hbond"), ("Hydrophobic", "hydrophobic")):
+            if ade.get(key) is not None:
+                ade_parts.append(f"{label}={ade[key]}")
+        if ade_parts:
+            lines.append("AtomDockExplain Energy Decomposition: " + ", ".join(ade_parts))
+        top_res = ade.get("top_residues")
+        if isinstance(top_res, list) and top_res:
+            r_str = ", ".join(
+                f"{r.get('residue')} ({r.get('total_energy')} kcal/mol)"
+                for r in top_res[:6]
+                if isinstance(r, dict) and r.get("residue")
+            )
+            if r_str:
+                lines.append("Top Stabilizing Residues (ADE): " + r_str)
+
+    desc = context.get("descriptors")
+    if isinstance(desc, dict) and desc:
+        d_parts = [f"{k}={v}" for k, v in desc.items() if v not in (None, "")]
+        if d_parts:
+            lines.append("Medicinal Chemistry Descriptors (Top Pose): " + ", ".join(d_parts))
 
     return "\n".join(lines)
 

@@ -138,6 +138,7 @@ async def qc_descriptors(request: Request):
                 'id': lid,
                 'data': data,
                 'ext': str(item.get('ext') or 'sdf')[:12],
+            'affinity_kcal': item.get('affinity_kcal', item.get('affinity', item.get('energy'))),
             })
     if not cleaned:
         raise HTTPException(422, 'Provide at least one valid ligand entry')

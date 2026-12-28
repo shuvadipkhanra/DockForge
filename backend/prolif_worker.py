@@ -4,6 +4,13 @@ This module is never imported by the gnina-studio FastAPI process; it runs only
 inside the owner-configured ProLIF Python interpreter in a sanitized subprocess.
 """
 from __future__ import annotations
+import sys as _df_sys
+from pathlib import Path as _df_Path
+_df_dir = str(_df_Path(__file__).resolve().parent)
+if _df_dir not in _df_sys.path:
+    _df_sys.path.insert(0, _df_dir)
+from residue_ids import format_canonical_residue
+
 import argparse
 import gzip
 from html import escape
@@ -409,7 +416,7 @@ def main():
         for (_lig_res, prot_res), itypes in ifp.items():
             orig_num = int(prot_res.number) - offset
             chain = prot_res.chain or ''
-            res_label = f'{prot_res.name}{orig_num}.{chain}' if chain else f'{prot_res.name}{orig_num}'
+            res_label = format_canonical_residue(chain, str(prot_res.name), orig_num)
             for itype, entries in itypes.items():
                 for entry in entries:
                     dist = round(float(entry['distance']), 3) if 'distance' in entry else None
@@ -422,6 +429,7 @@ def main():
                     prot_atoms = [int(i) for i in indices.get('protein', ())]
                     interactions.append({
                         'residue': res_label,
+                        'canonical_residue': res_label,
                         'residue_name': str(prot_res.name),
                         'residue_number': orig_num,
                         'chain': chain,

@@ -2,6 +2,13 @@
 Never imported by the FastAPI process; executed via subprocess only.
 """
 from __future__ import annotations
+import sys as _df_sys
+from pathlib import Path as _df_Path
+_df_dir = str(_df_Path(__file__).resolve().parent)
+if _df_dir not in _df_sys.path:
+    _df_sys.path.insert(0, _df_dir)
+from residue_ids import format_canonical_residue
+
 import json
 import math
 import sys
@@ -236,6 +243,7 @@ def _compute_clashes(receptor_pdb: str, pose_mol) -> dict:
     clash_count = 0
     min_dist = float('inf')
     worst_pair = None
+    worst_residue = None
     for line in receptor_pdb.splitlines():
         if not line.startswith('ATOM'):
             continue
@@ -251,12 +259,14 @@ def _compute_clashes(receptor_pdb: str, pose_mol) -> dict:
         if rx < min_x - pad or rx > max_x + pad or ry < min_y - pad or ry > max_y + pad or rz < min_z - pad or rz > max_z + pad:
             continue
         rr = VDW_RADII.get(el, 1.70)
-        res_lbl = f'{line[17:20].strip()}{line[22:26].strip()}.{line[21:22].strip() or "A"}:{line[12:16].strip()}'
+        res_canon = format_canonical_residue(line[21:22].strip() or 'A', line[17:20].strip(), line[22:26].strip(), line[26:27].strip() if len(line) > 26 else '')
+        res_lbl = f'{res_canon}:{line[12:16].strip()}'
         for lx, ly, lz, lr, llbl in lig_atoms:
             d = math.sqrt((rx - lx) ** 2 + (ry - ly) ** 2 + (rz - lz) ** 2)
             if d < min_dist:
                 min_dist = d
                 worst_pair = f'{llbl}–{res_lbl}'
+                worst_residue = res_canon
             if d < 0.75 * (rr + lr):
                 clash_count += 1
 
@@ -264,6 +274,7 @@ def _compute_clashes(receptor_pdb: str, pose_mol) -> dict:
         'clash_count': clash_count,
         'min_distance': round(min_dist, 2) if min_dist < float('inf') else None,
         'worst_pair': worst_pair,
+        'worst_residue': worst_residue,
         'status': 'pass' if clash_count == 0 else ('warn' if clash_count <= 2 else 'fail'),
     }
 
@@ -616,7 +627,7 @@ def _compute_buried_sasa(receptor_pdb: str, pose_mol, cutoff: float = 8.0) -> di
         return None
 
 
-def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
+def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf', affinity_kcal: float | None = None) -> dict:
     from rdkit.Chem import Descriptors, Lipinski, QED, rdMolDescriptors
 
     mol = _load_rdkit_mol(ligand_data, ligand_ext)
@@ -662,6 +673,9 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf') -> dict:
         'ro5_violations': ro5_violations,
         'pains_count': len(pains_alerts),
         'pains_alerts': pains_alerts,
+        'pains_status': 'alert' if pains_alerts else 'clean',
+        'le': round((-float(affinity_kcal)) / heavy_atoms, 3) if (affinity_kcal is not None and heavy_atoms > 0) else None,
+        'lle': round(((-float(affinity_kcal)) / 1.364) - clogp, 2) if affinity_kcal is not None else None,
     }
 
 
@@ -1184,7 +1198,12 @@ def main() -> int:
             if not lid or not data.strip():
                 continue
             try:
-                results[lid] = _compute_descriptors(data, ext)
+                _aff_raw = item.get('affinity_kcal') if item.get('affinity_kcal') is not None else item.get('affinity', item.get('energy'))
+                try:
+                    _aff_val = float(_aff_raw) if _aff_raw is not None and str(_aff_raw).strip() != '' else None
+                except (TypeError, ValueError):
+                    _aff_val = None
+                results[lid] = _compute_descriptors(data, ext, affinity_kcal=_aff_val)
             except Exception as exc:
                 results[lid] = {'ok': False, 'error': str(exc)}
         print(json.dumps({'results': results}))

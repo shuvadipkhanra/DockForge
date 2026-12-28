@@ -602,6 +602,30 @@ body[data-scientific="true"] #inputPane .field:has(#receptor) .smart-section-hea
 body[data-scientific="true"] #inputPane .field:has(#ligands) .smart-section-heading label::before{content:"2"}
 body[data-scientific="true"] #inputPane .field:has(#reference) .smart-section-heading label::before{content:"3"}
 
+
+/* DockForge v2.0 Scientific Mode GUI Refinement */
+body[data-scientific="true"] #workspaceState,
+body[data-scientific="true"] #fullScreen,
+body[data-scientific="true"] #demoBtn,
+body[data-scientific="true"] #vizScreenshot,
+body[data-scientific="true"] #projectInputToggle,
+body[data-scientific="true"] aside.rail button[data-nav="files"],
+body[data-scientific="true"] #filesPane > .notice{display:none!important}
+body[data-scientific="true"] #poseQcBar{gap:3px!important;padding:3px 6px!important}
+body[data-scientific="true"] #poseQcBar .qc-badge{font-size:10.5px!important;padding:1.5px 6px!important;white-space:nowrap}
+body[data-scientific="true"] #poseQcBar button{font-size:10.5px!important;padding:1.5px 6px!important}
+body[data-scientific="true"] #vswConfigCard .vsw-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+body[data-scientific="true"] #vswConfigCard .vsw-head > .vsw-row{display:flex;flex-wrap:nowrap;align-items:center;gap:6px}
+body[data-scientific="true"] #vswConfigCard #vswCampaignName{max-width:170px}
+body[data-scientific="true"] #vswConfigCard #vswModeSelect{max-width:250px}
+body[data-scientific="true"] #redockBenchCard .rankmeta{gap:6px!important}
+body[data-scientific="true"] #redockBenchCsvBtn{margin-left:auto}
+body[data-scientific="true"] #configTable tbody tr.df-cfg-unset td{color:#94a3b8}
+body[data-scientific="true"] .df-sha-pill{display:inline-flex;align-items:center;gap:4px;margin-top:3px;padding:1px 6px;border-radius:4px;background:#f1f5f9;color:#475569;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;cursor:pointer;border:1px solid #e2e8f0}
+body[data-scientific="true"] .df-sha-pill:hover{background:#e2e8f0;color:#0f172a}
+body[data-scientific="true"] .df-pains-clean{display:inline-block;padding:1px 7px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:600}
+body[data-scientific="true"] .df-pains-alert{display:inline-block;padding:1px 7px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:11px;font-weight:600}
+
 /* Phase 7: Light Instrument Visual Polish */
 #resultsTable,#redockCalTable,#vswHitsTable,.int-table,#poseQcBar,.consensus-metrics,#enrMetricsGrid{font-variant-numeric:tabular-nums}
 .panel,.vsw-card,#redockBenchCard{box-shadow:0 1px 2px rgba(15,23,42,.04);border-color:#dce3ec}
@@ -1687,16 +1711,85 @@ async function scheduleConsensusRecommendation(owner){
  }catch{}
 }
 
+
+/* DockForge v2.0 UI Polish Helpers */
+function _dfPolishResultsTable(){
+ const tbl=document.getElementById('resultsTable');
+ if(!tbl||document.body?.dataset?.scientific!=='true')return;
+ const ths=Array.from(tbl.querySelectorAll('thead th'));
+ const colNames=ths.map(th=>String(th.textContent||'').replace(/[↕↑↓]/g,'').trim());
+ const decMap=new Map();
+ colNames.forEach((name,idx)=>{
+  if(/^(affinity|energy|minimizedaffinity|vina|cnnaffinity|lle|clogp|tpsa|mw)/i.test(name))decMap.set(idx,2);
+  else if(/^(cnnscore|le\b|le \(|qed|ref rmsd|rmsd|cnn.*variance)/i.test(name))decMap.set(idx,3);
+ });
+ const painsIdx=colNames.findIndex(n=>/^pains$/i.test(n));
+ for(const tr of tbl.querySelectorAll('tbody tr')){
+  const tds=tr.children;
+  for(const [idx,dec] of decMap.entries()){
+   const td=tds[idx];
+   if(!td)continue;
+   const raw=String(td.textContent||'').trim();
+   if(!raw||!/^-?\d+(\.\d+)?$/.test(raw))continue;
+   const num=Number(raw);
+   if(Number.isFinite(num)&&raw.includes('.')&&raw.split('.')[1].length>dec){
+    td.title=raw;
+    td.textContent=num.toFixed(dec);
+   }
+  }
+  if(painsIdx>=0&&tds[painsIdx]){
+   const td=tds[painsIdx];
+   const raw=String(td.textContent||'').trim();
+   if(/^clean$/i.test(raw)){
+    td.innerHTML='<span class="df-pains-clean">Clean</span>';
+   }else if(/alert/i.test(raw)){
+    td.innerHTML='<span class="df-pains-alert">'+raw.replace(/</g,'&lt;')+'</span>';
+   }
+  }
+ }
+}
+function _dfPolishConfigTable(){
+ const tbl=document.getElementById('configTable');
+ if(!tbl||document.body?.dataset?.scientific!=='true')return;
+ const th3=tbl.querySelector('thead th:nth-child(3)');
+ if(th3&&/recorded value/i.test(th3.textContent||''))th3.textContent='Value';
+ for(const tr of tbl.querySelectorAll('tbody tr')){
+  const td3=tr.children[2];
+  if(td3&&String(td3.textContent||'').trim()==='—')tr.classList.add('df-cfg-unset');
+ }
+}
+function _dfPolishFilesTable(){
+ const tbl=document.getElementById('filesTable');
+ if(!tbl||document.body?.dataset?.scientific!=='true')return;
+ for(const sm of tbl.querySelectorAll('tbody small.muted')){
+  const t=String(sm.textContent||'').trim();
+  const m=/Original SHA-256:\s*([a-f0-9]{16,})/i.exec(t);
+  if(m){
+   const full=m[1];
+   const short=full.slice(0,8)+'…'+full.slice(-8);
+   sm.className='df-sha-pill';
+   sm.textContent='SHA-256: '+short;
+   sm.title='Click to copy full SHA-256: '+full;
+   sm.onclick=()=>{try{navigator.clipboard?.writeText(full);if(typeof toast==='function')toast('Copied SHA-256 hash');}catch{}};
+  }
+ }
+}
+function _dfSyncWorkspaceTooltip(){
+ const ws=document.getElementById('workspaceState');
+ const tag=document.querySelector('.compact-brand .tag');
+ if(ws&&tag&&ws.textContent)tag.title=ws.textContent.trim();
+}
+
 function renderResults(rebuild=true){const owner=p;
  if(typeof scheduleConsensusRecommendation==='function')scheduleConsensusRecommendation(owner);
  if(typeof $==='function'&&$('triageEngineWrap')){
   const _engs=new Set((p.rows||[]).map(r=>String(r?.Engine??'').trim().toLowerCase()).filter(Boolean));
   $('triageEngineWrap').hidden=_engs.size<2;
  }
-$('rankMetric').value=p.rankMetric||'CNNscore';const keys=keysOf(p.rows);if(!visibleCols){visibleCols=new Set(keys);if(visibleCols.has('Affinity (kcal/mol)')&&visibleCols.has('minimizedAffinity'))visibleCols.delete('minimizedAffinity');if(keys.length>7){for(const _h of ['CNNvariance','Heavy Atoms','Rank Gap','CNN_VS','intra_energy']){visibleCols.delete(_h);}}}const selected=keys.filter(k=>visibleCols.has(k));renderTable($('resultsTable'),selected.length?selected:['Results'],filteredResults(),!!selected.length);const box=$('cols');if(rebuild){box.replaceChildren();for(const k of keys){const l=el('label'),i=el('input');i.type='checkbox';i.checked=visibleCols.has(k);i.onchange=()=>{if(p!==owner)return;if(i.checked)visibleCols.add(k);else visibleCols.delete(k);renderResults(false)};l.append(i,document.createTextNode(k));box.append(l)}}$('resultNotice').textContent=p.demo?'DEMO DATA — invented values for UI testing only. No scientific results.':p.rows.length?p.rows.length+' imported rows · ranked within recorded compound IDs or names; ties share top rank. Use unique compound IDs; name collisions can merge groups. Scores are not independently validated.':'Import a results CSV or load the clearly labeled UI demo. Include File and Record (1-based) columns for linked viewer highlights.';$('runBadge').textContent=p.demo?'Demo data':p.rows.length?'Results available':((typeof document!=='undefined'&&document.body?.dataset?.scientific==='true')?'No results yet':'No run imported');if(typeof syncPoseViewGating==='function')syncPoseViewGating();if(typeof renderResultsScatter==='function')renderResultsScatter(owner,filteredResults())}
+$('rankMetric').value=p.rankMetric||'CNNscore';const keys=keysOf(p.rows);if(!visibleCols){visibleCols=new Set(keys);if(visibleCols.has('Affinity (kcal/mol)')&&visibleCols.has('minimizedAffinity'))visibleCols.delete('minimizedAffinity');if(visibleCols.has('Pose #')&&visibleCols.has('Record'))visibleCols.delete('Record');if(keys.length>7){for(const _h of ['CNNvariance','CNNaffinity_variance','Heavy Atoms','Rank Gap','CNN_VS','intra_energy']){visibleCols.delete(_h);}}}const selected=keys.filter(k=>visibleCols.has(k));renderTable($('resultsTable'),selected.length?selected:['Results'],filteredResults(),!!selected.length);const box=$('cols');if(rebuild){box.replaceChildren();for(const k of keys){const l=el('label'),i=el('input');i.type='checkbox';i.checked=visibleCols.has(k);i.onchange=()=>{if(p!==owner)return;if(i.checked)visibleCols.add(k);else visibleCols.delete(k);renderResults(false)};l.append(i,document.createTextNode(k));box.append(l)}}$('resultNotice').textContent=p.demo?'DEMO DATA — invented values for UI testing only. No scientific results.':p.rows.length?p.rows.length+' imported rows · ranked within recorded compound IDs or names; ties share top rank. Use unique compound IDs; name collisions can merge groups. Scores are not independently validated.':'Import a results CSV or load the clearly labeled UI demo. Include File and Record (1-based) columns for linked viewer highlights.';$('runBadge').textContent=p.demo?'Demo data':p.rows.length?'Results available':((typeof document!=='undefined'&&document.body?.dataset?.scientific==='true')?'No results yet':'No run imported');if(typeof syncPoseViewGating==='function')syncPoseViewGating();if(typeof renderResultsScatter==='function')renderResultsScatter(owner,filteredResults());_dfPolishResultsTable()}
 function configRows(){const known=configDefs.map(([s,k])=>({'Section':s,'Setting':k,'Recorded value':p.config[s+' / '+k]||'—'}));for(const [k,v] of Object.entries(p.config)){if(!configDefs.some(([s,n])=>s+' / '+n===k))known.push({'Section':'Imported','Setting':k,'Recorded value':String(v)})}if(p.configNotes)known.push({'Section':'Notes','Setting':'Additional notes','Recorded value':p.configNotes});return known}
-function renderConfig(){const q=$('configSearch').value.toLowerCase();renderTable($('configTable'),['Section','Setting','Recorded value'],configRows().filter(r=>Object.values(r).join(' ').toLowerCase().includes(q)))}
-function renderFiles(){if(typeof refreshFigureSources==='function')refreshFigureSources();const owner=p, table=$('filesTable'),q=$('fileSearch').value.toLowerCase();table.replaceChildren();const h=el('thead'),tr=el('tr');['Name','Role','Size','Format','Actions'].forEach(k=>tr.append(el('th',k)));h.append(tr);table.append(h);const b=el('tbody');for(const f of p.files.filter(f=>(f.name+' '+f.role).toLowerCase().includes(q))){const tr=el('tr');[f.name,f.role,fileSize(f.size),formatFor(f.name)].forEach(v=>tr.append(el('td',v)));const td=el('td'),actions=el('div',undefined,'file-actions');const original=originalFor(p,f.id);actions.append(button(original?'Download original':'Download stored text',()=>{if(p===owner)return downloadProjectFile(f)}),button('Preview',()=>{if(p!==owner||!owner.files.includes(f))return;const preview=el('div',undefined,'studio-file-preview'),pre=el('pre',f.data.slice(0,4000));pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';preview.append(el('p',f.name+' · '+f.role+' · '+fileSize(f.size),'muted'),pre,el('small',f.data.length>4000?'Preview limited to 4,000 characters.':'Stored text preview.'),button(original?'Download original':'Download stored text',()=>{if(p===owner&&owner.files.includes(f)&&$('modal').open&&$('modalBody').firstElementChild===preview)return downloadProjectFile(f)}));modal('File preview',preview)}));td.append(actions,el('small',original?'Original SHA-256: '+original.sha256:(f.source==='decoded_output_preview'?'Decoded output preview — original bytes unavailable':'Legacy text only — original bytes unavailable'),'muted'));tr.append(td);b.append(tr)}if(!b.children.length){const tr=el('tr'),td=el('td','No files imported.','muted');td.colSpan=5;tr.append(td);b.append(tr)}table.append(b)}
+function renderConfig(){const q=$('configSearch').value.toLowerCase();renderTable($('configTable'),['Section','Setting','Recorded value'],configRows().filter(r=>Object.values(r).join(' ').toLowerCase().includes(q)));_dfPolishConfigTable()}
+function renderFiles(){if(typeof refreshFigureSources==='function')refreshFigureSources();const owner=p, table=$('filesTable'),q=$('fileSearch').value.toLowerCase();table.replaceChildren();const h=el('thead'),tr=el('tr');['Name','Role','Size','Format','Actions'].forEach(k=>tr.append(el('th',k)));h.append(tr);table.append(h);const b=el('tbody');for(const f of p.files.filter(f=>(f.name+' '+f.role).toLowerCase().includes(q))){const tr=el('tr');[f.name,f.role,fileSize(f.size),formatFor(f.name)].forEach(v=>tr.append(el('td',v)));const td=el('td'),actions=el('div',undefined,'file-actions');const original=originalFor(p,f.id);actions.append(button(original?'Download original':'Download stored text',()=>{if(p===owner)return downloadProjectFile(f)}),button('Preview',()=>{if(p!==owner||!owner.files.includes(f))return;const preview=el('div',undefined,'studio-file-preview'),pre=el('pre',f.data.slice(0,4000));pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';preview.append(el('p',f.name+' · '+f.role+' · '+fileSize(f.size),'muted'),pre,el('small',f.data.length>4000?'Preview limited to 4,000 characters.':'Stored text preview.'),button(original?'Download original':'Download stored text',()=>{if(p===owner&&owner.files.includes(f)&&$('modal').open&&$('modalBody').firstElementChild===preview)return downloadProjectFile(f)}));modal('File preview',preview)}));td.append(actions,el('small',original?'Original SHA-256: '+original.sha256:(f.source==='decoded_output_preview'?'Decoded output preview — original bytes unavailable':'Legacy text only — original bytes unavailable'),'muted'));tr.append(td);b.append(tr)}if(!b.children.length){const tr=el('tr'),td=el('td','No files imported.','muted');td.colSpan=5;tr.append(td);b.append(tr)}table.append(b);_dfPolishFilesTable();_dfSyncWorkspaceTooltip()}
 function switchRight(k){if(k!=='viewer'&&typeof workspaceSubsection!=='undefined'&&workspaceSubsection==='pose'){document.querySelector('.modebar button[data-mode="Docking project"]').click()}activeRight=k;$$('[data-right]').forEach(b=>b.classList.toggle('active',b.dataset.right===k));for(const n of ['viewer','calibration','results','config','files','screening']){const pane=$(n+'Pane');if(pane)pane.classList.toggle('hidden',n!==k);}if(k==='screening'&&typeof refreshScreeningCampaigns==='function')refreshScreeningCampaigns();if(k==='results'&&typeof maybeAutoRunResultsRefRmsd==='function')maybeAutoRunResultsRefRmsd();if(k==='viewer'&&viewer)try{viewer.plugin.canvas3d?.requestResize()}catch{}if(typeof queuePoseDisplay==='function')queuePoseDisplay()}
 function renderAll(){renderLibrary();renderSmiles();renderPoseCount();$('jobName').value=p.name;$('notes').value=p.notes;$('configNotes').value=p.configNotes;$$('.modebar button[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===p.mode));fieldRender();renderFilesLists();renderSelections();renderResults();renderConfig();renderFiles();syncWorkspaceSubsection(p.mode)}
 function demo(){newProject();p.name='Interface demo';p.demo=true;p.rows=Array.from({length:12},(_,i)=>({'Lig #':Math.floor(i/4)+1,'Pose #':i%4+1,'Affinity (kcal/mol)':(-5-i*.13).toFixed(2),'CNN Score':(.85-i*.042).toFixed(3),'CNN Affinity':(5.5-i*.07).toFixed(3)}));p.notes='Synthetic demonstration data; no computation or actual ligand identity.';visibleCols=null;renderAll();dirty();switchRight('results');toast('Demo loaded — synthetic values only')}
@@ -7319,10 +7412,16 @@ function _renderAtomDockExplainBody(panel,opts={}){
   const focusSpec=_normAdeResidueForFocus(r);
   tr.dataset.residue=focusSpec;
   const val=Number(r.total_energy)||0;
-  const normKey=`${r.residue_name||''}${r.residue_number||''}${r.chain||''}`.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const bareKey=`${r.residue_name||''}${r.residue_number||''}`.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const pMatch=prolifMap.get(normKey)||prolifMap.get(bareKey);
-  const tdRes=el('td',r.residue_id||focusSpec);tdRes.style.fontWeight='600';
+  const _canonLbl=r.canonical_residue||r.residue||focusSpec||r.residue_id;
+  const _sp=(typeof parseResidueSpec==='function'?parseResidueSpec(_canonLbl):null)||{};
+  const _rn=(r.residue_name||_sp.resName||'').toUpperCase();
+  const _num=r.residue_number!=null?String(r.residue_number):(Number.isFinite(_sp.resNum)?String(_sp.resNum):'');
+  const _ch=(r.chain||_sp.chain||'').toUpperCase();
+  const normKey=`${_rn}${_num}${_ch}`.replace(/[^A-Z0-9]/g,'');
+  const chainFirstKey=`${_ch}${_rn}${_num}`.replace(/[^A-Z0-9]/g,'');
+  const bareKey=`${_rn}${_num}`.replace(/[^A-Z0-9]/g,'');
+  const pMatch=prolifMap.get(_canonLbl)||prolifMap.get(normKey)||prolifMap.get(chainFirstKey)||prolifMap.get(bareKey);
+  const tdRes=el('td',_canonLbl);tdRes.style.fontWeight='600';
   const tdTot=el('td',fmtE(val),'ade-num '+(val<0?'ade-stab':'ade-destab'));
   tr.append(
    tdRes,tdTot,
@@ -7513,6 +7612,10 @@ let focusedProlifResidue=null,pendingMolstarFocus=null,prolifMeasurementRefs=[];
 function parseResidueSpec(raw,extra={}){
  const txt=String(raw||'').trim();
  if(!txt)return null;
+ const mc=/^([A-Za-z0-9_]+):([A-Za-z0-9]{2,5}):(-?\d+)[A-Za-z]?$/.exec(txt);
+ if(mc)return{label:txt,resName:mc[2].toUpperCase(),resNum:Number(mc[3]),chain:mc[1]==='_'?'':mc[1],type:extra.type||'',idx:extra.idx??null};
+ const mc2=/^([A-Za-z0-9_]+):([A-Za-z]{2,5})(-?\d+)[A-Za-z]?$/.exec(txt);
+ if(mc2)return{label:txt,resName:mc2[2].toUpperCase(),resNum:Number(mc2[3]),chain:mc2[1]==='_'?'':mc2[1],type:extra.type||'',idx:extra.idx??null};
  const m=/^([A-Za-z]{2,4})\s*[-:]?\s*(-?\d+)(?:[.:]([A-Za-z0-9]+))?$/.exec(txt);
  if(m)return{label:txt,resName:m[1].toUpperCase(),resNum:Number(m[2]),chain:m[3]||'',type:extra.type||'',idx:extra.idx??null};
  const m2=/^([A-Za-z]{2,4})\s+(-?\d+)\s+([A-Za-z0-9]+)$/.exec(txt);

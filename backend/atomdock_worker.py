@@ -6,6 +6,13 @@ Accepts JSON payload on stdin and prints structured JSON to stdout.
 """
 from __future__ import annotations
 
+import sys as _df_sys
+from pathlib import Path as _df_Path
+_df_dir = str(_df_Path(__file__).resolve().parent)
+if _df_dir not in _df_sys.path:
+    _df_sys.path.insert(0, _df_dir)
+from residue_ids import normalize_residue_record
+
 import json
 import os
 import sys
@@ -168,8 +175,8 @@ def run_atomdock_explain(payload: dict) -> dict:
 
         # Sort residues most stabilizing (most negative energy) first
         by_res = sorted(
-            agg_dict.get("by_residue") or [],
-            key=lambda r: float(r.get("total_energy", 0.0)),
+            [normalize_residue_record(r) if isinstance(r, dict) else r for r in (agg_dict.get("by_residue") or [])],
+            key=lambda r: float(r.get("total_energy", 0.0)) if isinstance(r, dict) else 0.0,
         )
         by_atom = sorted(
             agg_dict.get("by_ligand_atom") or [],

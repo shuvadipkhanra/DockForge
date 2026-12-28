@@ -187,6 +187,7 @@ class ReportRequest(BaseModel):
     pymol_reference_ext: str = Field(default='sdf', max_length=12)
     enrichment_plot_b64: str | None = None
     pose_qc: dict[str, Any] | None = None
+    provenance: dict[str, Any] | None = None
     input_qc_summary: str = Field(default='', max_length=2000)
     atomdock_explain: dict[str, Any] | None = None
     redock_bench: dict[str, Any] | None = None
@@ -1137,18 +1138,36 @@ def _build_pdf(
                     total = d.get('total') if d.get('total') is not None else d.get('checks_total')
                     parts = [st]
                     if passed is not None and total is not None:
-                        parts.append(f'({passed}/{total} checks passed)')
-                    if d.get('summary') or d.get('message'):
+                        pb_tag = 'PoseBusters ' if int(total) >= 6 else ''
+                        parts.append(f'({pb_tag}{passed}/{total} checks passed)')
+                    issues = d.get('issues')
+                    if isinstance(issues, list) and issues:
+                        parts.append('— ' + '; '.join(str(x) for x in issues[:4]))
+                    elif d.get('summary') or d.get('message'):
                         parts.append(str(d.get('summary') or d.get('message')))
-                    return 'Internal Pose Geometry', ' '.join(parts)
+                    elif total is not None and int(total) >= 6:
+                        parts.append('· Bonds, angles, clashes, rings, sp² double bonds & chirality')
+                    return 'Internal Pose Geometry (PoseBusters)', ' '.join(parts)
                 if kl == 'strain':
                     sv = _to_float(d.get('strain_kcal') if 'strain_kcal' in d else (d.get('energy_kcal') if 'energy_kcal' in d else (d.get('delta_e') if 'delta_e' in d else d.get('value'))))
-                    parts = [f'{sv:.1f} kcal/mol' if sv is not None else '—']
-                    if d.get('force_field') or d.get('method'):
-                        parts.append(str(d.get('force_field') or d.get('method')))
+                    gsv = _to_float(d.get('global_strain_kcal'))
+                    rrmsd = _to_float(d.get('relaxation_rmsd_angstrom'))
+                    pbr = _to_float(d.get('pb_energy_ratio'))
+                    ff = d.get('forcefield') or d.get('force_field') or d.get('method')
+                    tether = _to_float(d.get('tether_angstrom'))
+                    parts = [f'ΔE_local = {sv:.2f} kcal/mol' if sv is not None else '—']
+                    if gsv is not None:
+                        parts.append(f'ΔE_global (ETKDGv3) = {gsv:.2f} kcal/mol')
+                    if rrmsd is not None:
+                        parts.append(f'Relax RMSD {rrmsd:.3f} Å')
+                    if pbr is not None:
+                        parts.append(f'PB ratio {pbr:.2f}')
+                    if ff:
+                        ff_str = f'{ff} ({tether:.2f} Å tether)' if tether is not None else str(ff)
+                        parts.append(ff_str)
                     if d.get('status'):
                         parts.append(f'[{str(d["status"]).upper()}]')
-                    return 'Ligand Strain Energy', ' · '.join(parts)
+                    return 'Ligand Conformational Strain', ' · '.join(parts)
                 if kl == 'buried_sasa':
                     bp = _to_float(d.get('buried_pct') if 'buried_pct' in d else d.get('pct'))
                     ba = _to_float(d.get('buried_sasa_a2') if 'buried_sasa_a2' in d else (d.get('buried_area') if 'buried_area' in d else d.get('delta_sasa')))
@@ -1392,6 +1411,38 @@ def _build_pdf(
         story.append(Paragraph(xml_escape(combined_notes), st_body))
 
     # File Manifest
+    if req.include_manifest and isinstance(req.provenance, dict) and req.provenance:
+        _pv = req.provenance
+        _pv_rows = [
+            [TH('FAIR Provenance Field'), TH('Recorded Value')],
+            [P('Schema', st_cell_b), P(str(_pv.get('schema') or 'dockforge.provenance/v2.0'))],
+        ]
+        if _pv.get('job_id'):
+            _pv_rows.append([P('Engine Job ID', st_cell_b), P(str(_pv['job_id']))])
+        if _pv.get('engine'):
+            _pv_rows.append([P('Engine / Mode', st_cell_b), P(f"{_pv.get('engine')} ({_pv.get('run_mode') or 'dock'})")])
+        if _pv.get('generated_utc'):
+            _pv_rows.append([P('Generated (UTC)', st_cell_b), P(str(_pv['generated_utc']))])
+        _outs = _pv.get('outputs') if isinstance(_pv.get('outputs'), dict) else {}
+        if _outs.get('archive_sha256'):
+            _pv_rows.append([P('Output Archive SHA-256', st_cell_b), P(str(_outs['archive_sha256']))])
+        _sw = _pv.get('software_versions') if isinstance(_pv.get('software_versions'), dict) else {}
+        if _sw:
+            _sw_str = ' · '.join(f'{k}: {v}' for k, v in list(_sw.items())[:8] if v)
+            if _sw_str:
+                _pv_rows.append([P('Software Versions', st_cell_b), P(_sw_str)])
+        story.append(next_sec('FAIR Provenance Manifest (v2.0)'))
+        _pt = Table(_fill_blank_cells(_pv_rows), colWidths=[content_w * 0.30, content_w * 0.70], repeatRows=1)
+        _pt.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+            ('GRID', (0, 0), (-1, -1), 0.5, c_border),
+            ('PADDING', (0, 0), (-1, -1), 4.5),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        story.append(_pt)
+        story.append(Spacer(1, 8))
+
     if req.include_manifest and req.files:
         story.append(next_sec('Project File Manifest'))
         f_hdr = [TH('Role'), TH('Filename'), TH('Recorded Size', right=True)]
@@ -1588,6 +1639,8 @@ def generate_report(req: ReportRequest, request: Request):
         if req.format == 'bundle_zip':
             pdf_bytes = _build_pdf(req, user_display, rows, contacts, figures, report_id)
             zf.writestr(f'{slug}_DockForge_Report.pdf', pdf_bytes)
+            if isinstance(req.provenance, dict) and req.provenance:
+                zf.writestr(f'{slug}_provenance.json', json.dumps(req.provenance, indent=2) + '\n')
             if rows:
                 zf.writestr('tables/pose_scores.csv', _rows_to_csv_bytes(rows))
             if contacts:

@@ -167,6 +167,23 @@ def _structure_has_hydrogens(path: Path) -> bool:
     return True
 
 
+
+def _sanitize_rigid_receptor_pdbqt(pdbqt_path: Path) -> None:
+    """Keep only AutoDock Vina-safe records in a rigid receptor PDBQT."""
+    allowed = ('ATOM  ', 'HETATM', 'TER', 'REMARK')
+    kept = []
+    seen_atom = False
+    for line in pdbqt_path.read_text(encoding='utf-8', errors='replace').splitlines():
+        if line.startswith('ENDMDL') and seen_atom:
+            break
+        if line.startswith(allowed):
+            if line.startswith(('ATOM  ', 'HETATM')):
+                seen_atom = True
+            kept.append(line)
+    if seen_atom:
+        pdbqt_path.write_text('\n'.join(kept) + '\n', encoding='utf-8')
+
+
 def prepare_pdbqt_inputs(
     receptor_path: Path,
     ligand_path: Path,
@@ -188,6 +205,8 @@ def prepare_pdbqt_inputs(
         )
         if proc.returncode != 0 or not rec_out.is_file() or rec_out.stat().st_size == 0:
             raise VinaPrepError(f'Receptor PDBQT conversion failed: {(proc.stderr or proc.stdout).strip()[:300]}')
+
+    _sanitize_rigid_receptor_pdbqt(rec_out)
 
     if ligand_path.name.lower().endswith('.pdbqt'):
         shutil.copyfile(ligand_path, lig_out)

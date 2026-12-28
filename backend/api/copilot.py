@@ -28,7 +28,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
 DEFAULT_MODELS: dict[str, str] = {
     "ollama": "llama3.1",
     "openai_compat": "gpt-4o-mini",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
 }
 
 
@@ -129,7 +129,7 @@ def _http_json(
     url: str,
     payload: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
-    timeout: float = 45.0,
+    timeout: float = 180.0,
 ) -> dict[str, Any]:
     req_headers = {"Accept": "application/json", **(headers or {})}
     data = None
@@ -154,6 +154,11 @@ def _http_json(
             status_code=502,
             detail=f"Could not reach LLM provider at {url}: {exc.reason}",
         ) from exc
+    except (TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=f"LLM provider request timed out or failed: {exc}",
+        ) from exc
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail="LLM provider returned invalid JSON.") from exc
 
@@ -161,7 +166,7 @@ def _http_json(
 def _call_provider(req: CopilotChatRequest, system_prompt: str) -> tuple[str, str]:
     provider = req.provider
     model = (req.model or "").strip() or DEFAULT_MODELS[provider]
-    base_url = _validate_base_url(req.base_url or DEFAULT_BASE_URLS[provider])
+    base_url = _resolve_provider_base_url(provider, req.base_url)
 
     if provider == "ollama":
         url = f"{base_url}/api/chat"
@@ -215,13 +220,180 @@ def _call_provider(req: CopilotChatRequest, system_prompt: str) -> tuple[str, st
         "contents": contents,
         "generationConfig": {"temperature": 0.2},
     }
-    data = _http_json(url, payload=payload)
+    try:
+        data = _http_json(url, payload=payload)
+    except HTTPException as exc:
+        if "HTTP 404" in str(exc.detail):
+            disc = _discover_provider_models("gemini", api_key=api_key, base_url=base_url)
+            fallback = disc.get("recommended_model") or ""
+            if fallback and fallback != model:
+                model = fallback
+                encoded_model = urllib.parse.quote(model, safe="")
+                url = f"{base_url}/models/{encoded_model}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+                data = _http_json(url, payload=payload)
+            else:
+                raise
+        else:
+            raise
     candidates = data.get("candidates") or []
     parts = (((candidates[0].get("content") if candidates else None) or {}).get("parts")) or []
     reply = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
     if not reply:
         raise HTTPException(status_code=502, detail="Gemini returned an empty response.")
     return model, reply
+
+
+
+
+class CopilotModelsRequest(BaseModel):
+    provider: Literal["ollama", "openai_compat", "gemini"] = "ollama"
+    api_key: str | None = Field(default=None, max_length=512)
+    base_url: str | None = Field(default=None, max_length=512)
+
+
+def _resolve_provider_base_url(provider: str, raw_url: str | None) -> str:
+    clean = (raw_url or "").strip()
+    if not clean:
+        return DEFAULT_BASE_URLS[provider]
+    if provider == "gemini" and ("127.0.0.1:11434" in clean or "localhost:11434" in clean):
+        return DEFAULT_BASE_URLS["gemini"]
+    if provider == "openai_compat" and ("127.0.0.1:11434" in clean or "localhost:11434" in clean):
+        return DEFAULT_BASE_URLS["openai_compat"]
+    return _validate_base_url(clean)
+
+
+def _pick_best_gemini_model(models: list[str]) -> str:
+    preferred = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.0-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+    ]
+    for pref in preferred:
+        if pref in models:
+            return pref
+    for m in models:
+        if "flash" in m.lower() and "embedding" not in m.lower():
+            return m
+    return models[0] if models else DEFAULT_MODELS["gemini"]
+
+
+def _discover_provider_models(
+    provider: str,
+    api_key: str | None = None,
+    base_url: str | None = None,
+) -> dict[str, Any]:
+    resolved_url = _resolve_provider_base_url(provider, base_url)
+    key = (api_key or "").strip()
+
+    if provider == "ollama":
+        try:
+            tags = _http_json(f"{resolved_url}/api/tags", payload=None, timeout=3.0)
+            models = [str(m.get("name")) for m in (tags.get("models") or []) if isinstance(m, dict) and m.get("name")]
+            return {
+                "provider": "ollama",
+                "reachable": True,
+                "models": models,
+                "recommended_model": models[0] if models else DEFAULT_MODELS["ollama"],
+                "base_url": resolved_url,
+                "detail": f"Ollama ready ({len(models)} model(s))" if models else "Ollama reachable (no models pulled yet)",
+            }
+        except HTTPException as exc:
+            return {
+                "provider": "ollama",
+                "reachable": False,
+                "models": [],
+                "recommended_model": DEFAULT_MODELS["ollama"],
+                "base_url": resolved_url,
+                "detail": str(exc.detail),
+            }
+
+    if provider == "gemini":
+        if not key:
+            return {
+                "provider": "gemini",
+                "reachable": False,
+                "models": [],
+                "recommended_model": DEFAULT_MODELS["gemini"],
+                "base_url": resolved_url,
+                "detail": "Enter a Google Gemini API key to auto-detect available models.",
+            }
+        try:
+            url = f"{resolved_url}/models?key={urllib.parse.quote(key, safe='')}"
+            data = _http_json(url, payload=None, timeout=10.0)
+            raw_models = data.get("models") or []
+            models: list[str] = []
+            for m in raw_models:
+                if not isinstance(m, dict):
+                    continue
+                methods = m.get("supportedGenerationMethods") or []
+                if "generateContent" not in methods:
+                    continue
+                name = str(m.get("name") or "").strip()
+                if name.startswith("models/"):
+                    name = name[len("models/"):]
+                if name and name not in models:
+                    models.append(name)
+            rec = _pick_best_gemini_model(models)
+            return {
+                "provider": "gemini",
+                "reachable": True,
+                "models": models,
+                "recommended_model": rec,
+                "base_url": resolved_url,
+                "detail": f"Gemini ready ({len(models)} model(s); selected {rec})" if models else "Gemini key valid (no generateContent models listed)",
+            }
+        except HTTPException as exc:
+            return {
+                "provider": "gemini",
+                "reachable": False,
+                "models": [],
+                "recommended_model": DEFAULT_MODELS["gemini"],
+                "base_url": resolved_url,
+                "detail": str(exc.detail),
+            }
+
+    headers: dict[str, str] = {}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    elif "api.openai.com" in resolved_url:
+        return {
+            "provider": "openai_compat",
+            "reachable": False,
+            "models": [],
+            "recommended_model": DEFAULT_MODELS["openai_compat"],
+            "base_url": resolved_url,
+            "detail": "Enter an API key to auto-detect OpenAI-compatible models.",
+        }
+    try:
+        data = _http_json(f"{resolved_url}/models", payload=None, headers=headers, timeout=10.0)
+        models = [str(m.get("id")) for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")]
+        rec = models[0] if models else DEFAULT_MODELS["openai_compat"]
+        return {
+            "provider": "openai_compat",
+            "reachable": True,
+            "models": models[:40],
+            "recommended_model": rec,
+            "base_url": resolved_url,
+            "detail": f"Endpoint ready ({len(models)} model(s))" if models else "Endpoint reachable",
+        }
+    except HTTPException as exc:
+        return {
+            "provider": "openai_compat",
+            "reachable": False,
+            "models": [],
+            "recommended_model": DEFAULT_MODELS["openai_compat"],
+            "base_url": resolved_url,
+            "detail": str(exc.detail),
+        }
+
+
+@router.post("/copilot/models")
+def copilot_models(req: CopilotModelsRequest) -> dict[str, Any]:
+    """Auto-detect available models for Ollama, Google Gemini, or OpenAI-compatible providers."""
+    return _discover_provider_models(req.provider, api_key=req.api_key, base_url=req.base_url)
 
 
 @router.get("/copilot/status")

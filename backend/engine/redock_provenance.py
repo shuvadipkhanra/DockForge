@@ -141,3 +141,80 @@ def build_pymol_overlay(rec: dict, engine_store, err_cls=ValueError) -> str:
         f"orient crystal_ligand\nzoom crystal_ligand, 5.5\n"
         f"ray 2400, 1800\npng {png}, dpi=300\nsave {pse}\n"
     )
+
+
+def _sha256_file_if_exists(path: Path | None) -> str | None:
+    if path is None or not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with path.open('rb') as fh:
+        for chunk in iter(lambda: fh.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def build_fair_provenance_manifest(
+    record: dict,
+    *,
+    job_dir: Path | None = None,
+    output_sha256: str | None = None,
+    output_name: str | None = None,
+    decompressed_output_sha256: str | None = None,
+) -> dict:
+    """Build a machine-readable FAIR provenance manifest (dockforge.provenance/v2.0)."""
+    from datetime import datetime, timezone
+
+    spec = record.get('spec') or {}
+    params = spec.get('parameters') or spec.get('config') or {}
+    inputs_meta = record.get('inputs') or spec.get('inputs') or {}
+
+    input_hashes: dict[str, str | None] = {}
+    if isinstance(inputs_meta, dict):
+        for role, meta in inputs_meta.items():
+            if isinstance(meta, dict) and meta.get('sha256'):
+                input_hashes[str(role)] = str(meta['sha256'])
+    if job_dir is not None and (job_dir / 'inputs').is_dir():
+        for f in sorted((job_dir / 'inputs').iterdir()):
+            if f.is_file() and f.name not in input_hashes:
+                input_hashes[f.name] = _sha256_file_if_exists(f)
+
+    box_info = {}
+    for k in ('center_x', 'center_y', 'center_z', 'size_x', 'size_y', 'size_z', 'autobox_ligand', 'autobox_add'):
+        if k in spec and spec.get(k) is not None:
+            box_info[k] = spec.get(k)
+        elif isinstance(params, dict) and k in params and params.get(k) is not None:
+            box_info[k] = params.get(k)
+
+    out_meta = record.get('output') or {}
+    return {
+        'schema': 'dockforge.provenance/v2.0',
+        'generated_utc': datetime.now(timezone.utc).isoformat(),
+        'job_id': record.get('job_id') or record.get('id'),
+        'project_id': spec.get('project_id'),
+        'status': record.get('status'),
+        'engine': spec.get('engine') or 'gnina',
+        'run_mode': spec.get('run_mode') or 'dock',
+        'parameters': {
+            'seed': spec.get('seed') if spec.get('seed') is not None else params.get('seed'),
+            'exhaustiveness': spec.get('exhaustiveness') if spec.get('exhaustiveness') is not None else params.get('exhaustiveness'),
+            'num_modes': spec.get('num_modes') if spec.get('num_modes') is not None else params.get('num_modes'),
+            'cnn_scoring': spec.get('cnn_scoring') if spec.get('cnn_scoring') is not None else params.get('cnn_scoring'),
+            'scoring': spec.get('scoring') if spec.get('scoring') is not None else params.get('scoring'),
+            'cpu': spec.get('cpu') if spec.get('cpu') is not None else params.get('cpu'),
+            'no_gpu': spec.get('no_gpu') if spec.get('no_gpu') is not None else params.get('no_gpu'),
+            'box': box_info,
+        },
+        'inputs': {'sha256': input_hashes},
+        'outputs': {
+            'output_name': output_name or out_meta.get('name'),
+            'archive_sha256': output_sha256 or out_meta.get('sha256'),
+            'decompressed_sdf_sha256': decompressed_output_sha256,
+        },
+        'software_versions': collect_software_versions(),
+        'command': record.get('command') or record.get('argv'),
+        'timestamps': {
+            'created_at': record.get('created_at'),
+            'started_at': record.get('started_at'),
+            'finished_at': record.get('finished_at'),
+        },
+    }

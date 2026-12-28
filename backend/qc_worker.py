@@ -528,39 +528,83 @@ def _compute_pose_geometry(pose_mol) -> dict | None:
     }
 
 def _compute_ligand_strain(pose_mol) -> dict | None:
-    """MMFF94 conformational strain energy (bound pose minus local minimum, kcal/mol)."""
+    """Relative conformer strain energy (Delta E_strain = E_bound - E_local_min, kcal/mol).
+
+    Freezes all heavy atoms while relaxing added hydrogens before measuring E_bound so
+    AddHs placement artifacts do not inflate strain. Uses MMFF94 with automatic UFF fallback.
+    """
     if pose_mol is None or pose_mol.GetNumConformers() == 0:
         return None
     from rdkit import Chem
-    from rdkit.Chem import AllChem
+    from rdkit.Chem import AllChem, rdMolAlign
 
     try:
         mol = Chem.AddHs(Chem.Mol(pose_mol), addCoords=True)
+        heavy_indices = [a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1]
+
+        ff_name = 'MMFF94'
         props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant='MMFF94')
+
+        def _build_ff(m):
+            if ff_name == 'MMFF94':
+                pr = AllChem.MMFFGetMoleculeProperties(m, mmffVariant='MMFF94')
+                return AllChem.MMFFGetMoleculeForceField(m, pr) if pr is not None else None
+            return AllChem.UFFGetMoleculeForceField(m)
+
         if props is None:
+            ff_name = 'UFF'
+
+        # 1) Hydrogen-only relaxation with heavy atoms strictly fixed
+        mol_bound = Chem.Mol(mol)
+        ff_h = _build_ff(mol_bound)
+        if ff_h is None and ff_name == 'MMFF94':
+            ff_name = 'UFF'
+            ff_h = _build_ff(mol_bound)
+        if ff_h is None:
             return None
-        ff_bound = AllChem.MMFFGetMoleculeForceField(mol, props)
-        if ff_bound is None:
+
+        for idx in heavy_indices:
+            ff_h.AddFixedPoint(idx)
+        ff_h.Minimize(maxIts=100)
+
+        # Evaluate E_bound without fixed-point harmonic restraint penalties
+        ff_bound_eval = _build_ff(mol_bound)
+        if ff_bound_eval is None:
             return None
-        e_bound = float(ff_bound.CalcEnergy())
-        mol_opt = Chem.Mol(mol)
-        AllChem.MMFFOptimizeMolecule(mol_opt, mmffVariant='MMFF94', maxIters=200)
-        ff_opt = AllChem.MMFFGetMoleculeForceField(mol_opt, AllChem.MMFFGetMoleculeProperties(mol_opt, mmffVariant='MMFF94'))
+        e_bound = float(ff_bound_eval.CalcEnergy())
+
+        # 2) Unconstrained local minimum (E_local_min)
+        mol_opt = Chem.Mol(mol_bound)
+        ff_opt = _build_ff(mol_opt)
         if ff_opt is None:
             return None
+        ff_opt.Minimize(maxIts=500)
         e_min = float(ff_opt.CalcEnergy())
+
         strain = max(0.0, e_bound - e_min)
+
+        # Heavy-atom relaxation RMSD (docked vs local min)
+        relax_rmsd = None
+        try:
+            m_b_no_h = Chem.RemoveHs(mol_bound)
+            m_o_no_h = Chem.RemoveHs(mol_opt)
+            if m_b_no_h.GetNumAtoms() > 0 and m_b_no_h.GetNumAtoms() == m_o_no_h.GetNumAtoms():
+                relax_rmsd = round(float(rdMolAlign.GetBestRMS(m_b_no_h, m_o_no_h)), 3)
+        except Exception:
+            relax_rmsd = None
+
         st = 'pass' if strain <= 5.0 else ('warn' if strain <= 10.0 else 'fail')
         return {
             'strain_kcal': round(strain, 2),
             'bound_energy_kcal': round(e_bound, 2),
             'min_energy_kcal': round(e_min, 2),
+            'relaxation_rmsd_angstrom': relax_rmsd,
+            'h_relaxed': True,
             'status': st,
-            'forcefield': 'MMFF94',
+            'forcefield': ff_name,
         }
     except Exception:
         return None
-
 
 def _compute_buried_sasa(receptor_pdb: str, pose_mol, cutoff: float = 8.0) -> dict | None:
     """Buried solvent-accessible surface area via RDKit rdFreeSASA inside an 8 A pocket shell."""

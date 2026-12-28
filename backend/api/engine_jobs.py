@@ -3,6 +3,7 @@ import asyncio
 import base64
 import gzip
 import hashlib
+from backend.engine.redock_provenance import build_fair_provenance_manifest
 import json
 import re
 from pathlib import Path
@@ -472,3 +473,25 @@ def get_engine_job_output(identifier: str, request: Request):
         'sdf_text': sdf_text,
         'rows': rows,
     }
+
+
+@router.get('/engine/jobs/{identifier}/provenance')
+def get_engine_job_provenance(identifier: str, request: Request):
+    """Return and cache a FAIR dockforge.provenance/v2.0 manifest for an engine job."""
+    project_id(identifier)
+    _require_job_owner(identifier)
+    store = get_store(request)
+    try:
+        record = store.get(identifier)
+    except STORAGE_ERRORS:
+        raise HTTPException(503, STORAGE_DETAIL) from None
+    if record is None:
+        raise HTTPException(404, 'Engine job not found')
+    jdir = store._job_dir(identifier)
+    manifest = build_fair_provenance_manifest(record, job_dir=jdir)
+    try:
+        if jdir.is_dir():
+            (jdir / 'provenance.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    except OSError:
+        pass
+    return manifest

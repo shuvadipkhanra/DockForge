@@ -170,7 +170,18 @@ def build_scientific_system_prompt(context: dict[str, Any]) -> str:
         )
         residues = prolif.get("residues")
         if isinstance(residues, list) and residues:
-            lines.append("Key Interacting Residues: " + ", ".join(str(r) for r in residues[:15]))
+            lines.append("Key Interacting Residues (with geometry): " + ", ".join(str(r) for r in residues[:20]))
+        contacts = prolif.get("contacts")
+        if isinstance(contacts, list) and contacts:
+            c_lines = []
+            for c in contacts[:20]:
+                if not isinstance(c, dict) or not c.get("residue"):
+                    continue
+                d_s = f"{c['distance_angstrom']} A" if c.get("distance_angstrom") is not None else "—"
+                a_s = f"{c['angle_deg']} deg" if c.get("angle_deg") is not None else "—"
+                c_lines.append(f"{c['residue']} | {c.get('type', '')} | dist={d_s} | angle={a_s}")
+            if c_lines:
+                lines.append("ProLIF Contact Geometry: " + "; ".join(c_lines))
 
     files_ctx = context.get("files")
     if isinstance(files_ctx, dict) and files_ctx:
@@ -209,9 +220,15 @@ def build_scientific_system_prompt(context: dict[str, Any]) -> str:
             qc_parts.append(f"Geometry={geom['checks_passed']}/{geom.get('checks_total', 4)}")
         strain = pose_qc.get("strain")
         if isinstance(strain, dict) and strain.get("strain_kcal") is not None:
-            ff = strain.get("forcefield", "MMFF94")
+            ff = strain.get("forcefield", "MMFF94s")
             rmsd_r = strain.get("relaxation_rmsd_angstrom")
-            s_str = f"DeltaE_strain={strain['strain_kcal']} kcal/mol ({ff})"
+            g_str = strain.get("global_strain_kcal")
+            pb_r = strain.get("pb_energy_ratio")
+            s_str = f"DeltaE_local={strain['strain_kcal']} kcal/mol ({ff})"
+            if g_str is not None:
+                s_str += f", DeltaE_global={g_str} kcal/mol"
+            if pb_r is not None:
+                s_str += f", PB_energy_ratio={pb_r}"
             if rmsd_r is not None:
                 s_str += f", relax RMSD={rmsd_r} A"
             qc_parts.append(s_str)

@@ -498,6 +498,41 @@ def _compute_pose_geometry(pose_mol) -> dict | None:
             if oop > 0.25:
                 nonplanar_rings += 1
 
+
+    # 5) PoseBusters double-bond planarity (non-ring sp2 C=C / C=N substituents <= 0.25 A)
+    nonplanar_dbonds = 0
+    for bond in mol.GetBonds():
+        if bond.GetBondType() != Chem.BondType.DOUBLE or bond.IsInRing():
+            continue
+        a1, a2 = bond.GetBeginAtom(), bond.GetEndAtom()
+        if a1.GetHybridization() != Chem.HybridizationType.SP2 or a2.GetHybridization() != Chem.HybridizationType.SP2:
+            continue
+        nbrs = [a1.GetIdx(), a2.GetIdx()]
+        for a in (a1, a2):
+            for nb in a.GetNeighbors():
+                if nb.GetIdx() not in nbrs and nb.GetAtomicNum() > 1:
+                    nbrs.append(nb.GetIdx())
+        if len(nbrs) >= 4:
+            pts = coords[nbrs]
+            centered = pts - pts.mean(axis=0)
+            _, _, vh = np.linalg.svd(centered, full_matrices=False)
+            oop = float(np.max(np.abs(centered @ vh[-1])))
+            if oop > 0.25:
+                nonplanar_dbonds += 1
+
+    # 6) Tetrahedral stereocenter sanity (chiral centers must not collapse flat)
+    flat_chiral = 0
+    for atom in mol.GetAtoms():
+        if atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
+            continue
+        heavy_nbrs = [nb.GetIdx() for nb in atom.GetNeighbors() if nb.GetAtomicNum() > 1]
+        if len(heavy_nbrs) >= 3:
+            c0 = coords[atom.GetIdx()]
+            vecs = coords[heavy_nbrs[:3]] - c0
+            vol = abs(float(np.linalg.det(vecs)))
+            if vol < 0.08:
+                flat_chiral += 1
+
     issues = []
     if bond_outliers:
         issues.append(f'{bond_outliers} bond length outlier(s)')
@@ -507,31 +542,45 @@ def _compute_pose_geometry(pose_mol) -> dict | None:
         issues.append(f'{internal_clashes} internal steric clash(es)')
     if nonplanar_rings:
         issues.append(f'{nonplanar_rings} non-planar aromatic ring(s) (max {max_oop:.2f} A)')
+    if nonplanar_dbonds:
+        issues.append(f'{nonplanar_dbonds} non-planar double bond(s)')
+    if flat_chiral:
+        issues.append(f'{flat_chiral} flattened tetrahedral stereocenter(s)')
 
     checks_passed = (
         int(bond_outliers == 0)
         + int(angle_outliers == 0)
         + int(internal_clashes == 0)
         + int(nonplanar_rings == 0)
+        + int(nonplanar_dbonds == 0)
+        + int(flat_chiral == 0)
     )
-    status = 'pass' if checks_passed == 4 else ('fail' if (bond_outliers > 0 or internal_clashes > 0) else 'warn')
+    status = 'pass' if checks_passed == 6 else ('fail' if (bond_outliers > 0 or internal_clashes > 0 or flat_chiral > 0) else 'warn')
     return {
         'status': status,
         'bond_length_outliers': bond_outliers,
         'bond_angle_outliers': angle_outliers,
         'internal_clashes': internal_clashes,
         'nonplanar_rings': nonplanar_rings,
+        'nonplanar_double_bonds': nonplanar_dbonds,
+        'flattened_chiral_centers': flat_chiral,
         'max_ring_oop_angstrom': round(max_oop, 3) if ring_count > 0 else None,
         'checks_passed': checks_passed,
-        'checks_total': 4,
+        'checks_total': 6,
         'issues': issues,
     }
 
 def _compute_ligand_strain(pose_mol) -> dict | None:
-    """Relative conformer strain energy (Delta E_strain = E_bound - E_local_min, kcal/mol).
+    """Q1-grade conformational strain (MMFF94s + 0.15 A tethered heavy-atom relaxation + ETKDGv3 global min).
 
-    Freezes all heavy atoms while relaxing added hydrogens before measuring E_bound so
-    AddHs placement artifacts do not inflate strain. Uses MMFF94 with automatic UFF fallback.
+    Uses MMFF94s (static geometry parameterization) with automatic UFF fallback:
+      1. Relaxes hydrogens + removes sub-0.15 A heavy-atom bond-length/angle noise using a
+         flat-bottom positional constraint (MMFFAddPositionConstraint / UFFAddPositionConstraint)
+         so docking/.mol2 coordinate precision artifacts do not inflate strain to >100 kcal/mol.
+      2. Computes unconstrained local minimum (E_local_min) and heavy-atom relaxation RMSD.
+      3. Generates a fast ETKDGv3 conformer ensemble (up to 16 conformers) minimized in the
+         same force field to estimate global conformational strain (Delta E_global) and the
+         PoseBusters energy plausibility ratio (E_bound / mean E_ensemble).
     """
     if pose_mol is None or pose_mol.GetNumConformers() == 0:
         return None
@@ -542,32 +591,39 @@ def _compute_ligand_strain(pose_mol) -> dict | None:
         mol = Chem.AddHs(Chem.Mol(pose_mol), addCoords=True)
         heavy_indices = [a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1]
 
-        ff_name = 'MMFF94'
-        props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant='MMFF94')
-
-        def _build_ff(m):
-            if ff_name == 'MMFF94':
-                pr = AllChem.MMFFGetMoleculeProperties(m, mmffVariant='MMFF94')
-                return AllChem.MMFFGetMoleculeForceField(m, pr) if pr is not None else None
-            return AllChem.UFFGetMoleculeForceField(m)
-
+        ff_name = 'MMFF94s'
+        props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant='MMFF94s')
+        if props is None:
+            ff_name = 'MMFF94'
+            props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant='MMFF94')
         if props is None:
             ff_name = 'UFF'
 
-        # 1) Hydrogen-only relaxation with heavy atoms strictly fixed
+        def _build_ff(m, conf_id: int = -1):
+            if ff_name in ('MMFF94s', 'MMFF94'):
+                pr = AllChem.MMFFGetMoleculeProperties(m, mmffVariant=ff_name)
+                return AllChem.MMFFGetMoleculeForceField(m, pr, confId=conf_id) if pr is not None else None
+            return AllChem.UFFGetMoleculeForceField(m, confId=conf_id)
+
+        # 1) Tethered bound-pose relaxation: hydrogens free, heavy atoms flat-bottom constrained (0.15 A)
         mol_bound = Chem.Mol(mol)
-        ff_h = _build_ff(mol_bound)
-        if ff_h is None and ff_name == 'MMFF94':
+        ff_tether = _build_ff(mol_bound)
+        if ff_tether is None and ff_name != 'UFF':
             ff_name = 'UFF'
-            ff_h = _build_ff(mol_bound)
-        if ff_h is None:
+            ff_tether = _build_ff(mol_bound)
+        if ff_tether is None:
             return None
 
         for idx in heavy_indices:
-            ff_h.AddFixedPoint(idx)
-        ff_h.Minimize(maxIts=100)
+            if ff_name in ('MMFF94s', 'MMFF94') and hasattr(ff_tether, 'MMFFAddPositionConstraint'):
+                ff_tether.MMFFAddPositionConstraint(idx, 0.15, 100.0)
+            elif ff_name == 'UFF' and hasattr(ff_tether, 'UFFAddPositionConstraint'):
+                ff_tether.UFFAddPositionConstraint(idx, 0.15, 100.0)
+            else:
+                ff_tether.AddFixedPoint(idx)
+        ff_tether.Minimize(maxIts=200)
 
-        # Evaluate E_bound without fixed-point harmonic restraint penalties
+        # Evaluate E_bound without restraint energy terms
         ff_bound_eval = _build_ff(mol_bound)
         if ff_bound_eval is None:
             return None
@@ -580,10 +636,9 @@ def _compute_ligand_strain(pose_mol) -> dict | None:
             return None
         ff_opt.Minimize(maxIts=500)
         e_min = float(ff_opt.CalcEnergy())
+        local_strain = max(0.0, e_bound - e_min)
 
-        strain = max(0.0, e_bound - e_min)
-
-        # Heavy-atom relaxation RMSD (docked vs local min)
+        # Heavy-atom relaxation RMSD (tethered bound pose vs unconstrained local min)
         relax_rmsd = None
         try:
             m_b_no_h = Chem.RemoveHs(mol_bound)
@@ -593,13 +648,47 @@ def _compute_ligand_strain(pose_mol) -> dict | None:
         except Exception:
             relax_rmsd = None
 
-        st = 'pass' if strain <= 5.0 else ('warn' if strain <= 10.0 else 'fail')
+        # 3) ETKDGv3 conformer ensemble for global minimum & PoseBusters energy ratio
+        global_min = e_min
+        ensemble_energies: list[float] = [e_min]
+        try:
+            ens_mol = Chem.Mol(mol)
+            ens_mol.RemoveAllConformers()
+            params = AllChem.ETKDGv3()
+            params.randomSeed = 42
+            params.numThreads = 1
+            cids = list(AllChem.EmbedMultipleConfs(ens_mol, numConfs=16, params=params))
+            for cid in cids:
+                ff_c = _build_ff(ens_mol, conf_id=cid)
+                if ff_c is None:
+                    continue
+                ff_c.Minimize(maxIts=300)
+                ensemble_energies.append(float(ff_c.CalcEnergy()))
+            if ensemble_energies:
+                global_min = min(ensemble_energies)
+        except Exception:
+            global_min = e_min
+
+        global_strain = max(0.0, e_bound - global_min)
+        mean_ens = sum(ensemble_energies) / len(ensemble_energies) if ensemble_energies else e_min
+        pb_ratio = None
+        if abs(mean_ens) > 1e-6 and mean_ens > 0:
+            pb_ratio = round(e_bound / mean_ens, 2)
+
+        # Report local strain as primary strain_kcal (standard bound-to-nearest-min metric),
+        # alongside global_strain_kcal from the ETKDGv3 ensemble
+        st = 'pass' if local_strain <= 5.0 else ('warn' if local_strain <= 10.0 else 'fail')
         return {
-            'strain_kcal': round(strain, 2),
+            'strain_kcal': round(local_strain, 2),
+            'global_strain_kcal': round(global_strain, 2),
             'bound_energy_kcal': round(e_bound, 2),
             'min_energy_kcal': round(e_min, 2),
+            'global_min_energy_kcal': round(global_min, 2),
+            'ensemble_size': len(ensemble_energies),
+            'pb_energy_ratio': pb_ratio,
             'relaxation_rmsd_angstrom': relax_rmsd,
             'h_relaxed': True,
+            'tether_angstrom': 0.15,
             'status': st,
             'forcefield': ff_name,
         }

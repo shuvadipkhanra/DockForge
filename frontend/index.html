@@ -3974,6 +3974,7 @@ async function showPoseDownloads(){
   pill(heroActions,'Download All (.zip)',true,false,()=>exportPoseBundleZip(owner,prolifPose,activePoseRec,activeComplex));
   pill(heroActions,'Report (HTML)',false,false,()=>exportPoseSummaryReport(owner,prolifPose,activePoseRec,activeComplex,{print:false}));
   pill(heroActions,'Print / PDF',false,false,()=>exportPoseSummaryReport(owner,prolifPose,activePoseRec,activeComplex,{print:true}));
+  pill(heroActions,'Provenance (.json)',false,false,()=>document.getElementById('exportProvenanceBtn')?.click());
   hero.append(meta,heroActions);
   box.append(hero);
 
@@ -9192,12 +9193,27 @@ function buildCopilotScientificContext(){
  const pose=(typeof lastProlifData!=='undefined'&&lastProlifData?.poses?.[0])?lastProlifData.poses[0]:null;
  if(pose){
   const ints=Array.isArray(pose.interactions)?pose.interactions:[];
-  const resSet=Array.from(new Set(ints.map(it=>`${it.residue||''} (${it.interaction_type||it.type||''})`).filter(Boolean)));
+  const resSet=Array.from(new Set(ints.map(it=>{
+   const res=it.residue||'';
+   const typ=it.interaction_type||it.type||'';
+   if(!res)return '';
+   const d=it.distance!=null?Number(it.distance).toFixed(2)+' A':'';
+   const a=it.angle!=null?Number(it.angle).toFixed(1)+' deg':'';
+   const meta=[typ,d,a].filter(Boolean).join(', ');
+   return meta?`${res} (${meta})`:res;
+  }).filter(Boolean)));
+  const contacts=ints.slice(0,25).map(it=>({
+   residue:it.residue||'',
+   type:it.interaction_type||it.type||'',
+   distance_angstrom:it.distance!=null?Number(Number(it.distance).toFixed(2)):null,
+   angle_deg:it.angle!=null?Number(Number(it.angle).toFixed(1)):null,
+  })).filter(c=>c.residue);
   prolifSummary={
    ligand:lastProlifData?.ligand_name||'',
    pose_index:pose.pose_index||1,
    total_interactions:ints.length,
-   residues:resSet.slice(0,15),
+   residues:resSet.slice(0,20),
+   contacts,
   };
  }
  const _runCfg={};
@@ -9249,7 +9265,7 @@ function buildCopilotScientificContext(){
   }
  }catch{}
  const _desc={};
- const _r0=topRows[0]||{};
+ const _r0=rows[0]||topRows[0]||{};
  for(const k of ['LE (kcal/mol/HA)','LE','LLE','PAINS','MW','cLogP','TPSA','QED','Ro5']){
   if(_r0[k]!==undefined&&_r0[k]!==null&&String(_r0[k]).trim()!=='')_desc[k]=_r0[k];
  }

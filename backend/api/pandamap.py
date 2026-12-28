@@ -30,7 +30,16 @@ NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 
 RECEPTOR_EXTS = ('.pdb', '.pdb.gz', '.pdbqt', '.cif', '.mmcif')
 LIGAND_EXTS = ('.sdf', '.sdf.gz', '.mol', '.mol2', '.pdb', '.pdbqt', '.cif')
-ALLOWED_DIAGRAMS = {'modern', 'classic', '3d', 'chord', 'section', 'atlas', 'pub_figure'}
+ALLOWED_DIAGRAMS = {
+    'modern', 'pub_figure', 'classic', '3d', 'chord',
+    'contour', 'pharmacophore', 'rdkit', 'hydration', 'matrix', 'sequence', 'flow', 'geometry',
+    'section', 'atlas', 'mollweide', 'strata', 'peel', 'xray', 'lattice', 'tunnel',
+    'energy', 'spectrum', 'growth', 'strain', 'selectivity', 'esp', 'wiring',
+    'metallo', 'covalent', 'ternary', 'confidence',
+    'origami', 'torque', 'desolv', 'bioisostere', 'coop',
+}
+POCKET_HYDROPHOBIC_DIAGRAMS = {'section', 'atlas', 'mollweide', 'strata', 'peel', 'xray'}
+ALLOWED_SECTION_COLORS = {'mineral_chemistry', 'mineral'}
 ALLOWED_SCHEMES = {'default', 'colorblind', 'monochrome', 'dark', 'publication'}
 ALLOWED_JOURNALS = {'nature', 'jmc', 'acs', 'science', 'cell'}
 ALLOWED_FORMATS = {
@@ -106,8 +115,14 @@ def _run_pandamap(
     dpi: int,
     fmt: str,
     title: str | None,
-    timeout: int,
-    work_dir: Path,
+    protonate: bool = False,
+    ph: float | None = None,
+    no_pocket_hydrophobic: bool = False,
+    strict_hbond_geometry: bool = False,
+    section_color: str = 'mineral_chemistry',
+    interactive: bool = False,
+    timeout: int = 120,
+    work_dir: Path = Path('.'),
 ) -> dict:
     out_dir = work_dir / 'out'
     out_dir.mkdir(exist_ok=True)
@@ -120,10 +135,17 @@ def _run_pandamap(
         '--pose', str(pose_index),
         '--dpi', str(dpi),
         '--color-scheme', color_scheme,
-        '--no-interactive',
         '--outdir', str(out_dir),
         '--quiet',
     ]
+    if not interactive:
+        cmd.append('--no-interactive')
+    if protonate:
+        cmd.append('--protonate')
+        if ph is not None:
+            cmd.extend(['--ph', f'{ph:.2f}'])
+    if strict_hbond_geometry:
+        cmd.append('--strict-hbond-geometry')
     if title:
         cmd.extend(['--title', title])
 
@@ -133,6 +155,10 @@ def _run_pandamap(
         cmd.extend(['--diagrams', diagram, '--output', str(out_path)])
         if pocket_contour and diagram == 'modern':
             cmd.append('--pocket-contour')
+        if no_pocket_hydrophobic and diagram in POCKET_HYDROPHOBIC_DIAGRAMS:
+            cmd.append('--no-pocket-hydrophobic')
+        if diagram == 'section' and section_color in ALLOWED_SECTION_COLORS:
+            cmd.extend(['--section-color', section_color])
 
     env = {
         'PATH': f'{pm_bin.parent}:{SAFE_PATH}',
@@ -182,6 +208,20 @@ def _run_pandamap(
             caption = cap_files[0].read_text(encoding='utf-8', errors='replace').strip()[:4000]
             break
 
+    interactive_html_b64 = None
+    interactive_filename = None
+    if interactive:
+        html_files = sorted(
+            (hp for hp in out_dir.glob('*.html') if hp.is_file() and hp.stat().st_size > 0),
+            key=lambda hp: hp.stat().st_mtime,
+            reverse=True,
+        )
+        if html_files:
+            hp = html_files[0]
+            if hp.stat().st_size <= 12 * 1024 * 1024:
+                interactive_html_b64 = base64.b64encode(hp.read_bytes()).decode('ascii')
+                interactive_filename = hp.name
+
     return {
         'engine': 'PandaMap',
         'diagram': diagram,
@@ -196,6 +236,8 @@ def _run_pandamap(
         'size_bytes': len(img_bytes),
         'image_base64': base64.b64encode(img_bytes).decode('ascii'),
         'caption': caption,
+        'interactive_html_base64': interactive_html_b64,
+        'interactive_filename': interactive_filename,
     }
 
 
@@ -260,6 +302,8 @@ async def render_pandamap(request: Request):
     allowed_keys = {
         'receptor', 'ligands', 'pose_index', 'diagram', 'color_scheme',
         'pocket_contour', 'journal', 'dpi', 'format', 'title',
+        'protonate', 'ph', 'no_pocket_hydrophobic', 'strict_hbond_geometry',
+        'section_color', 'interactive',
     }
     if set(payload) - allowed_keys:
         raise HTTPException(422, 'Unsupported field in PandaMap request')
@@ -300,6 +344,23 @@ async def render_pandamap(request: Request):
         cleaned = re.sub(r'[\r\n\t]+', ' ', raw_title).strip()
         title = cleaned[:120] if cleaned else None
 
+    protonate = bool(payload.get('protonate', False))
+    raw_ph = payload.get('ph')
+    ph = None
+    if raw_ph is not None:
+        try:
+            ph = float(raw_ph)
+        except (TypeError, ValueError):
+            raise HTTPException(422, 'ph must be a number between 0 and 14') from None
+        if not 0.0 <= ph <= 14.0:
+            raise HTTPException(422, 'ph must be between 0 and 14')
+    no_pocket_hydrophobic = bool(payload.get('no_pocket_hydrophobic', False))
+    strict_hbond_geometry = bool(payload.get('strict_hbond_geometry', False))
+    section_color = str(payload.get('section_color', 'mineral_chemistry')).strip().lower()
+    if section_color not in ALLOWED_SECTION_COLORS:
+        section_color = 'mineral_chemistry'
+    interactive = bool(payload.get('interactive', False))
+
     rec_ext, rec_bytes = _decode_structure(payload.get('receptor'), 'receptor', RECEPTOR_EXTS)
     lig_ext, lig_bytes = _decode_structure(payload.get('ligands'), 'ligands', LIGAND_EXTS)
 
@@ -322,6 +383,12 @@ async def render_pandamap(request: Request):
                 dpi=dpi,
                 fmt=fmt,
                 title=title,
+                protonate=protonate,
+                ph=ph,
+                no_pocket_hydrophobic=no_pocket_hydrophobic,
+                strict_hbond_geometry=strict_hbond_geometry,
+                section_color=section_color,
+                interactive=interactive,
                 timeout=timeout,
                 work_dir=work_dir,
             )

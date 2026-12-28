@@ -696,6 +696,17 @@ class EngineJobStore:
         else:
             self._end(con, rec, 'succeeded')
 
+        if rec.get('status') == 'succeeded':
+            try:
+                from backend.engine.redock_provenance import build_fair_provenance_manifest
+                manifest = build_fair_provenance_manifest(rec, job_dir=job_dir)
+                if job_dir.is_dir():
+                    (job_dir / 'provenance.json').write_text(
+                        json.dumps(manifest, indent=2), encoding='utf-8'
+                    )
+            except Exception:
+                pass
+
     def _refuse(self, con, rec, code):
         self._end(con, rec, 'failed', code)
 

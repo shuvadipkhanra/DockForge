@@ -3892,6 +3892,26 @@ async function exportPoseBundleZip(owner,prolifPose,activePoseRec,activeComplex)
   entries.push({name:`${stem}${poseTag}_summary.html`,data:reportHtml});
  }
  try{
+  const jobId=window.lastEngineJobId||owner?.lastEngineJobId||p?.lastEngineJobId||null;
+  let provManifest=null;
+  if(jobId){
+   const pr=await fetch('/api/v1/engine/jobs/'+encodeURIComponent(jobId)+'/provenance',{cache:'no-store'});
+   if(pr.ok)provManifest=await pr.json();
+  }
+  if(!provManifest){
+   const files=(owner?.files||p?.files||[]).map(f=>({name:f.name,role:f.role,size:f.size,sha256:(typeof originalFor==='function'?originalFor(owner||p,f.id)?.sha256:null)||null}));
+   provManifest={
+    schema:'dockforge.provenance/v2.0',
+    generated_utc:new Date().toISOString(),
+    project_id:(owner||p)?.id||null,
+    project_name:(owner||p)?.name||'Untitled project',
+    parameters:(owner||p)?.config||{},
+    files,
+   };
+  }
+  entries.push({name:`${stem}${poseTag}_provenance.json`,data:JSON.stringify(provManifest,null,2)+'\n'});
+ }catch{}
+ try{
   const ligFile=activePoseRec?.file||activeComplex?.pose?.file||null;
   const recFile=activeComplex?.receptor||owner?.files?.find?.(f=>f.id===$('recSelect')?.value)||null;
   if(typeof prolifMatrixCache!=='undefined'&&owner&&recFile&&ligFile&&typeof buildIfpMatrixModel==='function'){
@@ -5209,21 +5229,26 @@ function getCachedPoseDescriptors(owner,ligFile,scores){
  const {le,lle}=computeLigandEfficiency(scores?.Energy,scores?.CNNaffinity,d.heavy_atoms,d.clogp);
  return {...d,le,lle};
 }
-async function runResultsDescriptors(){
+var _lastAutoDescSig='';
+async function runResultsDescriptors(opts={}){
+ const silent=Boolean(opts&&opts.silent);
  if(typeof p==='undefined'||!p)return;
  if(typeof prolifConfigured==='undefined'||!prolifConfigured){
-  toast('Scientific runtime is disabled.');
+  if(!silent)toast('Scientific runtime is disabled.');
   return;
  }
  const ligRoles=new Set(['ligand','ligands','docked','pose','output']);
  const molExts=/\.(sdf|sd|mol2|mol|pdb|pdbqt)$/i;
  const ligFiles=(p.files||[]).filter(f=>f&&ligRoles.has(f.role)&&(f.role!=='output'||molExts.test(f.name||''))&&typeof f.data==='string'&&f.data.trim());
  if(!ligFiles.length){
-  toast('Load a ligand or docked pose file first.');
+  if(!silent)toast('Load a ligand or docked pose file first.');
   return;
  }
+ const sig=[p.id||'',ligFiles.map(f=>f.id).join(','),(p.rows||[]).length].join('|');
+ if(silent&&sig===_lastAutoDescSig)return;
+ _lastAutoDescSig=sig;
  const btn=$('descriptorsBtn');
- if(btn){btn.disabled=true;btn.textContent='Computing…';}
+ if(btn&&!silent){btn.disabled=true;btn.textContent='Computing…';}
  try{
   const payloadLigands=ligFiles.map(f=>{
    const first=(typeof structureParts==='function'?structureParts(f)[0]:f.data)||f.data;
@@ -5242,12 +5267,19 @@ async function runResultsDescriptors(){
   const results=data?.results||{};
   const {updated,painsRows}=applyDescriptorsToResults(p,results);
   if(typeof renderResults==='function')renderResults(true);
-  const painsMsg=painsRows?` · ${painsRows} PAINS alert(s)`:' · 0 PAINS alerts';
-  toast(`Computed RDKit descriptors for ${Object.keys(results).length} ligand(s) (${updated} result rows${painsMsg}).`);
+  try{
+   const cachedQc=typeof getCachedPoseQc==='function'?getCachedPoseQc(p):null;
+   if(cachedQc&&typeof _renderPoseQcBar==='function')_renderPoseQcBar(cachedQc);
+  }catch{}
+  if(!silent){
+   const painsMsg=painsRows?` · ${painsRows} PAINS alert(s)`:' · 0 PAINS alerts';
+   toast(`Computed RDKit descriptors for ${Object.keys(results).length} ligand(s) (${updated} result rows${painsMsg}).`);
+  }
  }catch(e){
-  toast(e?.message||'Could not compute RDKit descriptors.');
+  if(silent)_lastAutoDescSig='';
+  else toast(e?.message||'Could not compute RDKit descriptors.');
  }finally{
-  if(btn){btn.disabled=false;btn.textContent='Descriptors';}
+  if(btn&&!silent){btn.disabled=false;btn.textContent='Descriptors';}
  }
 }
 var _lastAutoRmsdSig='';
@@ -7524,23 +7556,32 @@ function _renderAtomDockExplainBody(panel,opts={}){
 function _getActivePoseTelemetryBadges(){
  const out=[];
  try{
-  const rows=Array.isArray(p?.results)?p.results:[];
+  const rows=(Array.isArray(p?.results)&&p.results.length)?p.results:(Array.isArray(p?.rows)?p.rows:[]);
   if(!rows.length)return out;
   const activePose=typeof getActivePoseExportRecord==='function'?getActivePoseExportRecord(p):null;
   const poseNum=activePose?.poseNumber||1;
   const fileId=activePose?.file?.id||'';
   const fileName=String(activePose?.file?.name||'');
+  const getPoseN=r=>Number(r.pose??r.poseNumber??r.Record??r['Pose #']??r.rank);
   const match=rows.find(r=>
-   (fileId&&r.fileId===fileId&&(Number(r.pose||r.poseNumber||r.rank)===poseNum))
-   ||(fileName&&String(r.sourceFile||r.file||'')===fileName&&(Number(r.pose||r.poseNumber||r.rank)===poseNum))
-  )||rows.find(r=>Number(r.pose||r.poseNumber||r.rank)===poseNum)||null;
+   (fileId&&r.fileId===fileId&&getPoseN(r)===poseNum)
+   ||(fileName&&String(r.sourceFile||r.file||r.File||'')===fileName&&getPoseN(r)===poseNum)
+  )||rows.find(r=>getPoseN(r)===poseNum)||rows[0]||null;
   if(!match)return out;
-  const aff=match.affinity??match.vina_affinity??match.minimizedAffinity;
+  const aff=match.affinity??match.vina_affinity??match.minimizedAffinity??match['Affinity (kcal/mol)'];
   if(Number.isFinite(Number(aff)))out.push({text:`Affinity ${Number(aff).toFixed(2)}`,status:'info',title:'Empirical binding affinity (kcal/mol)'});
   const cnn=match.cnn_score??match.cnnscore??match.CNNscore;
-  if(Number.isFinite(Number(cnn)))out.push({text:`CNN ${Number(cnn).toFixed(2)}`,status:Number(cnn)>=0.7?'pass':'info',title:'GNINA CNN pose score (0–1)'});
-  const le=match.le??match.ligand_efficiency;
-  if(Number.isFinite(Number(le)))out.push({text:`LE ${Number(le).toFixed(2)}`,status:'info',title:'Ligand Efficiency (kcal/mol per heavy atom)'});
+  if(Number.isFinite(Number(cnn)))out.push({text:`CNN ${Number(cnn).toFixed(3)}`,status:Number(cnn)>=0.7?'pass':'info',title:'GNINA CNN pose score (0–1)'});
+  const le=match.le??match.ligand_efficiency??match['LE (kcal/mol/HA)']??match.LE;
+  if(Number.isFinite(Number(le)))out.push({text:`LE ${Number(le).toFixed(3)}`,status:Number(le)>=0.3?'pass':'info',title:'Ligand Efficiency (kcal/mol per heavy atom)'});
+  const lle=match.lle??match.LLE;
+  if(Number.isFinite(Number(lle)))out.push({text:`LLE ${Number(lle).toFixed(2)}`,status:Number(lle)>=5.0?'pass':'info',title:'Lipophilic Ligand Efficiency (pK - cLogP)'});
+  const painsRaw=match.PAINS??match.pains;
+  if(painsRaw!==undefined&&painsRaw!==null&&String(painsRaw).trim()!==''){
+   const ps=String(painsRaw).trim();
+   const isClean=/^(0|clean|none|pass|false)$/i.test(ps);
+   out.push({text:isClean?'PAINS: Clean':`PAINS: ${ps}`,status:isClean?'pass':'warn',title:'RDKit PAINS medicinal chemistry alert status'});
+  }
   const rg=match.rank_gap??match.rankGap;
   if(Number.isFinite(Number(rg))&&Number(rg)!==0)out.push({text:`Rank Δ ${Number(rg)>0?'+':''}${Number(rg)}`,status:Math.abs(Number(rg))>=5?'warn':'info',title:'Vina vs. CNN rank gap'});
  }catch{}
@@ -12078,6 +12119,30 @@ function _dfUpdateCopilotGroundingBar(ctx){
    try{if(typeof buildCopilotScientificContext==='function')buildCopilotScientificContext();}catch{}
   });
  });
+})();
+
+
+/* DockForge v2.1a Auto-MedChem Descriptors Hook */
+(function(){
+ const triggerAutoDesc=()=>{
+  try{
+   if(typeof prolifConfigured==='undefined'||!prolifConfigured)return;
+   const rows=(typeof p!=='undefined'&&Array.isArray(p?.rows))?p.rows:[];
+   if(!rows.length)return;
+   const r0=rows[0]||{};
+   const hasMedChem=(r0.PAINS!==undefined&&r0.PAINS!=='')||(r0.LLE!==undefined&&r0.LLE!=='')||(r0.QED!==undefined&&r0.QED!=='');
+   if(!hasMedChem&&typeof runResultsDescriptors==='function'){
+    runResultsDescriptors({silent:true});
+   }
+  }catch{}
+ };
+ const resTbl=document.getElementById('resultsTable');
+ if(resTbl&&typeof MutationObserver!=='undefined'){
+  let _dt=null;
+  new MutationObserver(()=>{clearTimeout(_dt);_dt=setTimeout(triggerAutoDesc,450);})
+   .observe(resTbl,{childList:true,subtree:false});
+ }
+ setTimeout(triggerAutoDesc,1200);
 })();
 
 </script>

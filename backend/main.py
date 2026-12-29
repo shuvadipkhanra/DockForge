@@ -37,6 +37,7 @@ from backend.lifespan import app_lifespan
 from backend.api.workspace import router as workspace_router
 from backend.api.strucora_pdb import router as strucora_pdb_router
 from backend.api.project_backup import router as backup_router
+from backend.api.analytics import router as analytics_router
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
               docs_url=None, redoc_url=None,
@@ -64,6 +65,7 @@ app.include_router(consensus_router, prefix=API_PREFIX)
 app.include_router(copilot_router, prefix=API_PREFIX)
 app.include_router(screening_router, prefix=API_PREFIX)
 app.include_router(strucora_pdb_router, prefix=API_PREFIX)
+app.include_router(analytics_router)
 
 
 @app.get('/strucora-pdb', include_in_schema=False)

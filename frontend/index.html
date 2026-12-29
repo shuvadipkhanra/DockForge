@@ -1127,6 +1127,24 @@ body[data-scientific="true"] #ligFilesPane:has(#ligandsList .fileitem) #reviewDr
 .mol-box-telemetry .box-warn{font-weight:700;color:#b91c1c;background:#fee2e2;border:1px solid #fecaca;padding:1px 7px;border-radius:999px}
 .mol-box-telemetry .box-ok{font-weight:600;color:#15803d;background:#dcfce7;padding:1px 6px;border-radius:999px}
 
+
+/* DockForge v2.2 - Phase 2 (#2): Binding-Site Cofactor, Metal & Water Control Table */
+.het-ctrl-box{border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:8px;display:grid;gap:6px}
+.het-ctrl-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
+.het-ctrl-presets{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.het-ctrl-presets button{font-size:10.5px;padding:2px 6px;border-radius:5px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer}
+.het-ctrl-presets button:hover{border-color:#986021;color:#986021;background:#fff}
+.het-ctrl-scroll{max-height:165px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px}
+.het-ctrl-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+.het-ctrl-table th,.het-ctrl-table td{padding:3px 6px;border-bottom:1px solid #f1f5f9;text-align:left;white-space:nowrap}
+.het-ctrl-table thead th{position:sticky;top:0;background:#f8fafc;color:#475569;font-weight:700;z-index:1}
+.het-badge{display:inline-block;padding:1px 5px;border-radius:999px;font-size:10px;font-weight:700;text-transform:uppercase}
+.het-badge.metal{background:#ede9fe;color:#5b21b6}
+.het-badge.cofactor{background:#dcfce7;color:#166534}
+.het-badge.water{background:#e0f2fe;color:#0369a1}
+.het-badge.buffer{background:#f1f5f9;color:#64748b}
+.het-badge.other{background:#fef3c7;color:#92400e}
+
 </style><style id="prolif2dPolishStyle">
 .prolif-focus-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;font-size:11.5px;font-weight:600;line-height:1.2}
 .prolif-focus-chip[hidden]{display:none}
@@ -6841,7 +6859,114 @@ function openPrepModal(){
  const cHyd=makeChk('Assign pKa-aware protonation (PDB2PQR / PROPKA)', true);
  const recBtn=el('button','Prepare Selected Receptors');
  recBtn.type='button';recBtn.style.cssText='justify-self:start;padding:6px 12px';
- recBox.append(recHead, recList, recPh.row, cWater.lbl, cSiteWater.lbl, cHet.lbl, cCof.lbl, cFix.lbl, cHyd.lbl, recBtn);
+
+ // --- Phase 2 (#2): Binding-Site Cofactor, Metal & Conserved Water Control Table ---
+ const hetBox=el('div'); hetBox.className='het-ctrl-box';
+ const hetHead=el('div'); hetHead.className='het-ctrl-head';
+ const hetTitle=el('strong','Pocket Cofactors, Metals & Waters (≤ 8 Å)');
+ hetTitle.style.fontSize='11.5px';
+ const hetScanBtn=el('button','Scan HETATMs'); hetScanBtn.type='button'; hetScanBtn.className='auto-qc-mini-btn';
+ hetHead.append(hetTitle, hetScanBtn);
+ const hetPresets=el('div'); hetPresets.className='het-ctrl-presets';
+ const hetP1=el('button','Metals + Cofactors'); hetP1.type='button';
+ const hetP2=el('button','+ Conserved Waters'); hetP2.type='button';
+ const hetP3=el('button','Strip All'); hetP3.type='button';
+ const hetOnlyPocketLbl=el('label'); hetOnlyPocketLbl.style.cssText='display:inline-flex;align-items:center;gap:4px;font-size:10.5px;margin-left:auto;cursor:pointer;color:#475569';
+ const hetOnlyPocketChk=document.createElement('input'); hetOnlyPocketChk.type='checkbox'; hetOnlyPocketChk.checked=true; hetOnlyPocketChk.style.width='auto';
+ hetOnlyPocketLbl.append(hetOnlyPocketChk, el('span','≤ 8 Å only'));
+ hetPresets.append(hetP1, hetP2, hetP3, hetOnlyPocketLbl);
+ const hetBody=el('div','Click "Scan HETATMs" to inspect binding-site cofactors, metals & waters.','muted');
+ hetBody.style.fontSize='11px';
+ hetBox.append(hetHead, hetPresets, hetBody);
+
+ let hetScanItems=[];
+ let hetExplicitActive=false;
+ const selectedHetIds=new Set();
+
+ const syncHetConfig=()=>{
+  if(!hetExplicitActive || typeof p==='undefined' || !p || !p.config) return;
+  const kept=Array.from(selectedHetIds).sort();
+  p.config['Preparation / Heteroatoms to keep']=kept.length?kept.join(', '):'None (all stripped)';
+  if(typeof dirty==='function') dirty();
+ };
+
+ const renderHetTable=()=>{
+  if(!hetScanItems.length){
+   hetBody.textContent='No HETATM records (metals, cofactors, waters) found in selected receptor.';
+   return;
+  }
+  const pocketOnly=hetOnlyPocketChk.checked;
+  const shown=pocketOnly?hetScanItems.filter(it=>it.in_pocket || it.min_dist===null):hetScanItems;
+  if(!shown.length){
+   hetBody.textContent=`No HETATMs within 8.0 Å (${hetScanItems.length} distal HETATMs exist; uncheck "≤ 8 Å only" to view all).`;
+   return;
+  }
+  const scr=el('div'); scr.className='het-ctrl-scroll';
+  const tbl=el('table'); tbl.className='het-ctrl-table';
+  const th=el('thead'); th.innerHTML='<tr><th>Keep</th><th>Residue</th><th>Class</th><th>Dist</th><th>B-fac</th></tr>';
+  tbl.append(th);
+  const tb=el('tbody');
+  for(const it of shown){
+   const tr=el('tr');
+   const td0=el('td');
+   const cb=document.createElement('input'); cb.type='checkbox'; cb.style.width='auto'; cb.checked=selectedHetIds.has(it.id);
+   cb.onchange=()=>{ if(cb.checked) selectedHetIds.add(it.id); else selectedHetIds.delete(it.id); hetExplicitActive=true; syncHetConfig(); };
+   td0.append(cb);
+   const td1=el('td', it.id); td1.style.fontWeight='600';
+   const td2=el('td');
+   const bdg=el('span', it.conserved_water?'water ★':it.category); bdg.className='het-badge '+it.category;
+   if(it.conserved_water) bdg.title='Conserved binding-site water (≤ 5.0 Å, B ≤ 30 Å²)';
+   td2.append(bdg);
+   const td3=el('td', it.min_dist!==null?(it.min_dist.toFixed(1)+' Å'):'—');
+   const td4=el('td', it.mean_bfactor!==null?(it.mean_bfactor.toFixed(1)):'—');
+   tr.append(td0, td1, td2, td3, td4);
+   tb.append(tr);
+  }
+  tbl.append(tb); scr.append(tbl);
+  hetBody.replaceChildren(scr);
+ };
+
+ hetOnlyPocketChk.onchange=renderHetTable;
+ hetP1.onclick=()=>{ selectedHetIds.clear(); for(const it of hetScanItems){ if(it.category==='metal'||it.category==='cofactor') selectedHetIds.add(it.id); } hetExplicitActive=true; syncHetConfig(); renderHetTable(); };
+ hetP2.onclick=()=>{ for(const it of hetScanItems){ if(it.conserved_water) selectedHetIds.add(it.id); } hetExplicitActive=true; syncHetConfig(); renderHetTable(); };
+ hetP3.onclick=()=>{ selectedHetIds.clear(); hetExplicitActive=true; syncHetConfig(); renderHetTable(); };
+
+ const scanPocketHetatms=async()=>{
+  const recs=getRecs();
+  const activeRec=recs.find(f=>selectedRecIds.has(f.id))||recs[0];
+  if(!activeRec){ hetBody.textContent='Upload a receptor PDB first.'; return; }
+  hetBody.textContent='Scanning receptor HETATMs…';
+  try{
+   const ref=getRef();
+   const box=(typeof computeDockingBoxGeometry==='function')?computeDockingBoxGeometry(p):null;
+   const r=await fetch('/api/v1/qc/pocket-hetatms',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+    body:JSON.stringify({
+     receptor_pdb:activeRec.data,
+     reference_data:ref?(ref.data||''):'',
+     reference_ext:ref?(String(ref.name||'').split('.').pop()||'mol2'):'mol2',
+     box_center:(box&&box.ok&&Array.isArray(box.center))?box.center:null,
+     cutoff:8.0,
+    }),
+   });
+   const data=await r.json();
+   if(!r.ok) throw new Error(data?.detail||('HTTP '+r.status));
+   hetScanItems=Array.isArray(data.items)?data.items:[];
+   selectedHetIds.clear();
+   for(const it of hetScanItems){ if(it.default_keep) selectedHetIds.add(it.id); }
+   hetExplicitActive=hetScanItems.length>0;
+   hetTitle.textContent=`Pocket HETATMs (${data.pocket_count??0} ≤ 8 Å · ${data.total_hetatms??0} total)`;
+   syncHetConfig();
+   renderHetTable();
+  }catch(err){
+   hetBody.textContent='HETATM scan failed: '+String(err?.message||err);
+  }
+ };
+ hetScanBtn.onclick=scanPocketHetatms;
+ setTimeout(()=>{ if(getRecs().length) void scanPocketHetatms(); }, 80);
+
+ recBox.append(recHead, recList, recPh.row, cWater.lbl, cSiteWater.lbl, cHet.lbl, cCof.lbl, cFix.lbl, cHyd.lbl, hetBox, recBtn);
  wrap.append(recBox);
 
  // --- Ligand Prep Card ---
@@ -7049,6 +7174,7 @@ function openPrepModal(){
       water_cutoff:5.0,
       remove_heterogens:cHet.inp.checked,
       keep_metals_cofactors:cCof.inp.checked,
+      keep_hetatm_ids: hetExplicitActive ? Array.from(selectedHetIds) : null,
       fix_missing_atoms:cFix.inp.checked,
       add_hydrogens:cHyd.inp.checked,
      },
@@ -7214,10 +7340,32 @@ function formatPoseQcBadges(data){
  const gm=data?.geometry;
  if(gm&&typeof gm.checks_passed==='number'&&typeof gm.checks_total==='number'){
   const ok=gm.checks_passed===gm.checks_total;
-  const tip=Array.isArray(gm.issues)&&gm.issues.length?gm.issues.join('; '):'PoseBusters intramolecular geometry OK (bond lengths, angles, internal clashes, ring planarity)';
+  const tip=Array.isArray(gm.issues)&&gm.issues.length?gm.issues.join('; '):'PoseBusters parity OK (bond lengths, angles, internal clashes, ring/double-bond planarity, stereochemistry, protein-ligand vdW overlap <= 7.5%)';
   badges.push({
-   text:ok?`Geometry: Pass (${gm.checks_passed}/${gm.checks_total})`:`Geometry: ${gm.checks_passed}/${gm.checks_total}`,
+   text:ok?`PoseBusters: Pass (${gm.checks_passed}/${gm.checks_total})`:`PoseBusters: ${gm.checks_passed}/${gm.checks_total}`,
    status:gm.status||(ok?'pass':'warn'),
+   title:tip,
+  });
+ }
+ const vo=data?.volume_overlap;
+ if(vo&&vo.overlap_pct!=null&&Number.isFinite(Number(vo.overlap_pct))){
+  const v=Number(vo.overlap_pct);
+  const thr=Number(vo.threshold_pct??7.5);
+  badges.push({
+   text:`Vol Overlap: ${v.toFixed(1)}%`,
+   status:vo.status||(v<=thr?'pass':'fail'),
+   title:`PoseBusters protein-ligand steric volume overlap at ${vo.vdw_scale??0.8}x vdW radii (pass <= ${thr}%)`,
+  });
+ }
+ const stereo=data?.stereochemistry;
+ if(stereo&&stereo.comparable){
+  const ok=Boolean(stereo.passed);
+  const tip=ok
+   ?`CIP stereochemistry preserved (${stereo.chiral_centers_total??0} chiral, ${stereo.double_bonds_total??0} E/Z double bonds)`
+   :(Array.isArray(stereo.issues)&&stereo.issues.length?stereo.issues.join('; '):'Stereochemistry inversion detected');
+  badges.push({
+   text:ok?'Stereo: Preserved':'Stereo: Inverted',
+   status:stereo.status||(ok?'pass':'fail'),
    title:tip,
   });
  }
@@ -7723,6 +7871,8 @@ async function runPoseQcAnalysis(opts={}){
  _renderPoseQcBar(null,{loading:true});
  try{
   const refExt=ref?(String(ref.name||'').split('.').pop()||'mol2'):'mol2';
+  const inpLig=(p?.files||[]).find(f=>f.role==='ligands'&&f.id!==activePose.file?.id&&typeof f.data==='string'&&f.data.trim())||null;
+  const inpLigExt=inpLig?(String(inpLig.name||'').split('.').pop()||'sdf'):'sdf';
   const r=await fetch('/api/v1/qc/pose',{
    method:'POST',
    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
@@ -7732,6 +7882,8 @@ async function runPoseQcAnalysis(opts={}){
     pose_ext:activePose.ext||'sdf',
     reference_data:ref?ref.data:'',
     reference_ext:refExt,
+    input_ligand_data:inpLig?inpLig.data:'',
+    input_ligand_ext:inpLigExt,
    }),
   });
   const data=await r.json().catch(()=>({}));

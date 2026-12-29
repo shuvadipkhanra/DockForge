@@ -73,6 +73,7 @@ def _preclean_pdb(
     water_cutoff: float = 5.0,
     remove_heterogens: bool = True,
     keep_metals_cofactors: bool = True,
+    keep_hetatm_ids: list[str] | None = None,
     ref_coords: list[tuple[float, float, float]] | None = None,
 ) -> tuple[str, list[str], dict]:
     """Resolve altlocs, strip waters/buffer heterogens, and separate preserved cofactors/waters."""
@@ -124,6 +125,10 @@ def _preclean_pdb(
     seen_waters_kept: set[tuple[str, str]] = set()
     seen_het_removed: set[tuple[str, str, str]] = set()
     seen_cof_kept: set[tuple[str, str, str]] = set()
+    explicit_keep_set: set[str] | None = (
+        {str(x).strip().upper() for x in keep_hetatm_ids if str(x).strip()}
+        if keep_hetatm_ids is not None else None
+    )
 
     for line in raw_lines:
         rec = line[:6].strip()
@@ -140,6 +145,21 @@ def _preclean_pdb(
             chain = line[21]
             resseq = line[22:27]
             if rec == 'HETATM':
+                if explicit_keep_set is not None:
+                    c_norm = chain.strip() or 'A'
+                    canon_id = f'{c_norm}:{resn}:{resseq.strip()}'.upper()
+                    if canon_id in explicit_keep_set:
+                        if resn in WATER_RESNAMES:
+                            seen_waters_kept.add((chain, resseq))
+                        else:
+                            seen_cof_kept.add((resn, chain, resseq))
+                        preserved_het_lines.append(line)
+                    else:
+                        if resn in WATER_RESNAMES:
+                            seen_waters_removed.add((chain, resseq))
+                        else:
+                            seen_het_removed.add((resn, chain, resseq))
+                    continue
                 if resn in WATER_RESNAMES:
                     wkey = (chain, resseq)
                     if remove_water and wkey not in kept_water_keys:
@@ -207,6 +227,7 @@ def prepare_receptor(payload: dict) -> dict:
     water_cutoff = max(1.0, min(12.0, float(payload.get('water_cutoff', 5.0))))
     remove_heterogens = bool(payload.get('remove_heterogens', True))
     keep_metals_cofactors = bool(payload.get('keep_metals_cofactors', True))
+    keep_hetatm_ids = payload.get('keep_hetatm_ids') if isinstance(payload.get('keep_hetatm_ids'), list) else None
     fix_missing_atoms = bool(payload.get('fix_missing_atoms', True))
     add_hydrogens = bool(payload.get('add_hydrogens', True))
 
@@ -223,6 +244,7 @@ def prepare_receptor(payload: dict) -> dict:
         water_cutoff=water_cutoff,
         remove_heterogens=remove_heterogens,
         keep_metals_cofactors=keep_metals_cofactors,
+        keep_hetatm_ids=keep_hetatm_ids,
         ref_coords=ref_coords,
     )
     steps: list[str] = ['preclean_altlocs_waters_hetatms']

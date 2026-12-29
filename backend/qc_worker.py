@@ -1110,6 +1110,210 @@ def _generate_unbiased_conformer(ligand_data: str, ligand_ext: str = 'sdf', seed
         'sdf_data': sdf_text,
     }
 
+
+
+_PB_VDW_RADII = {
+    'H': 1.20, 'C': 1.70, 'N': 1.55, 'O': 1.52, 'F': 1.47,
+    'P': 1.80, 'S': 1.80, 'CL': 1.75, 'BR': 1.85, 'I': 1.98,
+    'B': 1.92, 'SI': 2.10, 'SE': 1.90,
+    'MG': 1.73, 'ZN': 1.39, 'FE': 1.52, 'CA': 2.31, 'MN': 1.61, 'CU': 1.40,
+}
+
+
+def _compute_volume_overlap(
+    receptor_pdb: str,
+    pose_mol,
+    vdw_scale: float = 0.8,
+    grid_spacing: float = 0.5,
+    threshold_pct: float = 7.5,
+) -> dict | None:
+    """PoseBusters protein-ligand steric volume overlap (scaled vdW radii = 0.8x, pass <= 7.5%)."""
+    if pose_mol is None or pose_mol.GetNumConformers() == 0 or not receptor_pdb:
+        return None
+    conf = pose_mol.GetConformer()
+    lig_spheres: list[tuple[float, float, float, float]] = []
+    for atom in pose_mol.GetAtoms():
+        if atom.GetAtomicNum() <= 1:
+            continue
+        pt = conf.GetAtomPosition(atom.GetIdx())
+        sym = atom.GetSymbol().upper()
+        r = _PB_VDW_RADII.get(sym, 1.70) * vdw_scale
+        lig_spheres.append((float(pt.x), float(pt.y), float(pt.z), r))
+    if not lig_spheres:
+        return None
+
+    min_x = min(s[0] - s[3] for s in lig_spheres)
+    max_x = max(s[0] + s[3] for s in lig_spheres)
+    min_y = min(s[1] - s[3] for s in lig_spheres)
+    max_y = max(s[1] + s[3] for s in lig_spheres)
+    min_z = min(s[2] - s[3] for s in lig_spheres)
+    max_z = max(s[2] + s[3] for s in lig_spheres)
+
+    # Collect nearby receptor heavy atoms within bounding box + max scaled vdW radius
+    pad = 2.5
+    rec_spheres: list[tuple[float, float, float, float]] = []
+    for line in receptor_pdb.splitlines():
+        if line[:6].strip() not in ('ATOM', 'HETATM') or len(line) < 54:
+            continue
+        elem = _elem_from_pdb_line(line)
+        if elem == 'H':
+            continue
+        try:
+            x = float(line[30:38])
+            y = float(line[38:46])
+            z = float(line[46:54])
+        except ValueError:
+            continue
+        if (min_x - pad) <= x <= (max_x + pad) and (min_y - pad) <= y <= (max_y + pad) and (min_z - pad) <= z <= (max_z + pad):
+            r = _PB_VDW_RADII.get(elem, 1.70) * vdw_scale
+            rec_spheres.append((x, y, z, r))
+
+    import numpy as np
+    xs = np.arange(min_x, max_x + grid_spacing * 0.5, grid_spacing, dtype=np.float32)
+    ys = np.arange(min_y, max_y + grid_spacing * 0.5, grid_spacing, dtype=np.float32)
+    zs = np.arange(min_z, max_z + grid_spacing * 0.5, grid_spacing, dtype=np.float32)
+    if xs.size == 0 or ys.size == 0 or zs.size == 0:
+        return None
+    # Keep grid bounded for very large macrocycles/peptides
+    total_pts = int(xs.size) * int(ys.size) * int(zs.size)
+    if total_pts > 400_000:
+        scale_up = (total_pts / 350_000.0) ** (1.0 / 3.0)
+        step = grid_spacing * scale_up
+        xs = np.arange(min_x, max_x + step * 0.5, step, dtype=np.float32)
+        ys = np.arange(min_y, max_y + step * 0.5, step, dtype=np.float32)
+        zs = np.arange(min_z, max_z + step * 0.5, step, dtype=np.float32)
+
+    gx, gy, gz = np.meshgrid(xs, ys, zs, indexing='ij')
+    pts = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1)
+
+    lig_mask = np.zeros(pts.shape[0], dtype=bool)
+    for (lx, ly, lz, lr) in lig_spheres:
+        d2 = (pts[:, 0] - lx) ** 2 + (pts[:, 1] - ly) ** 2 + (pts[:, 2] - lz) ** 2
+        lig_mask |= (d2 <= (lr * lr))
+
+    lig_voxels = int(lig_mask.sum())
+    if lig_voxels == 0:
+        return None
+
+    if not rec_spheres:
+        overlap_pct = 0.0
+    else:
+        lig_pts = pts[lig_mask]
+        ov_mask = np.zeros(lig_pts.shape[0], dtype=bool)
+        for (rx, ry, rz, rr) in rec_spheres:
+            d2 = (lig_pts[:, 0] - rx) ** 2 + (lig_pts[:, 1] - ry) ** 2 + (lig_pts[:, 2] - rz) ** 2
+            ov_mask |= (d2 <= (rr * rr))
+        overlap_pct = 100.0 * float(ov_mask.sum()) / float(lig_voxels)
+
+    passed = overlap_pct <= threshold_pct
+    return {
+        'overlap_pct': round(overlap_pct, 2),
+        'threshold_pct': threshold_pct,
+        'vdw_scale': vdw_scale,
+        'passed': passed,
+        'status': 'pass' if passed else 'fail',
+    }
+
+
+def _compute_stereochemistry_preservation(pose_mol, ref_mol) -> dict | None:
+    """PoseBusters CIP (R/S) tetrahedral & (E/Z) double-bond stereochemistry preservation."""
+    if pose_mol is None or ref_mol is None:
+        return None
+    from rdkit import Chem
+
+    try:
+        p_mol = Chem.RemoveHs(Chem.Mol(pose_mol))
+        r_mol = Chem.RemoveHs(Chem.Mol(ref_mol))
+        if p_mol.GetNumConformers() > 0:
+            Chem.AssignStereochemistryFrom3D(p_mol)
+        else:
+            Chem.AssignStereochemistry(p_mol, cleanIt=True, force=True)
+        if r_mol.GetNumConformers() > 0:
+            Chem.AssignStereochemistryFrom3D(r_mol)
+        else:
+            Chem.AssignStereochemistry(r_mol, cleanIt=True, force=True)
+    except Exception:
+        return None
+
+    # Require identical heavy-atom graph for meaningful stereo comparison
+    if p_mol.GetNumAtoms() != r_mol.GetNumAtoms():
+        return {
+            'comparable': False,
+            'status': 'na',
+            'passed': True,
+            'chiral_centers_total': 0,
+            'chiral_inverted': 0,
+            'double_bonds_total': 0,
+            'double_bond_flipped': 0,
+            'issues': [],
+        }
+
+    # Map ref atom index -> pose atom index (ignoring stereo during topology match)
+    p_flat = Chem.Mol(p_mol)
+    r_flat = Chem.Mol(r_mol)
+    Chem.RemoveStereochemistry(p_flat)
+    Chem.RemoveStereochemistry(r_flat)
+    match = p_flat.GetSubstructMatch(r_flat)
+    if not match or len(match) != r_mol.GetNumAtoms():
+        return {
+            'comparable': False,
+            'status': 'na',
+            'passed': True,
+            'chiral_centers_total': 0,
+            'chiral_inverted': 0,
+            'double_bonds_total': 0,
+            'double_bond_flipped': 0,
+            'issues': [],
+        }
+
+    r_chiral = dict(Chem.FindMolChiralCenters(r_mol, includeUnassigned=True, useLegacyImplementation=False))
+    p_chiral = dict(Chem.FindMolChiralCenters(p_mol, includeUnassigned=True, useLegacyImplementation=False))
+
+    chiral_total = 0
+    chiral_inverted = 0
+    issues: list[str] = []
+    for r_idx, r_cip in r_chiral.items():
+        if r_cip not in ('R', 'S'):
+            continue
+        chiral_total += 1
+        p_idx = match[r_idx]
+        p_cip = p_chiral.get(p_idx)
+        if p_cip != r_cip:
+            chiral_inverted += 1
+            issues.append(f'Chiral center atom {p_idx + 1} changed ({r_cip} -> {p_cip or "unassigned"})')
+
+    # Double-bond (E/Z) preservation
+    ez_tags = {Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOTRANS}
+    db_total = 0
+    db_flipped = 0
+    for rb in r_mol.GetBonds():
+        if rb.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        rs = rb.GetStereo()
+        if rs not in ez_tags:
+            continue
+        db_total += 1
+        pa = match[rb.GetBeginAtomIdx()]
+        pb_idx = match[rb.GetEndAtomIdx()]
+        pb = p_mol.GetBondBetweenAtoms(pa, pb_idx)
+        ps = pb.GetStereo() if pb is not None else Chem.BondStereo.STEREONONE
+        if ps != rs:
+            db_flipped += 1
+            issues.append(f'Double bond ({pa + 1}-{pb_idx + 1}) stereo changed ({str(rs)} -> {str(ps)})')
+
+    passed = (chiral_inverted == 0 and db_flipped == 0)
+    return {
+        'comparable': True,
+        'status': 'pass' if passed else 'fail',
+        'passed': passed,
+        'chiral_centers_total': chiral_total,
+        'chiral_inverted': chiral_inverted,
+        'double_bonds_total': db_total,
+        'double_bond_flipped': db_flipped,
+        'issues': issues,
+    }
+
+
 def main() -> int:
     payload = json.loads(sys.stdin.read())
     mode = payload.get('mode')
@@ -1356,16 +1560,58 @@ def main() -> int:
         pose_mol = _load_rdkit_mol(str(payload.get('pose_data') or ''), payload.get('pose_ext', 'sdf'))
         ref_data = payload.get('reference_data')
         ref_mol = _load_clean_ref_mol(str(ref_data), payload.get('reference_ext', 'mol2')) if isinstance(ref_data, str) and ref_data.strip() else None
+        inp_data = payload.get('input_ligand_data')
+        inp_mol = _load_clean_ref_mol(str(inp_data), payload.get('input_ligand_ext', 'sdf')) if isinstance(inp_data, str) and inp_data.strip() else None
         def _safe(fn, default=None):
             try:
                 return fn()
             except Exception:
                 return default
+        geom = _safe(lambda: _compute_pose_geometry(pose_mol))
+        vol_ov = _safe(lambda: _compute_volume_overlap(rec, pose_mol))
+        stereo_ref = inp_mol if inp_mol is not None else ref_mol
+        stereo = _safe(lambda: _compute_stereochemistry_preservation(pose_mol, stereo_ref)) if stereo_ref is not None else None
+
+        # Roll volume_overlap and stereochemistry into PoseBusters parity totals (6 -> up to 8 checks)
+        if isinstance(geom, dict):
+            extra_total = 0
+            extra_passed = 0
+            extra_issues = list(geom.get('issues') or [])
+            hard_fail = geom.get('status') == 'fail'
+            if isinstance(vol_ov, dict):
+                extra_total += 1
+                if vol_ov.get('passed'):
+                    extra_passed += 1
+                else:
+                    hard_fail = True
+                    extra_issues.append(f"Protein-ligand vdW volume overlap {vol_ov.get('overlap_pct')}% (> {vol_ov.get('threshold_pct')}%)")
+                geom['volume_overlap_pct'] = vol_ov.get('overlap_pct')
+            if isinstance(stereo, dict) and stereo.get('comparable'):
+                extra_total += 1
+                if stereo.get('passed'):
+                    extra_passed += 1
+                else:
+                    hard_fail = True
+                    extra_issues.extend(stereo.get('issues') or ['Stereochemistry inversion detected'])
+                geom['stereochemistry_preserved'] = bool(stereo.get('passed'))
+            if extra_total > 0:
+                geom['checks_passed'] = int(geom.get('checks_passed', 0)) + extra_passed
+                geom['checks_total'] = int(geom.get('checks_total', 6)) + extra_total
+                geom['issues'] = extra_issues
+                if hard_fail:
+                    geom['status'] = 'fail'
+                elif geom['checks_passed'] == geom['checks_total']:
+                    geom['status'] = 'pass'
+                else:
+                    geom['status'] = 'warn'
+
         out = {
             'clashes': _safe(lambda: _compute_clashes(rec, pose_mol), {'clash_count': 0, 'min_distance': None, 'worst_pair': None, 'status': 'warn'}),
             'rmsd': _safe(lambda: _compute_rmsd(pose_mol, ref_mol)) if ref_mol is not None else None,
             'ifp_recovery': _safe(lambda: _compute_ifp_recovery(rec, pose_mol, ref_mol)) if ref_mol is not None else None,
-            'geometry': _safe(lambda: _compute_pose_geometry(pose_mol)),
+            'geometry': geom,
+            'volume_overlap': vol_ov,
+            'stereochemistry': stereo,
             'strain': _safe(lambda: _compute_ligand_strain(pose_mol)),
             'buried_sasa': _safe(lambda: _compute_buried_sasa(rec, pose_mol)),
         }

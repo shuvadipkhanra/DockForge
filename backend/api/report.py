@@ -175,7 +175,7 @@ class ReportRequest(BaseModel):
     figure_2d_b64: str | None = None
     ifp_matrix_b64: str | None = None
     pandamap_b64: str | None = None
-    pandamap_caption: str = Field(default='', max_length=400)
+    pandamap_caption: str = Field(default='', max_length=4000)
     pandamap_figures: list[dict[str, Any]] = Field(default_factory=list)
     superimpose_3d_b64: str | None = None
     use_pymol_superimpose: bool = False

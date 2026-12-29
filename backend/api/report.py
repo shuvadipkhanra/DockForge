@@ -18,6 +18,25 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from backend.api.enrichment import (
+    build_roc_svg,
+    evaluate_virtual_screening,
+    render_enrichment_summary_csv,
+)
+from backend.api.ensemble_qc import (
+    build_ensemble_qc_svg,
+    evaluate_ensemble_qc,
+    render_conserved_waters_csv,
+    render_ensemble_qc_csv,
+)
+from backend.api.posebusters_batch import (
+    POSEBUSTERS_CHECKS,
+    build_affinity_vs_cnn_svg,
+    build_affinity_vs_rmsd_svg,
+    compute_batch_metrics,
+    normalize_pose_rows,
+    render_posebusters_batch_csv,
+)
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -218,6 +237,17 @@ class ReportRequest(BaseModel):
     include_prep_audit: bool = True
     include_methods: bool = True
     prep_audit: dict[str, Any] | None = None
+
+    # Phase 3 analytical payloads (optional, strictly backward-compatible)
+    include_phase3_analytics: bool = True
+    posebusters_batch_poses: list[dict[str, Any]] = Field(default_factory=list)
+    posebusters_rmsd_cutoff_a: float = Field(default=2.0, gt=0.0, le=20.0)
+    enrichment_records: list[dict[str, Any]] = Field(default_factory=list)
+    enrichment_lower_is_better: bool = True
+    ensemble_members: list[dict[str, Any]] = Field(default_factory=list)
+    ensemble_rmsd_cutoff_a: float = Field(default=2.0, gt=0.0, le=20.0)
+    ensemble_water_cutoff_a: float = Field(default=1.5, gt=0.0, le=10.0)
+    ensemble_water_min_pct: float = Field(default=50.0, ge=0.0, le=100.0)
 
     # DF-REPORT-01 Appearance & Layout options
     report_title: str = Field(default='Project Report', max_length=140)
@@ -1948,6 +1978,76 @@ def _contacts_to_csv_bytes(contacts: list[dict[str, str]]) -> bytes:
     return buf.getvalue().encode('utf-8')
 
 
+def _build_phase3_bundle_artifacts(
+    req: ReportRequest,
+) -> tuple[dict[str, bytes], dict[str, bytes], dict[str, Any]]:
+    """Build Phase 3 CSV tables, vector SVG plots, and JSON summary for ZIP bundles.
+
+    Kept strictly separate from ReportLab raster `figures` (PNG bytes) so PDF
+    generation never attempts to decode SVG markup with PIL.
+    """
+    tables: dict[str, bytes] = {}
+    svgs: dict[str, bytes] = {}
+    summary: dict[str, Any] = {}
+
+    if not req.include_phase3_analytics:
+        return tables, svgs, summary
+
+    # 1. Phase 3.7: Per-Pose PoseBusters Batch CSV & Score Plots
+    pb_poses = list(req.posebusters_batch_poses) if req.posebusters_batch_poses else []
+    if not pb_poses and req.rows:
+        has_pb = any(
+            isinstance(r, dict)
+            and (
+                isinstance(r.get("posebusters"), dict)
+                or isinstance(r.get("checks"), dict)
+                or any(k in r for k in POSEBUSTERS_CHECKS)
+            )
+            for r in req.rows
+        )
+        if has_pb:
+            pb_poses = [r for r in req.rows if isinstance(r, dict)]
+
+    if pb_poses:
+        pb_rows = normalize_pose_rows(pb_poses)
+        pb_metrics = compute_batch_metrics(pb_rows, rmsd_cutoff_a=req.posebusters_rmsd_cutoff_a)
+        tables["tables/posebusters_batch.csv"] = render_posebusters_batch_csv(pb_poses).encode("utf-8")
+        svgs["Fig9a_PoseBusters_Affinity_vs_CNN.svg"] = build_affinity_vs_cnn_svg(pb_poses).encode("utf-8")
+        svgs["Fig9b_PoseBusters_Affinity_vs_RMSD.svg"] = build_affinity_vs_rmsd_svg(
+            pb_poses, cutoff_a=req.posebusters_rmsd_cutoff_a
+        ).encode("utf-8")
+        summary["posebusters_batch"] = pb_metrics
+
+    # 2. Phase 3.11: Virtual Screening Enrichment (ROC-AUC, BEDROC, EF)
+    if req.enrichment_records:
+        enr_summary = evaluate_virtual_screening(
+            req.enrichment_records,
+            lower_is_better=req.enrichment_lower_is_better,
+        )
+        tables["tables/enrichment_summary.csv"] = render_enrichment_summary_csv(enr_summary).encode("utf-8")
+        svgs["Fig10_VS_Enrichment_ROC.svg"] = build_roc_svg(enr_summary).encode("utf-8")
+        summary["enrichment"] = {
+            k: v for k, v in enr_summary.items() if k != "roc_curve"
+        }
+
+    # 3. Phase 3.9: Ensemble / Cross-Docking QC & Conserved Waters
+    if req.ensemble_members:
+        ens_summary = evaluate_ensemble_qc(
+            req.ensemble_members,
+            rmsd_cutoff_a=req.ensemble_rmsd_cutoff_a,
+            water_distance_cutoff_a=req.ensemble_water_cutoff_a,
+            min_water_conservation_pct=req.ensemble_water_min_pct,
+        )
+        tables["tables/ensemble_qc.csv"] = render_ensemble_qc_csv(ens_summary).encode("utf-8")
+        tables["tables/conserved_waters.csv"] = render_conserved_waters_csv(ens_summary).encode("utf-8")
+        svgs["Fig11_Ensemble_QC.svg"] = build_ensemble_qc_svg(ens_summary).encode("utf-8")
+        summary["ensemble_qc"] = {
+            k: v for k, v in ens_summary.items() if k not in {"members", "conserved_waters"}
+        }
+
+    return tables, svgs, summary
+
+
 @router.post('/report/generate', response_class=Response)
 def generate_report(req: ReportRequest, request: Request):
     if not request.headers.get('x-studio-request'):
@@ -2039,15 +2139,22 @@ def generate_report(req: ReportRequest, request: Request):
         )
 
     _attach_prep_figures(req, figures)
+    p3_tables, p3_svgs, p3_summary = _build_phase3_bundle_artifacts(req)
     zbuf = io.BytesIO()
     with zipfile.ZipFile(zbuf, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
         for fname, fbytes in figures.items():
             zf.writestr(f'figures/{fname}', fbytes)
+        for fname, svg_bytes in p3_svgs.items():
+            zf.writestr(f'figures/{fname}', svg_bytes)
         if req.format == 'bundle_zip':
             pdf_bytes = _build_pdf(req, user_display, rows, contacts, figures, report_id)
             zf.writestr(f'{slug}_DockForge_Report.pdf', pdf_bytes)
             for csv_path, csv_bytes in _prep_audit_csv_bundles(req.prep_audit).items():
                 zf.writestr(csv_path, csv_bytes)
+            for csv_path, csv_bytes in p3_tables.items():
+                zf.writestr(csv_path, csv_bytes)
+            if p3_summary:
+                zf.writestr('tables/phase3_analytics_summary.json', json.dumps(p3_summary, indent=2).encode('utf-8'))
             if req.include_methods:
                 zf.writestr('methods_reproducibility.txt', _build_methods_paragraph(req, rows) + '\n')
             if isinstance(req.provenance, dict) and req.provenance:

@@ -143,3 +143,28 @@ def run_ensemble_qc(req: EnsembleQCRequest):
     if req.include_svg:
         payload["plots"] = {"ensemble_qc_svg": build_ensemble_qc_svg(summary)}
     return payload
+class PoseBustersEvaluateRequest(BaseModel):
+    sdf_block: str = Field(..., min_length=10)
+    receptor_pdb: str | None = None
+    receptor_id: str = Field(default="", max_length=64)
+    engine: str = Field(default="gnina", max_length=32)
+    rmsd_cutoff_a: float = Field(default=2.0, gt=0.0, le=20.0)
+
+
+@router.post("/posebusters-evaluate")
+def api_posebusters_evaluate(req: PoseBustersEvaluateRequest, request: Request):
+    _require_studio_header(request)
+    from backend.api.posebusters_runner import evaluate_sdf_poses
+
+    try:
+        return evaluate_sdf_poses(
+            req.sdf_block,
+            req.receptor_pdb,
+            receptor_id=req.receptor_id,
+            engine=req.engine,
+            rmsd_cutoff_a=req.rmsd_cutoff_a,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

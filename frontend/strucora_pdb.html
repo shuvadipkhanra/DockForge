@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strucora · Get PDB &amp; Structural Validation — DockForge</title>
+<style>
+  :root{--bg:#f4f5f7;--panel:#ffffff;--ink:#1f2933;--muted:#52606d;--line:#dce2e8;--amber:#986021;--amber-bg:#fff4df;--teal:#0f766e;--ok:#166534;--ok-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--bad:#991b1b;--bad-bg:#fee2e2}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand h1{margin:0;font-size:15px;font-weight:700}
+  .pill{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--amber-bg);color:var(--amber);font-weight:600;border:1px solid rgba(152,96,33,.25)}
+  .grid{display:grid;grid-template-columns:300px 1fr 330px;gap:12px;padding:12px;min-height:calc(100vh - 56px)}
+  @media(max-width:1020px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .card h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  label{font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+  input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;background:#fff;color:var(--ink)}
+  textarea{min-height:140px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{padding:8px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+  button.primary{background:var(--amber);border-color:var(--amber);color:#fff}
+  button.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafbfc}
+  .kpi small{display:block;color:var(--muted);font-size:11px}
+  .kpi strong{font-size:15px}
+  .badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700}
+  .badge.PASS{background:var(--ok-bg);color:var(--ok)}
+  .badge.WARN{background:var(--warn-bg);color:var(--warn)}
+  .badge.FAIL{background:var(--bad-bg);color:var(--bad)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  th{background:#f8fafc;color:var(--muted);font-weight:700}
+  .status{font-size:12px;color:var(--muted);padding:8px 10px;border-radius:7px;background:#f8fafc;border:1px solid var(--line)}
+  ul{margin:0;padding-left:18px;font-size:12px;color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Strucora · Get PDB &amp; Validation</h1>
+    <span class="pill" id="handoffMeta">Standalone Session</span>
+  </div>
+  <div class="row">
+    <button type="button" id="exportJsonBtn" disabled>Export Validation JSON</button>
+    <button type="button" id="printReportBtn" disabled>Print / Save Report</button>
+  </div>
+</header>
+<main class="grid">
+  <section class="card">
+    <h2>1. Source &amp; Lineage</h2>
+    <label>RCSB PDB ID
+      <div class="row">
+        <input id="pdbIdInput" type="text" maxlength="4" placeholder="e.g. 4JX9" style="flex:1;text-transform:uppercase">
+        <button type="button" class="primary" id="fetchPdbBtn">Fetch RCSB</button>
+      </div>
+    </label>
+    <label>Or Load Local PDB File
+      <input id="localPdbFile" type="file" accept=".pdb,.ent">
+    </label>
+    <label>Output Filename
+      <input id="outNameInput" type="text" value="receptor_strucora.pdb">
+    </label>
+    <label>Curator / Lineage Notes
+      <input id="notesInput" type="text" placeholder="Assembly, chain selection, rationale">
+    </label>
+    <div class="status" id="statusBox">Enter a PDB ID (e.g. 4JX9) or upload a local PDB file to validate.</div>
+    <div class="mono" id="shaBox">SHA-256: —</div>
+  </section>
+
+  <section class="card">
+    <h2>2. Structural Analysis &amp; Chains</h2>
+    <div class="kpis">
+      <div class="kpi"><small>Resolution</small><strong id="kpiRes">—</strong></div>
+      <div class="kpi"><small>ATOM Records</small><strong id="kpiAtoms">—</strong></div>
+      <div class="kpi"><small>Chains</small><strong id="kpiChains">—</strong></div>
+      <div class="kpi"><small>Altloc Atoms</small><strong id="kpiAlt">—</strong></div>
+    </div>
+    <div style="overflow:auto;max-height:210px">
+      <table id="chainsTable"><thead><tr><th>Chain</th><th>Residues</th><th>Atoms</th></tr></thead><tbody><tr><td colspan="3">No structure loaded.</td></tr></tbody></table>
+    </div>
+    <label>PDB Coordinates Preview
+      <textarea id="pdbPreview" spellcheck="false" placeholder="Fetched or uploaded PDB lines appear here…"></textarea>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>3. Validation Gate &amp; Handoff</h2>
+    <div class="row" style="align-items:center;justify-content:space-between">
+      <span>Disposition</span>
+      <span class="badge WARN" id="dispBadge">PENDING</span>
+    </div>
+    <ul id="issuesList"><li>No validation run yet.</li></ul>
+    <div style="overflow:auto;max-height:220px">
+      <table id="hetTable"><thead><tr><th>HETATM</th><th>Atoms</th><th>Mean B</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
+    </div>
+    <div class="row" style="margin-top:auto">
+      <button type="button" class="teal" id="commitBtn" style="flex:1" disabled>Commit to DockForge</button>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+const HDR = {'Content-Type':'application/json','X-Studio-Request':'review-project'};
+const params = new URLSearchParams(location.search);
+const handoffId = params.get('handoff_id') || '';
+const epoch = Math.max(1, Number(params.get('epoch') || 1) || 1);
+const initialPdbId = (params.get('pdb_id') || '').toUpperCase();
+let currentRecord = null;
+
+const $ = id => document.getElementById(id);
+function setStatus(msg){ $('statusBox').textContent = msg; }
+function sha256Hex(text){
+  const enc = new TextEncoder().encode(text);
+  return crypto.subtle.digest('SHA-256', enc).then(buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join(''));
+}
+
+function renderValidation(val, filename){
+  $('kpiRes').textContent = val.resolution_a != null ? `${val.resolution_a.toFixed(2)} Å` : 'N/A';
+  $('kpiAtoms').textContent = String(val.atom_count ?? 0);
+  $('kpiChains').textContent = String(val.chain_count ?? 0);
+  $('kpiAlt').textContent = String(val.altloc_atoms ?? 0);
+  $('shaBox').textContent = `SHA-256: ${val.sha256 || '—'}`;
+  const badge = $('dispBadge');
+  badge.textContent = val.disposition || 'WARN';
+  badge.className = `badge ${val.disposition || 'WARN'}`;
+
+  const chains = val.chains || [];
+  $('chainsTable').querySelector('tbody').innerHTML = chains.length
+    ? chains.map(c => `<tr><td>${c.chain}</td><td>${c.residues}</td><td>${c.atoms}</td></tr>`).join('')
+    : '<tr><td colspan="3">No ATOM chains detected.</td></tr>';
+
+  const hets = val.hetatms || [];
+  $('hetTable').querySelector('tbody').innerHTML = hets.length
+    ? hets.slice(0,25).map(h => `<tr><td>${h.id}</td><td>${h.atoms}</td><td>${h.mean_bfactor}</td></tr>`).join('')
+    : '<tr><td colspan="3">None</td></tr>';
+
+  const issues = [...(val.issues || [])];
+  if (val.missing_header_notes && val.missing_header_notes.length){
+    issues.push(...val.missing_header_notes.slice(0,4));
+  }
+  $('issuesList').innerHTML = issues.length ? issues.map(i => `<li>${i}</li>`).join('') : '<li>No structural warnings detected.</li>';
+  if (filename) $('outNameInput').value = filename;
+  $('commitBtn').disabled = !handoffId || (val.atom_count ?? 0) === 0;
+  $('exportJsonBtn').disabled = false;
+  $('printReportBtn').disabled = false;
+}
+
+async function fetchRcsb(){
+  const code = ($('pdbIdInput').value || '').trim().toUpperCase();
+  if (!code) return setStatus('Enter a 4-character PDB ID.');
+  setStatus(`Fetching ${code} from RCSB PDB…`);
+  const res = await fetch(`/api/v1/receptor/strucora/fetch/${encodeURIComponent(code)}`, {headers:{'X-Studio-Request':'review-project'}});
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) return setStatus(data.detail || `Fetch failed (${res.status})`);
+  currentRecord = data;
+  $('pdbPreview').value = data.pdb_text || '';
+  renderValidation(data.validation || {}, data.filename || `${code.toLowerCase()}_strucora.pdb`);
+  setStatus(`Loaded ${code} (${data.validation?.disposition || 'OK'}). Ready to commit.`);
+}
+
+async function commitToDockForge(){
+  if (!currentRecord || !handoffId) return;
+  const pdbText = $('pdbPreview').value || currentRecord.pdb_text || '';
+  const digest = await sha256Hex(pdbText);
+  const body = {
+    handoff_id: handoffId,
+    epoch,
+    pdb_id: currentRecord.pdb_id || ($('pdbIdInput').value || '').trim().toUpperCase(),
+    filename: ($('outNameInput').value || 'receptor_strucora.pdb').trim(),
+    pdb_text: pdbText,
+    sha256: digest,
+    source_url: currentRecord.source_url || '',
+    notes: ($('notesInput').value || '').trim(),
+  };
+  setStatus('Committing receptor & validation lineage to DockForge…');
+  const res = await fetch('/api/v1/receptor/strucora/commit', {method:'POST', headers:HDR, body:JSON.stringify(body)});
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) return setStatus(data.detail || `Commit failed (${res.status})`);
+  const msg = {type:'dockforge_strucora_committed', handoff_id:handoffId, epoch, filename:data.filename, sha256:data.sha256, validation:data.validation};
+  if (window.opener && !window.opener.closed){
+    try{ window.opener.postMessage(msg, window.location.origin); }catch{}
+  }
+  setStatus(`Committed ${data.filename} (${data.validation?.disposition || 'PASS'}). You may close this window.`);
+}
+
+$('fetchPdbBtn').addEventListener('click', fetchRcsb);
+$('commitBtn').addEventListener('click', commitToDockForge);
+$('localPdbFile').addEventListener('change', async e => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const txt = await f.text();
+  const digest = await sha256Hex(txt);
+  const atoms = (txt.match(/^(?:ATOM|HETATM)/gm) || []).length;
+  const chains = [...new Set((txt.match(/^ATOM.{17}(.)/gm) || []).map(x => x.slice(-1).trim() || 'A'))];
+  const val = {
+    pdb_id: f.name.slice(0,4).toUpperCase(),
+    atom_count: atoms,
+    chain_count: chains.length,
+    chains: chains.map(c => ({chain:c, residues:0, atoms:0})),
+    hetatms: [],
+    altloc_atoms: 0,
+    issues: atoms ? [] : ['No ATOM/HETATM records found.'],
+    disposition: atoms ? 'PASS' : 'FAIL',
+    sha256: digest,
+  };
+  currentRecord = {pdb_id: val.pdb_id, filename: f.name.replace(/\.pdb$/i,'') + '_strucora.pdb', pdb_text: txt, validation: val};
+  $('pdbPreview').value = txt;
+  renderValidation(val, currentRecord.filename);
+  setStatus(`Loaded local file ${f.name}.`);
+});
+$('exportJsonBtn').addEventListener('click', () => {
+  if (!currentRecord) return;
+  const blob = new Blob([JSON.stringify(currentRecord.validation, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${currentRecord.pdb_id || 'receptor'}_strucora_validation.json`;
+  a.click();
+});
+$('printReportBtn').addEventListener('click', () => window.print());
+
+if (handoffId){
+  $('handoffMeta').textContent = `Handoff ${handoffId.slice(0,8)} · Epoch ${epoch}`;
+}
+if (initialPdbId){
+  $('pdbIdInput').value = initialPdbId;
+  fetchRcsb();
+}
+</script>
+</body>
+</html>

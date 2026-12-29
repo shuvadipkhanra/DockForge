@@ -1065,6 +1065,18 @@ def _prep_audit_csv_bundles(prep_audit: dict[str, Any] | None) -> dict[str, byte
                 rec.get('smiles', ''),
             ])
         out['tables/ligand_prep_audit.csv'] = buf.getvalue().encode('utf-8')
+    sv_rows = []
+    for r in (prep_audit.get('receptors') or []):
+        if isinstance(r, dict) and isinstance(r.get('strucora_validation'), dict):
+            sv_rows.append((r.get('out_name') or r.get('name') or 'receptor', r['strucora_validation']))
+    if sv_rows:
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(['Receptor', 'PDB_ID', 'Disposition', 'Resolution_A', 'Chains', 'ATOM_Count', 'Altloc_Atoms', 'SHA256'])
+        for rname, sv in sv_rows:
+            w.writerow([rname, sv.get('pdb_id',''), sv.get('disposition',''), sv.get('resolution_a',''), sv.get('chain_count',''), sv.get('atom_count',''), sv.get('altloc_atoms',''), sv.get('sha256','')])
+        out['tables/strucora_protein_validation.csv'] = buf.getvalue().encode('utf-8')
+        out['strucora_validation_report.json'] = (json.dumps([{'receptor': n, 'validation': v} for n, v in sv_rows], indent=2) + '\n').encode('utf-8')
     return out
 
 

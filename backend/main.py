@@ -1,3 +1,4 @@
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from backend.api.auth import router as auth_router
@@ -33,6 +34,7 @@ from backend.api.prep import router as prep_router
 from backend.api.depict import router as depict_router
 from backend.lifespan import app_lifespan
 from backend.api.workspace import router as workspace_router
+from backend.api.strucora_pdb import router as strucora_pdb_router
 from backend.api.project_backup import router as backup_router
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
@@ -60,7 +62,14 @@ app.include_router(engines_router, prefix=API_PREFIX)
 app.include_router(consensus_router, prefix=API_PREFIX)
 app.include_router(copilot_router, prefix=API_PREFIX)
 app.include_router(screening_router, prefix=API_PREFIX)
+app.include_router(strucora_pdb_router, prefix=API_PREFIX)
 
+
+@app.get('/strucora-pdb', include_in_schema=False)
+def serve_strucora_pdb_window():
+    from fastapi.responses import FileResponse
+    ui_file = Path(__file__).resolve().parent.parent / 'frontend' / 'strucora_pdb.html'
+    return FileResponse(ui_file, media_type='text/html; charset=utf-8')
 
 @app.middleware('http')
 async def auth_context_middleware(request: Request, call_next):

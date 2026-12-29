@@ -1290,6 +1290,204 @@ document.addEventListener('DOMContentLoaded', () => {
 #dfReportModal.df-report-modal{width:min(980px,96vw);max-width:980px;padding:0;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 22px 54px rgba(15,23,42,.26);overflow:hidden}
 .df-rd-shell{display:grid;grid-template-columns:1.15fr .85fr;min-height:470px;max-height:74vh;overflow:hidden}
 .df-rd-left{display:flex;flex-direction:column;border-right:1px solid #e2e8f0;overflow:hidden;background:#fff}
+
+      // --- Phase 4A Analytics & QC Controls (in Report Designer closure) ---
+      window.__DF_PHASE3_STATE__ = window.__DF_PHASE3_STATE__ || {
+        posebusters_batch_poses: [],
+        posebusters_rmsd_cutoff_a: 2.0,
+        enrichment_records: [],
+        enrichment_lower_is_better: true,
+        ensemble_members: [],
+        ensemble_rmsd_cutoff_a: 2.0,
+        ensemble_water_cutoff_a: 1.5,
+        ensemble_water_min_pct: 50.0,
+        last_pb_csv: '',
+        last_svg: '',
+      };
+
+      window.dfAttachPhase3ReportPayload = function (payload) {
+        const st = window.__DF_PHASE3_STATE__ || {};
+        payload.include_phase3_analytics = true;
+        if (Array.isArray(st.posebusters_batch_poses) && st.posebusters_batch_poses.length) {
+          payload.posebusters_batch_poses = st.posebusters_batch_poses;
+        }
+        if (typeof st.posebusters_rmsd_cutoff_a === 'number') {
+          payload.posebusters_rmsd_cutoff_a = st.posebusters_rmsd_cutoff_a;
+        }
+        if (Array.isArray(st.enrichment_records) && st.enrichment_records.length) {
+          payload.enrichment_records = st.enrichment_records;
+        }
+        if (typeof st.enrichment_lower_is_better === 'boolean') {
+          payload.enrichment_lower_is_better = st.enrichment_lower_is_better;
+        }
+        if (Array.isArray(st.ensemble_members) && st.ensemble_members.length) {
+          payload.ensemble_members = st.ensemble_members;
+        }
+        if (typeof st.ensemble_rmsd_cutoff_a === 'number') {
+          payload.ensemble_rmsd_cutoff_a = st.ensemble_rmsd_cutoff_a;
+        }
+        if (typeof st.ensemble_water_cutoff_a === 'number') {
+          payload.ensemble_water_cutoff_a = st.ensemble_water_cutoff_a;
+        }
+        if (typeof st.ensemble_water_min_pct === 'number') {
+          payload.ensemble_water_min_pct = st.ensemble_water_min_pct;
+        }
+        return payload;
+      };
+
+      if (!window.__DF_PHASE4A_BOUND__) {
+        window.__DF_PHASE4A_BOUND__ = true;
+        const st = window.__DF_PHASE3_STATE__;
+        const statusEl = document.getElementById('dfPhase4aStatus');
+        const svgEl = document.getElementById('dfPhase4aSvgPreview');
+        const csvBtn = document.getElementById('dfDownloadPbCsvBtn');
+        const syncBtn = document.getElementById('dfSyncRowsToPbBtn');
+        const pb3dBtn = document.getElementById('dfRunPb3dBtn');
+
+        const setPbStatus = (msg) => { if (statusEl) statusEl.textContent = msg; };
+        const renderPbSvg = (svgText) => {
+          st.last_svg = svgText || '';
+          if (!svgEl) return;
+          if (!svgText || !svgText.includes('<svg')) { svgEl.innerHTML = ''; return; }
+          const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+          const rootSvg = doc.documentElement;
+          svgEl.innerHTML = '';
+          if (rootSvg && rootSvg.tagName && rootSvg.tagName.toLowerCase() === 'svg') {
+            svgEl.appendChild(document.importNode(rootSvg, true));
+          }
+        };
+
+        const getLiveProj = () => {
+          try {
+            const pr = (typeof p !== 'undefined' && p) ? p : {};
+            if (pr && typeof pr === 'object') return pr;
+          } catch (_e) {}
+          try {
+            if (typeof currentProject === 'function') return currentProject();
+            if (typeof activeProject === 'function') return activeProject();
+          } catch (_e) {}
+          return null;
+        };
+
+        const readProjFileText = async (proj, f) => {
+          if (!f) return '';
+          let orig = null;
+          try {
+            if (typeof originalFor === 'function' && f.id) {
+              orig = await Promise.resolve(originalFor(proj, f.id));
+            }
+          } catch (_e) {}
+          const candidates = [orig?.text, orig?.content, orig?.data, f.text, f.content, f.data];
+          for (const c of candidates) {
+            if (typeof c === 'string' && c.trim()) return c;
+          }
+          const blob = orig?.blob || f.blob || (orig instanceof Blob ? orig : null);
+          if (blob && typeof blob.text === 'function') {
+            const txt = await blob.text();
+            if (txt && txt.trim()) return txt;
+          }
+          return '';
+        };
+
+        if (csvBtn) {
+          csvBtn.addEventListener('click', () => {
+            if (!st.last_pb_csv) return;
+            const blob = new Blob([st.last_pb_csv], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'posebusters_batch.csv';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          });
+        }
+
+        if (syncBtn) {
+          syncBtn.addEventListener('click', async () => {
+            const proj = getLiveProj();
+            const rows = Array.isArray(proj?.rows) ? proj.rows : [];
+            if (!rows.length) {
+              setPbStatus('No docking result rows found in the active project yet.');
+              return;
+            }
+            st.posebusters_batch_poses = rows.map((r, i) => ({
+              pose_id: r.pose_id || r.id || `${r.ligand || r.name || 'pose'}_${r.mode || r.rank || i + 1}`,
+              ligand_id: r.ligand_id || r.ligand || r.name || `lig_${i + 1}`,
+              rank: Number(r.rank ?? r.mode ?? (i + 1)),
+              affinity: r.affinity ?? r.minimizedAffinity ?? r.vina_affinity ?? r.score ?? null,
+              cnn_score: r.cnn_score ?? r.CNNscore ?? null,
+              cnn_affinity: r.cnn_affinity ?? r.CNNaffinity ?? null,
+              rmsd: r.rmsd ?? r.ref_rmsd ?? null,
+              checks: r.checks || r.posebusters || {},
+            }));
+            setPbStatus(`Synced ${st.posebusters_batch_poses.length} docking rows — computing PoseBusters Batch...`);
+            try {
+              const resp = await fetch('/api/v1/analytics/posebusters-batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
+                body: JSON.stringify({ poses: st.posebusters_batch_poses, rmsd_cutoff_a: st.posebusters_rmsd_cutoff_a }),
+              });
+              if (resp.ok) {
+                const data = await resp.json();
+                st.last_pb_csv = data.csv || '';
+                if (csvBtn) csvBtn.disabled = !st.last_pb_csv;
+                renderPbSvg(data.affinity_vs_cnn_svg || data.affinity_vs_rmsd_svg || '');
+                const m = data.metrics || {};
+                setPbStatus(`Synced ${st.posebusters_batch_poses.length} rows — PB Batch ready (${m.pb_pass_count ?? 0}/${m.pb_evaluated_count ?? 0} PASS).`);
+              } else {
+                setPbStatus(`Synced ${st.posebusters_batch_poses.length} rows (API returned ${resp.status}).`);
+              }
+            } catch (err) {
+              setPbStatus(`Synced ${st.posebusters_batch_poses.length} rows (preview error: ${err?.message || err}).`);
+            }
+          });
+        }
+
+        if (pb3dBtn) {
+          pb3dBtn.addEventListener('click', async () => {
+            const proj = getLiveProj();
+            const files = Array.isArray(proj?.files) ? proj.files : [];
+            const outFile = files.find((f) => f && f.role === 'output' && /\.sdf$/i.test(f.name || ''))
+              || files.find((f) => f && /\.sdf$/i.test(f.name || ''));
+            const recFile = files.find((f) => f && f.role === 'receptor')
+              || files.find((f) => f && /\.pdb$/i.test(f.name || ''));
+
+            const sdfBlock = await readProjFileText(proj, outFile);
+            const receptorPdb = await readProjFileText(proj, recFile);
+            if (!sdfBlock.trim()) {
+              setPbStatus('No docked .sdf output file found in the active project yet.');
+              return;
+            }
+            setPbStatus(`Evaluating ${outFile ? outFile.name : 'loaded SDF'} via /api/v1/analytics/posebusters-evaluate...`);
+            try {
+              const r = await fetch('/api/v1/analytics/posebusters-evaluate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
+                body: JSON.stringify({
+                  sdf_block: sdfBlock,
+                  receptor_pdb: receptorPdb || null,
+                  receptor_id: recFile?.name || '',
+                  engine: 'gnina',
+                }),
+              });
+              const data = await r.json();
+              if (!r.ok) {
+                setPbStatus(`3D PoseBusters (${r.status}): ${data.detail || 'Unavailable'}`);
+                return;
+              }
+              st.posebusters_batch_poses = Array.isArray(data.rows) ? data.rows : [];
+              st.last_pb_csv = data.csv || '';
+              if (csvBtn) csvBtn.disabled = !st.last_pb_csv;
+              renderPbSvg(data.affinity_vs_cnn_svg || '');
+              const m = data.metrics || {};
+              setPbStatus(`3D PB complete (${outFile?.name || 'SDF'}): ${m.pb_pass_count ?? 0}/${m.pb_evaluated_count ?? 0} PASS.`);
+            } catch (err) {
+              setPbStatus(`3D PoseBusters error: ${err?.message || err}`);
+            }
+          });
+        }
+      }
+
 .df-rd-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap}
 .df-rd-tab{border:1px solid transparent;background:transparent;color:#475569;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer}
 .df-rd-tab.is-active{background:#fff;color:#0f172a;border-color:#cbd5e1;box-shadow:0 1px 2px rgba(15,23,42,.06)}
@@ -11943,6 +12141,7 @@ if(document.readyState==='loading'){
         <button type="button" class="df-rd-tab" data-rd-tab="sections" role="tab" aria-selected="false">Sections</button>
         <button type="button" class="df-rd-tab" data-rd-tab="figures" role="tab" aria-selected="false">Figures</button>
         <button type="button" class="df-rd-tab" data-rd-tab="privacy" role="tab" aria-selected="false">Privacy</button>
+        <button type="button" class="df-rd-tab" data-rd-tab="analytics" role="tab" aria-selected="false">Analytics</button>
       </div>
 
       <div class="df-rd-pane" data-rd-pane="general">
@@ -11958,26 +12157,10 @@ if(document.readyState==='loading'){
           </label>
           <label class="df-report-radio">
             <input type="radio" name="dfReportFmt" value="bundle_zip">
-
-            <div class="df-card" id="dfPhase4aAnalyticsBox" style="margin-top:10px;padding:10px;border:1px solid #d6cbb8;border-radius:8px;background:#faf7f0;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:12px;">Phase 4A Analytics &amp; QC Forwarding</strong>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-sm" id="dfRunPb3dBtn">Evaluate Loaded SDF (3D PB)</button>
-                  <button type="button" class="btn btn-sm" id="dfSyncRowsToPbBtn">Sync Rows → PB Batch</button>
-                  <button type="button" class="btn btn-sm" id="dfDownloadPbCsvBtn" disabled>PB CSV</button>
-                </div>
-              </div>
-              <div id="dfPhase4aStatus" style="margin-top:6px;font-size:11px;color:#5c5346;">
-                Ready — active PoseBusters, Enrichment, and Ensemble QC datasets auto-attach to PDF &amp; ZIP reports.
-              </div>
-              <div id="dfPhase4aSvgPreview" style="margin-top:8px;max-height:180px;overflow:auto;"></div>
-            </div>
-
             <span><strong>Complete Bundle (.zip)</strong><small>Branded PDF + 500 DPI PNGs + pose/ProLIF CSVs + run_config.json.</small></span>
           </label>
         </div>
-        <div class="df-rd-grid">
+<div class="df-rd-grid">
           <div class="df-rd-field">
             <label for="dfRepTitle">Report title</label>
             <input type="text" id="dfRepTitle" value="Project Report" maxlength="140">
@@ -11996,6 +12179,22 @@ if(document.readyState==='loading'){
           </div>
         </div>
         <label class="df-rd-check"><input type="checkbox" id="dfRepCover"> Include optional cover page</label>
+      </div>
+
+      <div class="df-rd-pane" data-rd-pane="analytics" hidden>
+        <div class="df-report-group-title">Phase 4A Analytics & QC Forwarding</div>
+        <p style="margin:0 0 10px;font-size:12px;color:#5c5346;line-height:1.45;">
+          Run PoseBusters batch or 3D validation on your loaded docking results. Active PoseBusters, Virtual Screening Enrichment, and Ensemble QC datasets automatically attach to PDF and Complete Bundle (.zip) exports.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button type="button" class="btn btn-sm" id="dfRunPb3dBtn">Evaluate Loaded SDF (3D PB)</button>
+          <button type="button" class="btn btn-sm" id="dfSyncRowsToPbBtn">Sync Rows → PB Batch</button>
+          <button type="button" class="btn btn-sm" id="dfDownloadPbCsvBtn" disabled>Download PB CSV</button>
+        </div>
+        <div id="dfPhase4aStatus" style="padding:8px 10px;border:1px solid #d6cbb8;border-radius:6px;background:#faf7f0;font-size:11.5px;color:#5c5346;">
+          Ready — click Sync Rows or Evaluate Loaded SDF to attach PoseBusters QC.
+        </div>
+        <div id="dfPhase4aSvgPreview" style="margin-top:10px;max-height:240px;overflow:auto;border-radius:6px;"></div>
       </div>
 
       <div class="df-rd-pane" data-rd-pane="appearance" hidden>
@@ -12585,150 +12784,9 @@ if(document.readyState==='loading'){
       };
 
       
-      window.__DF_PHASE3_STATE__ = window.__DF_PHASE3_STATE__ || {
-        posebusters_batch_poses: [],
-        posebusters_rmsd_cutoff_a: 2.0,
-        enrichment_records: [],
-        enrichment_lower_is_better: true,
-        ensemble_members: [],
-        ensemble_rmsd_cutoff_a: 2.0,
-        ensemble_water_cutoff_a: 1.5,
-        ensemble_water_min_pct: 50.0,
-        last_pb_csv: '',
-        last_svg: '',
-      };
-
-      function dfAttachPhase3ReportPayload(payload) {
-        const st = window.__DF_PHASE3_STATE__ || {};
-        payload.include_phase3_analytics = true;
-        if (Array.isArray(st.posebusters_batch_poses) && st.posebusters_batch_poses.length) {
-          payload.posebusters_batch_poses = st.posebusters_batch_poses;
-        }
-        if (typeof st.posebusters_rmsd_cutoff_a === 'number') {
-          payload.posebusters_rmsd_cutoff_a = st.posebusters_rmsd_cutoff_a;
-        }
-        if (Array.isArray(st.enrichment_records) && st.enrichment_records.length) {
-          payload.enrichment_records = st.enrichment_records;
-        }
-        if (typeof st.enrichment_lower_is_better === 'boolean') {
-          payload.enrichment_lower_is_better = st.enrichment_lower_is_better;
-        }
-        if (Array.isArray(st.ensemble_members) && st.ensemble_members.length) {
-          payload.ensemble_members = st.ensemble_members;
-        }
-        if (typeof st.ensemble_rmsd_cutoff_a === 'number') {
-          payload.ensemble_rmsd_cutoff_a = st.ensemble_rmsd_cutoff_a;
-        }
-        if (typeof st.ensemble_water_cutoff_a === 'number') {
-          payload.ensemble_water_cutoff_a = st.ensemble_water_cutoff_a;
-        }
-        if (typeof st.ensemble_water_min_pct === 'number') {
-          payload.ensemble_water_min_pct = st.ensemble_water_min_pct;
-        }
-        return payload;
+      if (typeof payload === 'object' && payload && typeof window.dfAttachPhase3ReportPayload === 'function') {
+        window.dfAttachPhase3ReportPayload(payload);
       }
-
-      (function dfInitPhase4aControls() {
-        const st = window.__DF_PHASE3_STATE__;
-        const statusEl = document.getElementById('dfPhase4aStatus');
-        const svgEl = document.getElementById('dfPhase4aSvgPreview');
-        const csvBtn = document.getElementById('dfDownloadPbCsvBtn');
-        const syncBtn = document.getElementById('dfSyncRowsToPbBtn');
-        const pb3dBtn = document.getElementById('dfRunPb3dBtn');
-
-        function setStatus(msg) {
-          if (statusEl) statusEl.textContent = msg;
-        }
-
-        function renderSvg(svgText) {
-          st.last_svg = svgText || '';
-          if (!svgEl) return;
-          if (!svgText || !svgText.includes('<svg')) {
-            svgEl.innerHTML = '';
-            return;
-          }
-          const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
-          const rootSvg = doc.documentElement;
-          svgEl.innerHTML = '';
-          if (rootSvg && rootSvg.tagName && rootSvg.tagName.toLowerCase() === 'svg') {
-            svgEl.appendChild(document.importNode(rootSvg, true));
-          }
-        }
-
-        if (csvBtn) {
-          csvBtn.addEventListener('click', () => {
-            if (!st.last_pb_csv) return;
-            const blob = new Blob([st.last_pb_csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'posebusters_batch.csv';
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          });
-        }
-
-        if (syncBtn) {
-          syncBtn.addEventListener('click', () => {
-            const rows = Array.isArray(window.__DF_LAST_ROWS__) ? window.__DF_LAST_ROWS__ : [];
-            if (!rows.length) {
-              setStatus('No active docking result rows found in memory yet.');
-              return;
-            }
-            st.posebusters_batch_poses = rows.map((r, i) => ({
-              pose_id: r.pose_id || r.id || `pose_${i + 1}`,
-              ligand_id: r.ligand_id || r.ligand || r.name || `lig_${i + 1}`,
-              rank: r.rank || i + 1,
-              affinity: r.affinity ?? r.score ?? null,
-              cnn_score: r.cnn_score ?? null,
-              rmsd: r.rmsd ?? null,
-              checks: r.checks || r.posebusters || {},
-            }));
-            setStatus(`Synced ${st.posebusters_batch_poses.length} rows into PoseBusters Batch state.`);
-          });
-        }
-
-        if (pb3dBtn) {
-          pb3dBtn.addEventListener('click', async () => {
-            const sdfBlock = window.__DF_ACTIVE_SDF__ || '';
-            const receptorPdb = window.__DF_ACTIVE_RECEPTOR_PDB__ || null;
-            if (!sdfBlock.trim()) {
-              setStatus('No SDF pose block loaded in __DF_ACTIVE_SDF__.');
-              return;
-            }
-            setStatus('Evaluating 3D poses via /api/v1/analytics/posebusters-evaluate...');
-            try {
-              const r = await fetch('/api/v1/analytics/posebusters-evaluate', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-Studio-Request': 'phase4a-ui',
-                },
-                body: JSON.stringify({
-                  sdf_block: sdfBlock,
-                  receptor_pdb: receptorPdb,
-                  engine: 'gnina',
-                }),
-              });
-              const data = await r.json();
-              if (!r.ok) {
-                setStatus(`3D PoseBusters (${r.status}): ${data.detail || 'Unavailable'}`);
-                return;
-              }
-              st.posebusters_batch_poses = Array.isArray(data.rows) ? data.rows : [];
-              st.last_pb_csv = data.csv || '';
-              if (csvBtn) csvBtn.disabled = !st.last_pb_csv;
-              renderSvg(data.affinity_vs_cnn_svg || '');
-              const m = data.metrics || {};
-              setStatus(`3D PB complete: ${m.pb_pass_count ?? 0}/${m.pb_evaluated_count ?? 0} PASS.`);
-            } catch (err) {
-              setStatus(`3D PoseBusters error: ${err && err.message ? err.message : String(err)}`);
-            }
-          });
-        }
-      })();
-
-      if (typeof payload === 'object' && payload) { dfAttachPhase3ReportPayload(payload); }
       const res = await fetch('/api/v1/report/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
@@ -13273,6 +13331,7 @@ document.addEventListener('DOMContentLoaded', () => {
     dlg.addEventListener('cancel', () => closeStrucoraPdbDialog());
   }
 });
+
 </script>
 <div id="dfPmModal" class="df-pm-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="dfPmTitle">
  <div class="df-pm-dialog">

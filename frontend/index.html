@@ -6739,11 +6739,16 @@ let activePrepBatchId=null;
 let prepBatchPollTimer=null;
 let prepBatchStagedIds=new Set();
 
-async function stagePreparedProjectFile(role, name, textContent, {deferQc=false,sourceName=''}={}){
+async function stagePreparedProjectFile(role, name, textContent, {deferQc=false,sourceName='',prepAudit=null}={}){
  const bytes=new TextEncoder().encode(String(textContent||''));
  if(!bytes.length||bytes.length>15*1024*1024)throw Error('Prepared file is empty or exceeds 15 MiB.');
  const id=crypto.randomUUID();
- const record={id,name,role,size:bytes.length,data:textContent,...(sourceName?{prepared_from:sourceName}:{})};
+ const record={id,name,role,size:bytes.length,data:textContent,...(sourceName?{prepared_from:sourceName}:{}),...(prepAudit?{prep_audit:prepAudit}:{})};
+ if(prepAudit){
+  p.prep_audit=p.prep_audit||{receptors:[],ligands:[],pocket_hetatms:[]};
+  const bucket=role==='receptor'?'receptors':'ligands';
+  p.prep_audit[bucket]=[...(p.prep_audit[bucket]||[]).filter(x=>x?.out_name!==name),{...prepAudit,out_name:name,source_name:sourceName||name,timestamp:new Date().toISOString()}];
+ }
  const original={file_id:id,encoding:'base64',data_base64:bytesToBase64(bytes),sha256:await bytesSha256(bytes)};
  if(['receptor','ligands','reference'].includes(role)&&typeof invalidateResults==='function')invalidateResults();
  p.files=(p.files||[]).filter(x=>!(x.role===role&&x.name===name));
@@ -7115,7 +7120,7 @@ function openPrepModal(){
    if(it.status==='done'&&it.prepared_data&&!prepBatchStagedIds.has(stageKey)){
     prepBatchStagedIds.add(stageKey);
     try{
-     await stagePreparedProjectFile(it.kind==='receptor'?'receptor':'ligands', it.out_name, it.prepared_data, {deferQc:true, sourceName:it.name});
+     await stagePreparedProjectFile(it.kind==='receptor'?'receptor':'ligands', it.out_name, it.prepared_data, {deferQc:true, sourceName:it.name, prepAudit:{kind:it.kind,name:it.name,out_name:it.out_name,stats:it.stats||{},steps:it.steps||[],warnings:it.warnings||[]}});
      newlyStaged++;
     }catch(e){console.warn('Stage prepared file failed:', e);}
    }
@@ -12517,6 +12522,37 @@ if(document.readyState==='loading'){
         include_institution: Boolean(document.getElementById('dfRepPrivInst')?.checked),
         include_contact: Boolean(document.getElementById('dfRepPrivContact')?.checked),
         hide_internal_ids: Boolean(document.getElementById('dfRepPrivHideIds')?.checked),
+        include_prep_audit: true,
+        include_methods: true,
+        prep_audit: (() => {
+          const pa = {
+            receptors: Array.isArray(p?.prep_audit?.receptors) ? [...p.prep_audit.receptors] : [],
+            ligands: Array.isArray(p?.prep_audit?.ligands) ? [...p.prep_audit.ligands] : [],
+            pocket_hetatms: [],
+            search_box: null,
+          };
+          if (typeof pocketHetatmScanCache !== 'undefined' && Array.isArray(pocketHetatmScanCache?.items)) {
+            const keepSet = typeof pocketHetatmKeepSet !== 'undefined' ? pocketHetatmKeepSet : null;
+            pa.pocket_hetatms = pocketHetatmScanCache.items.map(it => ({
+              ...it,
+              retained: keepSet ? keepSet.has(it.id) : Boolean(it.default_keep),
+            }));
+          } else if (Array.isArray(p?.prep_audit?.pocket_hetatms)) {
+            pa.pocket_hetatms = p.prep_audit.pocket_hetatms;
+          }
+          const cfg = p?.config || {};
+          const cx = Number(cfg.center_x), cy = Number(cfg.center_y), cz = Number(cfg.center_z);
+          const sx = Number(cfg.size_x), sy = Number(cfg.size_y), sz = Number(cfg.size_z);
+          if ([cx, cy, cz, sx, sy, sz].every(Number.isFinite) && sx > 0 && sy > 0 && sz > 0) {
+            pa.search_box = {
+              center: [cx, cy, cz],
+              size: [sx, sy, sz],
+              volume: sx * sy * sz,
+              exhaustiveness: Number(cfg.exhaustiveness || 8),
+            };
+          }
+          return (pa.receptors.length || pa.ligands.length || pa.pocket_hetatms.length || pa.search_box) ? pa : null;
+        })(),
       };
 
       const res = await fetch('/api/v1/report/generate', {

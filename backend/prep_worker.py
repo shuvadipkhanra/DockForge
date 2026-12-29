@@ -19,6 +19,139 @@ METALS_AND_COFACTORS = frozenset({
 WATER_RESNAMES = frozenset({'HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'TIP3', 'SOL'})
 
 
+
+
+def _parse_propka_pka_file(pka_text: str, ref_coords: list[tuple[float, float, float]] | None, pdb_text: str) -> list[dict]:
+    """Parse PROPKA .pka summary section into structured per-residue pKa records."""
+    rows: list[dict] = []
+    in_summary = False
+    for line in pka_text.splitlines():
+        s = line.strip()
+        if s.startswith('SUMMARY OF THIS PREDICTION'):
+            in_summary = True
+            continue
+        if in_summary:
+            if s.startswith('---'):
+                if rows:
+                    break
+                continue
+            if not s or s.startswith('Group'):
+                continue
+            parts = s.split()
+            if len(parts) < 5:
+                continue
+            resname = parts[0].upper()
+            if resname not in ('ASP', 'GLU', 'HIS', 'CYS', 'TYR', 'LYS', 'ARG', 'N+', 'C-'):
+                continue
+            try:
+                resseq = parts[1]
+                chain = parts[2]
+                pka_val = float(parts[3].rstrip('*'))
+                model_pka = float(parts[4].rstrip('*'))
+            except ValueError:
+                continue
+            rows.append({
+                'residue': f'{resname} {chain}:{resseq}',
+                'resname': resname,
+                'chain': chain,
+                'resseq': resseq,
+                'pka': round(pka_val, 2),
+                'model_pka': round(model_pka, 2),
+                'delta_pka': round(pka_val - model_pka, 2),
+                'in_pocket': None,
+            })
+
+    # Annotate in_pocket (<= 8 A from reference ligand) and assigned protonation state from prepared PDB
+    res_coords: dict[tuple[str, str], list[tuple[float, float, float]]] = {}
+    res_h_names: dict[tuple[str, str], set[str]] = {}
+    for ln in pdb_text.splitlines():
+        if ln[:6].strip() != 'ATOM' or len(ln) < 54:
+            continue
+        ch = (ln[21:22].strip() or 'A')
+        rseq = ln[22:26].strip()
+        aname = ln[12:16].strip().upper()
+        elem = ln[76:78].strip().upper() if len(ln) >= 78 else ''
+        if elem == 'H' or aname.startswith('H'):
+            res_h_names.setdefault((ch, rseq), set()).add(aname)
+        elif ref_coords:
+            try:
+                res_coords.setdefault((ch, rseq), []).append((float(ln[30:38]), float(ln[38:46]), float(ln[46:54])))
+            except ValueError:
+                pass
+
+    for r in rows:
+        key = (r['chain'], r['resseq'])
+        if ref_coords and key in res_coords:
+            dmin = min(_min_dist_to_coords(pt, ref_coords) for pt in res_coords[key])
+            r['in_pocket'] = bool(dmin <= 8.0)
+            r['min_dist'] = round(dmin, 2)
+        hs = res_h_names.get(key, set())
+        rn = r['resname']
+        if rn == 'HIS':
+            has_d = 'HD1' in hs
+            has_e = 'HE2' in hs
+            r['assigned_state'] = 'HIP (+1)' if (has_d and has_e) else ('HID (0)' if has_d else ('HIE (0)' if has_e else 'HIS'))
+        elif rn == 'ASP':
+            r['assigned_state'] = 'ASH (0)' if ('HD1' in hs or 'HD2' in hs) else 'ASP (-1)'
+        elif rn == 'GLU':
+            r['assigned_state'] = 'GLH (0)' if ('HE1' in hs or 'HE2' in hs) else 'GLU (-1)'
+        elif rn == 'LYS':
+            hz = sum(1 for h in hs if h.startswith('HZ'))
+            r['assigned_state'] = 'LYS (+1)' if hz >= 3 else 'LYN (0)'
+        elif rn == 'CYS':
+            r['assigned_state'] = 'CYS (0)' if ('HG' in hs) else 'CYM (-1)'
+        elif rn == 'TYR':
+            r['assigned_state'] = 'TYR (0)' if ('HH' in hs) else 'TYM (-1)'
+        elif rn == 'ARG':
+            r['assigned_state'] = 'ARG (+1)'
+        else:
+            r['assigned_state'] = rn
+    return rows
+
+
+def _summarize_ionizable_states(pdb_text: str) -> dict:
+    """Count protonation states of HIS/ASP/GLU/LYS directly from prepared PDB hydrogens."""
+    res_map: dict[tuple[str, str, str], set[str]] = {}
+    for ln in pdb_text.splitlines():
+        if ln[:6].strip() != 'ATOM' or len(ln) < 26:
+            continue
+        rn = ln[17:20].strip().upper()
+        if rn not in ('HIS', 'HID', 'HIE', 'HIP', 'ASP', 'ASH', 'GLU', 'GLH', 'LYS', 'LYN'):
+            continue
+        ch = ln[21:22].strip() or 'A'
+        rseq = ln[22:26].strip()
+        aname = ln[12:16].strip().upper()
+        elem = ln[76:78].strip().upper() if len(ln) >= 78 else ''
+        s = res_map.setdefault((ch, rseq, rn), set())
+        if elem == 'H' or aname.startswith('H'):
+            s.add(aname)
+    counts = {'HIP': 0, 'HID': 0, 'HIE': 0, 'ASP_deprot': 0, 'ASP_prot': 0, 'GLU_deprot': 0, 'GLU_prot': 0, 'LYS_prot': 0, 'LYS_neut': 0}
+    for (_, _, rn), hs in res_map.items():
+        if rn in ('HIS', 'HID', 'HIE', 'HIP'):
+            if 'HD1' in hs and 'HE2' in hs:
+                counts['HIP'] += 1
+            elif 'HD1' in hs:
+                counts['HID'] += 1
+            elif 'HE2' in hs:
+                counts['HIE'] += 1
+        elif rn in ('ASP', 'ASH'):
+            if 'HD1' in hs or 'HD2' in hs:
+                counts['ASP_prot'] += 1
+            else:
+                counts['ASP_deprot'] += 1
+        elif rn in ('GLU', 'GLH'):
+            if 'HE1' in hs or 'HE2' in hs:
+                counts['GLU_prot'] += 1
+            else:
+                counts['GLU_deprot'] += 1
+        elif rn in ('LYS', 'LYN'):
+            if sum(1 for h in hs if h.startswith('HZ')) >= 3:
+                counts['LYS_prot'] += 1
+            else:
+                counts['LYS_neut'] += 1
+    return counts
+
+
 def _check_capabilities() -> dict:
     caps = {}
     for mod in ('pdbfixer', 'pdb2pqr', 'propka', 'rdkit'):
@@ -280,6 +413,7 @@ def prepare_receptor(payload: dict) -> dict:
 
     # Step 3: pH-aware protonation (PDB2PQR + PROPKA -> fallback PDBFixer -> fallback OpenBabel)
     protonation_method = 'none'
+    propka_residues: list[dict] = []
     if add_hydrogens:
         protonated = False
         # 3a) PDB2PQR + PROPKA
@@ -315,6 +449,16 @@ def prepare_receptor(payload: dict) -> dict:
                         protonation_method = f'pdb2pqr_propka_ph{ph:.1f}'
                         steps.append(protonation_method)
                         protonated = True
+                        for pka_cand in sorted(Path(td).glob('*.pka')):
+                            try:
+                                propka_residues = _parse_propka_pka_file(
+                                    pka_cand.read_text(encoding='utf-8', errors='replace'),
+                                    ref_coords,
+                                    current_pdb,
+                                )
+                                break
+                            except Exception:
+                                pass
             except Exception as exc:
                 warnings.append(f'PDB2PQR/PROPKA fallback triggered: {str(exc)[:140]}')
 
@@ -373,6 +517,8 @@ def prepare_receptor(payload: dict) -> dict:
         'hydrogens_before': h_before,
         'hydrogens_after': h_after,
         'protonation_method': protonation_method,
+        'ionizable_summary': _summarize_ionizable_states(final_pdb),
+        'propka_residues': propka_residues[:120],
     })
     return {
         'prepared_pdb': final_pdb,
@@ -493,6 +639,7 @@ def prepare_ligand(payload: dict) -> dict:
     total_heavy = 0
     total_h = 0
     formal_charges: list[int] = []
+    ligand_records: list[dict] = []
     protonation_method = 'none'
 
     for idx, mol in enumerate(mols):
@@ -586,9 +733,31 @@ def prepare_ligand(payload: dict) -> dict:
                 warnings.append(f'{name}: minimization skipped ({str(exc)[:100]})')
 
         mol.SetProp('_Name', name)
-        total_heavy += int(mol.GetNumHeavyAtoms())
-        total_h += int(mol.GetNumAtoms() - mol.GetNumHeavyAtoms())
-        formal_charges.append(int(Chem.GetFormalCharge(mol)))
+        n_heavy_i = int(mol.GetNumHeavyAtoms())
+        n_h_i = int(mol.GetNumAtoms() - n_heavy_i)
+        fc_i = int(Chem.GetFormalCharge(mol))
+        total_heavy += n_heavy_i
+        total_h += n_h_i
+        formal_charges.append(fc_i)
+        if len(ligand_records) < 200:
+            try:
+                from rdkit.Chem import Descriptors, Lipinski, rdMolDescriptors
+                mol_noh = Chem.RemoveHs(Chem.Mol(mol))
+                ligand_records.append({
+                    'name': name,
+                    'net_charge': fc_i,
+                    'heavy_atoms': n_heavy_i,
+                    'hydrogens': n_h_i,
+                    'mw': round(float(Descriptors.MolWt(mol_noh)), 2),
+                    'clogp': round(float(Descriptors.MolLogP(mol_noh)), 2),
+                    'tpsa': round(float(rdMolDescriptors.CalcTPSA(mol_noh)), 2),
+                    'hbd': int(Lipinski.NumHDonors(mol_noh)),
+                    'hba': int(Lipinski.NumHAcceptors(mol_noh)),
+                    'rotatable_bonds': int(Lipinski.NumRotatableBonds(mol_noh)),
+                    'smiles': Chem.MolToSmiles(mol_noh, isomericSmiles=True)[:240],
+                })
+            except Exception:
+                ligand_records.append({'name': name, 'net_charge': fc_i, 'heavy_atoms': n_heavy_i, 'hydrogens': n_h_i})
         out_blocks.append(Chem.MolToMolBlock(mol) + '$$$$\n')
 
     return {
@@ -602,6 +771,7 @@ def prepare_ligand(payload: dict) -> dict:
             'heavy_atoms': total_heavy,
             'hydrogens': total_h,
             'formal_charges': formal_charges,
+            'ligand_records': ligand_records,
             'protonation_method': protonation_method,
         },
         'steps': steps,

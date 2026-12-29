@@ -46,6 +46,36 @@ MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024 * 1024
 STATUSES = ('queued', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted')
 ACTIVE = frozenset({'queued', 'running'})
+
+def _diagnose_gnina_stderr(job_dir: Path) -> dict | None:
+    """Inspect the tail of stderr.log to provide an actionable diagnostic on nonzero_exit."""
+    err_path = job_dir / 'logs' / 'stderr.log'
+    try:
+        if not err_path.is_file():
+            return None
+        raw = err_path.read_bytes()[-16384:]
+    except OSError:
+        return None
+    text = raw.decode('utf-8', errors='replace').strip()
+    if not text:
+        return None
+    low = text.lower()
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    tail = lines[-1][:300] if lines else ''
+    if any(tok in low for tok in ('out of memory', 'cudaerrormemoryallocation', 'cublas_status_alloc_failed', 'cudnn_status_alloc_failed')):
+        return {
+            'code': 'cuda_oom',
+            'hint': 'GPU ran out of VRAM during GNINA execution. Retry with Device = CPU (--no_gpu) or lower CNN scoring to rescore/none.',
+            'stderr_tail': tail,
+        }
+    if any(tok in low for tok in ('cuda error', 'cudnn_status_', 'no cuda-capable device', 'cuda driver version is insufficient')):
+        return {
+            'code': 'cuda_error',
+            'hint': 'CUDA runtime/driver error encountered. Retry with Device = CPU (--no_gpu) or verify nvidia-smi.',
+            'stderr_tail': tail,
+        }
+    return {'code': 'nonzero_exit', 'hint': None, 'stderr_tail': tail}
+
 BANNER_RE = re.compile(rb'^(?:gnina v|AutoDock Vina v)\S[^\r\n]{0,200}', re.M)
 ERRORS = {
     'binary_hash_mismatch': 'GNINA binary does not match the pinned SHA-256; run refused.',
@@ -160,7 +190,9 @@ def validate_record(rec, expected_id=None, expected_status=None):
     """Structural validation of a stored record. Raises EngineStoreError."""
     def bad():
         raise EngineStoreError('Invalid engine job record')
-    if not isinstance(rec, dict) or set(rec) != KEYS:
+    if not isinstance(rec, dict) or (set(rec) - {'diagnostic'}) != KEYS:
+        bad()
+    if 'diagnostic' in rec and rec['diagnostic'] is not None and not isinstance(rec['diagnostic'], dict):
         bad()
     try:
         if str(UUID(rec['id'])) != rec['id']:
@@ -688,6 +720,10 @@ class EngineJobStore:
         elif rec['signal'] == signal.SIGXFSZ or output_state == 'too_large':
             self._end(con, rec, 'failed', 'output_limit')
         elif code != 0:
+            if engine_id == 'gnina':
+                diag = _diagnose_gnina_stderr(job_dir)
+                if diag is not None:
+                    rec['diagnostic'] = diag
             self._end(con, rec, 'failed', 'nonzero_exit')
         elif vina_convert_error:
             self._end(con, rec, 'failed', 'prep_failed')

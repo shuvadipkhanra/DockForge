@@ -179,9 +179,12 @@ def build_fair_provenance_manifest(
                 input_hashes[f.name] = _sha256_file_if_exists(f)
 
     box_info = {}
+    explicit_box = spec.get('box') if isinstance(spec.get('box'), dict) else {}
     for k in ('center_x', 'center_y', 'center_z', 'size_x', 'size_y', 'size_z', 'autobox_ligand', 'autobox_add'):
         if k in spec and spec.get(k) is not None:
             box_info[k] = spec.get(k)
+        elif k in explicit_box and explicit_box.get(k) is not None:
+            box_info[k] = explicit_box.get(k)
         elif isinstance(params, dict) and k in params and params.get(k) is not None:
             box_info[k] = params.get(k)
 
@@ -199,11 +202,14 @@ def build_fair_provenance_manifest(
             'exhaustiveness': spec.get('exhaustiveness') if spec.get('exhaustiveness') is not None else params.get('exhaustiveness'),
             'num_modes': spec.get('num_modes') if spec.get('num_modes') is not None else params.get('num_modes'),
             'cnn_scoring': spec.get('cnn_scoring') if spec.get('cnn_scoring') is not None else params.get('cnn_scoring'),
+            'cnn': spec.get('cnn') if spec.get('cnn') is not None else params.get('cnn'),
+            'pose_sort_order': spec.get('pose_sort_order') if spec.get('pose_sort_order') is not None else params.get('pose_sort_order'),
             'scoring': spec.get('scoring') if spec.get('scoring') is not None else params.get('scoring'),
-            'cpu': spec.get('cpu') if spec.get('cpu') is not None else params.get('cpu'),
-            'no_gpu': spec.get('no_gpu') if spec.get('no_gpu') is not None else params.get('no_gpu'),
+            'cpu': (spec.get('cpu_threads') if spec.get('cpu_threads') is not None else (spec.get('cpu') if spec.get('cpu') is not None else params.get('cpu'))),
+            'no_gpu': (True if spec.get('device') == 'cpu' else (False if spec.get('device') == 'gpu' else (spec.get('no_gpu') if spec.get('no_gpu') is not None else params.get('no_gpu')))),
             'box': box_info,
         },
+        'preparation_audit': spec.get('prep_audit') if isinstance(spec.get('prep_audit'), dict) else None,
         'inputs': {'sha256': input_hashes},
         'outputs': {
             'output_name': output_name or out_meta.get('name'),

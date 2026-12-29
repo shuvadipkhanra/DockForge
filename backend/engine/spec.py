@@ -42,7 +42,7 @@ OPTIONAL = (
     'autobox_add', 'exhaustiveness', 'num_modes', 'scoring',
     'cnn_scoring', 'cnn', 'pose_sort_order', 'seed',
     'flexres', 'flexdist', 'flex_max', 'project_id',
-    'device', 'cpu_threads', 'engine', 'run_mode',
+    'device', 'cpu_threads', 'engine', 'run_mode', 'prep_audit',
 )
 BOX_KEYS = ('center_x', 'center_y', 'center_z', 'size_x', 'size_y', 'size_z')
 MAX_B64_CHARS = 4 * ((MAX_INPUT_BYTES + 2) // 3) + 4
@@ -81,6 +81,7 @@ class JobSpec:
     cpu_threads: object = None      # None or int
     engine: object = None           # None ('gnina' default), 'gnina', or 'vina'
     run_mode: object = None         # None ('dock' default), 'dock', 'minimize', or 'score_only'
+    prep_audit: object = None       # None or bounded Strucora preparation audit dict
 
     def public(self):
         out = {
@@ -88,7 +89,7 @@ class JobSpec:
             'exhaustiveness': self.exhaustiveness,
             'cnn_scoring': self.cnn_scoring,
         }
-        for key in ('box', 'num_modes', 'scoring', 'cnn', 'pose_sort_order', 'seed', 'flexres', 'flexdist', 'flex_max', 'project_id', 'device', 'cpu_threads', 'engine', 'run_mode'):
+        for key in ('box', 'num_modes', 'scoring', 'cnn', 'pose_sort_order', 'seed', 'flexres', 'flexdist', 'flex_max', 'project_id', 'device', 'cpu_threads', 'engine', 'run_mode', 'prep_audit'):
             val = getattr(self, key)
             if val is not None:
                 out[key] = val
@@ -258,6 +259,17 @@ def parse_request(value):
     if 'run_mode' in value and run_mode is not None:
         if not isinstance(run_mode, str) or run_mode not in RUN_MODES:
             raise SpecError('run_mode must be one of: ' + ', '.join(RUN_MODES))
+    prep_audit = value.get('prep_audit')
+    if 'prep_audit' in value and prep_audit is not None:
+        if not isinstance(prep_audit, dict):
+            raise SpecError('prep_audit must be a JSON object')
+        import json as _json
+        try:
+            _enc = _json.dumps(prep_audit, separators=(',', ':')).encode('utf-8')
+        except (TypeError, ValueError):
+            raise SpecError('prep_audit must be JSON-serializable') from None
+        if len(_enc) > 65536:
+            raise SpecError('prep_audit exceeds 64 KiB limit')
 
     return JobSpec(
         files=files,
@@ -278,4 +290,5 @@ def parse_request(value):
         cpu_threads=cpu_threads,
         engine=engine,
         run_mode=run_mode,
+        prep_audit=prep_audit,
     )

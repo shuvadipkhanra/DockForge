@@ -4,233 +4,1448 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Strucora · Get PDB &amp; Structural Validation — DockForge</title>
+<link rel="stylesheet" href="/vendor/molstar/molstar.css">
+<script src="/vendor/molstar/molstar.js"></script>
 <style>
-  :root{--bg:#f4f5f7;--panel:#ffffff;--ink:#1f2933;--muted:#52606d;--line:#dce2e8;--amber:#986021;--amber-bg:#fff4df;--teal:#0f766e;--ok:#166534;--ok-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--bad:#991b1b;--bad-bg:#fee2e2}
+  :root{
+    --bg:#ffffff;
+    --sidebar:#f8fafc;
+    --surface:#f1f5f9;
+    --ink:#0f172a;
+    --ink-2:#334155;
+    --muted:#64748b;
+    --line:#e2e8f0;
+    --line-strong:#cbd5e1;
+    --accent:#986021;
+    --accent-hover:#7c4d1a;
+    --accent-soft:#fdf6ec;
+    --accent-bd:rgba(152,96,33,.32);
+    --good:#15803d;
+    --good-bg:#f0fdf4;
+    --good-bd:#bbf7d0;
+    --fair:#a16207;
+    --fair-bg:#fefce8;
+    --fair-bd:#fde68a;
+    --poor:#b91c1c;
+    --poor-bg:#fef2f2;
+    --poor-bd:#fecaca;
+  }
   *{box-sizing:border-box}
-  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
-  .brand{display:flex;align-items:center;gap:10px}
-  .brand h1{margin:0;font-size:15px;font-weight:700}
-  .pill{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--amber-bg);color:var(--amber);font-weight:600;border:1px solid rgba(152,96,33,.25)}
-  .grid{display:grid;grid-template-columns:300px 1fr 330px;gap:12px;padding:12px;min-height:calc(100vh - 56px)}
-  @media(max-width:1020px){.grid{grid-template-columns:1fr}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
-  .card h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-  label{font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:4px}
-  input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;background:#fff;color:var(--ink)}
-  textarea{min-height:140px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
-  .row{display:flex;gap:8px;flex-wrap:wrap}
-  button{padding:8px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
-  button.primary{background:var(--amber);border-color:var(--amber);color:#fff}
-  button.teal{background:var(--teal);border-color:var(--teal);color:#fff}
-  button:disabled{opacity:.5;cursor:not-allowed}
-  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-  .kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafbfc}
-  .kpi small{display:block;color:var(--muted);font-size:11px}
-  .kpi strong{font-size:15px}
-  .badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700}
-  .badge.PASS{background:var(--ok-bg);color:var(--ok)}
-  .badge.WARN{background:var(--warn-bg);color:var(--warn)}
-  .badge.FAIL{background:var(--bad-bg);color:var(--bad)}
-  table{width:100%;border-collapse:collapse;font-size:12px}
-  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
-  th{background:#f8fafc;color:var(--muted);font-weight:700}
-  .status{font-size:12px;color:var(--muted);padding:8px 10px;border-radius:7px;background:#f8fafc;border:1px solid var(--line)}
-  ul{margin:0;padding-left:18px;font-size:12px;color:var(--muted)}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:12.5px;-webkit-font-smoothing:antialiased}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* Studio Shell: Left Sidebar | Center Workspace | Right Validation Rail */
+  .studio{display:flex;height:100vh;width:100vw;overflow:hidden}
+  .sidebar{width:270px;flex-shrink:0;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+  .content-split{flex:1;display:flex;min-height:0;overflow:hidden}
+  .center-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#fff}
+  .val-rail{width:274px;flex-shrink:0;border-left:1px solid var(--line);background:var(--sidebar);display:flex;flex-direction:column;min-height:0;overflow-y:auto;padding:12px;gap:10px}
+  @media(max-width:1080px){.sidebar{width:242px}.val-rail{width:242px}}
+
+  /* Inline SVG icons */
+  .ico{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+  .ico-sm{width:12.5px;height:12.5px}
+
+  /* Left Sidebar */
+  .sb-search{padding:11px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:#fff}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);padding:2.5px;border-radius:7px;gap:2px}
+  .seg button{border:0;background:transparent;padding:5px 4px;font-size:11px;font-weight:500;color:var(--muted);border-radius:5px;cursor:pointer;transition:all .14s}
+  .seg button.is-active{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.09)}
+  .search-row{display:flex;gap:6px}
+  .search-row input{flex:1;min-width:0;padding:6px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:#fff;color:var(--ink);outline:none;transition:border-color .14s,box-shadow .14s}
+  .search-row input:focus{border-color:var(--accent);box-shadow:0 0 0 2.5px rgba(152,96,33,.13)}
+
+  /* Compact Loaded Strip (saves vertical space for results) */
+  .sb-loaded{padding:8px 12px;border-bottom:1px solid var(--line);background:#fff;display:none;flex-direction:column;gap:6px}
+  .sb-sec-head{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .queue-chips{display:flex;flex-wrap:wrap;gap:5px}
+  .q-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 7px 3px 8px;border-radius:6px;border:1px solid var(--line);background:var(--sidebar);font-size:11.5px;font-weight:600;color:var(--ink);cursor:pointer;transition:all .12s}
+  .q-chip:hover{border-color:var(--line-strong);background:#fff}
+  .q-chip.is-active{background:var(--accent-soft);border-color:var(--accent-bd);color:var(--accent)}
+  .q-chip .q-rm{border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;padding:0 2px;cursor:pointer;border-radius:3px}
+  .q-chip .q-rm:hover{color:var(--poor);background:var(--poor-bg)}
+
+  .sb-body{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .hit-list{display:flex;flex-direction:column;gap:6px}
+  .hit{border:1px solid var(--line);border-radius:8px;padding:8px 9px;background:#fff;display:flex;flex-direction:column;gap:3px;transition:border-color .14s,box-shadow .14s}
+  .hit:hover{border-color:var(--line-strong);box-shadow:0 1px 4px rgba(15,23,42,.05)}
+  .hit-top{display:flex;align-items:center;justify-content:space-between;gap:5px}
+  .hit-id{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;cursor:pointer;color:var(--ink)}
+  .hit-title{font-size:11px;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+  .hit-meta{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* Quality Pills & Dots */
+  .q-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7.5px;border-radius:999px;font-size:10.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+  .q-pill.good{background:var(--good-bg);color:var(--good);border-color:var(--good-bd)}
+  .q-pill.fair{background:var(--fair-bg);color:var(--fair);border-color:var(--fair-bd)}
+  .q-pill.poor{background:var(--poor-bg);color:var(--poor);border-color:var(--poor-bd)}
+  .q-pill.neutral{background:var(--surface);color:var(--muted);border-color:var(--line)}
+  .q-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0}
+  .q-dot.good{background:var(--good)}
+  .q-dot.fair{background:var(--fair)}
+  .q-dot.poor{background:var(--poor)}
+  .q-dot.neutral{background:#94a3b8}
+
+  .sb-details{border-top:1px solid var(--line);padding:9px 12px;background:#fff}
+  .sb-details summary{font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;list-style:none;display:flex;align-items:center;justify-content:space-between}
+  .sb-details summary::-webkit-details-marker{display:none}
+  .sb-details summary::after{content:'▾';font-size:11px}
+  .sb-details[open] summary::after{content:'▴'}
+  .sb-details-body{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+  .sb-details label{font-size:10.5px;font-weight:500;color:var(--muted);display:flex;flex-direction:column;gap:2.5px}
+  .sb-details input{padding:5px 7px;border:1px solid var(--line);border-radius:6px;font-size:11.5px;background:#fff;color:var(--ink)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:var(--muted);word-break:break-all;line-height:1.3}
+
+  /* Buttons */
+  button.btn{padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:11.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:all .12s}
+  button.btn:hover:not(:disabled){background:var(--surface);border-color:var(--line-strong)}
+  button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.btn.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
+  button.btn.ghost{border-color:transparent;background:transparent;color:var(--muted);padding:3px 6px;font-size:11px}
+  button.btn.ghost:hover:not(:disabled){background:var(--surface);color:var(--ink)}
+  button.btn.sm{padding:4px 8px;font-size:11px}
+  button.btn:disabled{opacity:.42;cursor:not-allowed}
+
+  /* Top Bar */
+  .main-head{padding:10px 16px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px;background:#fff}
+  .entry-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .entry-info{min-width:0;flex:1}
+  .entry-title-row{display:flex;align-items:center;gap:8px;min-width:0}
+  .entry-pdb{font-size:14.5px;font-weight:700;color:var(--ink);flex-shrink:0;letter-spacing:-.01em}
+  .entry-name{font-size:12.5px;font-weight:500;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .entry-sub{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .entry-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+  /* Top-Bar Color-Coded Metric Strip */
+  .top-kpi-strip{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .kpi-pill{display:inline-flex;align-items:center;gap:5px;padding:2.5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--sidebar);font-size:11px}
+  .kpi-pill .k-lbl{color:var(--muted);font-weight:500}
+  .kpi-pill .k-val{font-weight:600;color:var(--ink)}
+  .kpi-pill.good{background:var(--good-bg);border-color:var(--good-bd)}
+  .kpi-pill.good .k-val{color:var(--good)}
+  .kpi-pill.fair{background:var(--fair-bg);border-color:var(--fair-bd)}
+  .kpi-pill.fair .k-val{color:var(--fair)}
+  .kpi-pill.poor{background:var(--poor-bg);border-color:var(--poor-bd)}
+  .kpi-pill.poor .k-val{color:var(--poor)}
+
+  /* Underline Tabs */
+  .tabs{display:flex;gap:18px;margin-bottom:-1px}
+  .tab-btn{border:0;border-bottom:2px solid transparent;background:transparent;padding:6px 2px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:color .12s}
+  .tab-btn:hover{color:var(--ink)}
+  .tab-btn.is-active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+
+  /* Center Tab Panes (Full height space utilization!) */
+  .tab-pane{display:none;flex:1;min-height:0;overflow:auto;padding:14px 16px;flex-direction:column;gap:12px}
+  .tab-pane.is-active{display:flex}
+  #pane-mol3d{padding:0;overflow:hidden;position:relative}
+
+  /* Mol* Host */
+  #molstarHost{position:relative;width:100%;height:100%;min-height:320px;background:#f8fafc;touch-action:none;user-select:none}
+  #molstarHost canvas{touch-action:none}
+  #molstarEmpty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:12.5px;text-align:center;padding:24px;pointer-events:none;z-index:2}
+  .mol-overlay-bar{position:absolute;top:10px;left:10px;z-index:10;display:none;gap:5px;background:rgba(255,255,255,.94);backdrop-filter:blur(4px);padding:4px;border-radius:7px;border:1px solid var(--line);box-shadow:0 2px 8px rgba(15,23,42,.08)}
+
+  /* Right Validation Rail */
+  .rail-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:2px}
+  .rail-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink)}
+  .rail-title .ico{color:var(--accent)}
+  .rail-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 11px;display:flex;flex-direction:column;gap:7px}
+  .rail-card-title{font-size:11px;font-weight:600;color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .rail-card-title-l{display:inline-flex;align-items:center;gap:5px}
+  .rail-card-title-l .ico{color:var(--muted)}
+
+  .p-row{display:flex;flex-direction:column;gap:3px;font-size:11px}
+  .p-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .p-head span{color:var(--muted)}
+  .p-head strong{font-weight:600;color:var(--ink);font-size:11px}
+  .p-track{height:6px;border-radius:999px;background:#eef2f6;overflow:hidden}
+  .p-fill{height:100%;border-radius:999px;background:#94a3b8;transition:width .25s ease}
+  .p-fill.good{background:#16a34a}
+  .p-fill.fair{background:#d97706}
+  .p-fill.poor{background:#dc2626}
+
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th,td{padding:5.5px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:var(--sidebar);color:var(--muted);font-weight:600;font-size:10.5px;position:sticky;top:0;z-index:1}
+  tbody tr:last-child td{border-bottom:0}
+  ul.notes-list{margin:0;padding-left:16px;font-size:11px;color:var(--ink-2);display:flex;flex-direction:column;gap:4px;line-height:1.4}
+
+  /* Plots: Full-space responsive layouts */
+  .pane-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0}
+  .pane-toolbar span{font-size:11.5px;color:var(--muted)}
+
+  .rama-grid{display:grid;grid-template-columns:minmax(330px,430px) minmax(220px,1fr);gap:14px;flex:1;min-height:0;align-items:stretch}
+  @media(max-width:1120px){.rama-grid{grid-template-columns:1fr}}
+  .rama-plot-card{border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px;display:flex;align-items:center;justify-content:center}
+  .rama-aside{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .rama-outliers-box{flex:1;min-height:130px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+
+  .bfac-wrap{flex:1;min-height:240px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .bfac-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex-shrink:0}
+
+  canvas.sci-plot{background:#fff;cursor:crosshair;max-width:100%;display:block}
+  .hover-readout{font-size:11.5px;color:var(--ink);padding:7px 10px;border-radius:7px;background:var(--sidebar);border:1px solid var(--line);flex-shrink:0}
+  .dot-leg{display:inline-block;width:7.5px;height:7.5px;border-radius:50%;margin-right:4px}
+  .mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;flex-shrink:0}
+  .m-card{border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:#fff}
+  .m-card small{display:block;font-size:10.5px;color:var(--muted)}
+  .m-card strong{display:block;font-size:14px;font-weight:600;margin-top:2px;color:var(--ink)}
+
+  /* Missing Residues full-height 2-col */
+  .missing-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+  @media(max-width:960px){.missing-grid{grid-template-columns:1fr}}
+  .panel-box{border:1px solid var(--line);border-radius:8px;padding:11px 13px;background:#fff;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .panel-box h3{margin:0;font-size:12px;font-weight:600;color:var(--ink);flex-shrink:0}
+  .panel-scroll{flex:1;overflow:auto;min-height:0}
+
+  /* Compare Table: crisp 2-line clamped name */
+  .cmp-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;max-width:260px;color:var(--ink-2)}
+
+  /* Footer */
+  .footer{padding:9px 16px;border-top:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .status-line{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .footer-acts{display:flex;align-items:center;gap:8px;flex-shrink:0}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <h1>Strucora · Get PDB &amp; Validation</h1>
-    <span class="pill" id="handoffMeta">Standalone Session</span>
-  </div>
-  <div class="row">
-    <button type="button" id="exportJsonBtn" disabled>Export Validation JSON</button>
-    <button type="button" id="printReportBtn" disabled>Print / Save Report</button>
-  </div>
-</header>
-<main class="grid">
-  <section class="card">
-    <h2>1. Source &amp; Lineage</h2>
-    <label>RCSB PDB ID
-      <div class="row">
-        <input id="pdbIdInput" type="text" maxlength="4" placeholder="e.g. 4JX9" style="flex:1;text-transform:uppercase">
-        <button type="button" class="primary" id="fetchPdbBtn">Fetch RCSB</button>
+<div class="studio">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-search">
+      <div class="seg" role="tablist" aria-label="Search mode">
+        <button type="button" class="mode-btn is-active" data-mode="pdb_id">PDB ID</button>
+        <button type="button" class="mode-btn" data-mode="uniprot">UniProt</button>
+        <button type="button" class="mode-btn" data-mode="name">Name</button>
       </div>
-    </label>
-    <label>Or Load Local PDB File
-      <input id="localPdbFile" type="file" accept=".pdb,.ent">
-    </label>
-    <label>Output Filename
-      <input id="outNameInput" type="text" value="receptor_strucora.pdb">
-    </label>
-    <label>Curator / Lineage Notes
-      <input id="notesInput" type="text" placeholder="Assembly, chain selection, rationale">
-    </label>
-    <div class="status" id="statusBox">Enter a PDB ID (e.g. 4JX9) or upload a local PDB file to validate.</div>
-    <div class="mono" id="shaBox">SHA-256: —</div>
-  </section>
+      <div class="search-row">
+        <input id="searchInput" type="text" placeholder="e.g. 3W32 or 3W32, 4JX9" autocomplete="off">
+        <button type="button" class="btn primary" id="searchActionBtn">Fetch</button>
+      </div>
+    </div>
 
-  <section class="card">
-    <h2>2. Structural Analysis &amp; Chains</h2>
-    <div class="kpis">
-      <div class="kpi"><small>Resolution</small><strong id="kpiRes">—</strong></div>
-      <div class="kpi"><small>ATOM Records</small><strong id="kpiAtoms">—</strong></div>
-      <div class="kpi"><small>Chains</small><strong id="kpiChains">—</strong></div>
-      <div class="kpi"><small>Altloc Atoms</small><strong id="kpiAlt">—</strong></div>
+    <!-- Compact Loaded Queue Strip -->
+    <div class="sb-loaded" id="queueWrap">
+      <div class="sb-sec-head">
+        <span>Loaded (<span id="queueCountPill">0</span>)</span>
+        <button type="button" class="btn ghost" id="clearQueueBtn">Clear</button>
+      </div>
+      <div id="queueChips" class="queue-chips"></div>
     </div>
-    <div style="overflow:auto;max-height:210px">
-      <table id="chainsTable"><thead><tr><th>Chain</th><th>Residues</th><th>Atoms</th></tr></thead><tbody><tr><td colspan="3">No structure loaded.</td></tr></tbody></table>
-    </div>
-    <label>PDB Coordinates Preview
-      <textarea id="pdbPreview" spellcheck="false" placeholder="Fetched or uploaded PDB lines appear here…"></textarea>
-    </label>
-  </section>
 
-  <section class="card">
-    <h2>3. Validation Gate &amp; Handoff</h2>
-    <div class="row" style="align-items:center;justify-content:space-between">
-      <span>Disposition</span>
-      <span class="badge WARN" id="dispBadge">PENDING</span>
+    <div class="sb-body">
+      <div id="searchResultsWrap" style="display:none;flex-direction:column;gap:7px">
+        <div class="sb-sec-head">
+          <span id="searchResultsHead">Results</span>
+          <button type="button" class="btn sm" id="fetchSelectedHitsBtn" disabled>Load Selected</button>
+        </div>
+        <div id="searchResultsList" class="hit-list"></div>
+      </div>
+
+      <div id="sbHint" style="font-size:11.5px;color:var(--muted);line-height:1.5;padding:6px 2px">
+        Enter one or more PDB IDs (<code>3W32, 4JX9</code>), or switch to <strong>UniProt</strong> (<code>P00533</code>) or <strong>Name</strong> (<code>EGFR kinase</code>) to browse RCSB entries and compare quality side-by-side.
+      </div>
     </div>
-    <ul id="issuesList"><li>No validation run yet.</li></ul>
-    <div style="overflow:auto;max-height:220px">
-      <table id="hetTable"><thead><tr><th>HETATM</th><th>Atoms</th><th>Mean B</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
+
+    <details class="sb-details">
+      <summary>File &amp; Lineage Details</summary>
+      <div class="sb-details-body">
+        <label>Output filename
+          <input id="outNameInput" type="text" value="receptor.pdb">
+        </label>
+        <label>Notes (saved in report audit)
+          <input id="notesInput" type="text" placeholder="Optional chain or selection note">
+        </label>
+        <div class="mono" id="shaBox">SHA-256: —</div>
+      </div>
+    </details>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <section class="main">
+    <header class="main-head">
+      <div class="entry-bar">
+        <div class="entry-info">
+          <div class="entry-title-row">
+            <span class="entry-pdb" id="entryPdbId">No structure loaded</span>
+            <span class="entry-name" id="entryActualName" title=""></span>
+            <span class="q-pill neutral" id="qualityPill" style="display:none">—</span>
+          </div>
+          <div class="entry-sub" id="entryMetaSub">Fetch a PDB entry on the left to inspect 3D structure, wwPDB validation, Ramachandran, and missing residues.</div>
+        </div>
+        <div class="entry-acts" style="flex-wrap:wrap;justify-content:flex-end">
+          <button type="button" class="btn sm" id="exportJsonBtn" disabled>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            JSON
+          </button>
+          <button type="button" class="btn sm" id="exportReportBtn" disabled>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Export Report
+          </button>
+          <button type="button" class="btn sm" id="downloadPdbBtn" disabled title="Download raw PDB file">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            PDB
+          </button>
+          <button type="button" class="btn sm" id="downloadApoCclBtn" disabled title="Download separated Apo receptor + CCL reference PDBs (and manifest)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            Apo + CCL
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Color-Coded Quality Metrics Strip -->
+      <div class="top-kpi-strip" id="topKpiStrip" style="display:none">
+        <span class="kpi-pill" id="pillRes"><span class="q-dot neutral"></span><span class="k-lbl">Res</span><span class="k-val num" id="kpiRes">—</span></span>
+        <span class="kpi-pill" id="pillRfree"><span class="q-dot neutral"></span><span class="k-lbl">R-free</span><span class="k-val num" id="kpiRfree">—</span></span>
+        <span class="kpi-pill" id="pillAlt"><span class="q-dot neutral"></span><span class="k-lbl">Altlocs</span><span class="k-val num" id="kpiAlt">—</span></span>
+        <span class="kpi-pill" id="pillMissing"><span class="q-dot neutral"></span><span class="k-lbl">Missing</span><span class="k-val num" id="kpiMissing">—</span></span>
+        <span class="kpi-pill" id="pillBfac"><span class="q-dot neutral"></span><span class="k-lbl">Mean B</span><span class="k-val num" id="kpiBfac">—</span></span>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab-btn is-active" data-tab="mol3d">3D View</button>
+        <button type="button" class="tab-btn" data-tab="rama">Ramachandran</button>
+        <button type="button" class="tab-btn" data-tab="bfac">B-Factor</button>
+        <button type="button" class="tab-btn" data-tab="missing">Missing <span id="missingBadgeCount"></span></button>
+        <button type="button" class="tab-btn" data-tab="compare">Compare (<span id="compareTabCount">0</span>)</button>
+      </nav>
+    </header>
+
+    <div class="content-split">
+      <!-- CENTER WORKSPACE -->
+      <div class="center-col">
+        <!-- TAB 1: LIVE 3D MOL* -->
+        <div class="tab-pane is-active" id="pane-mol3d">
+          <div id="molstarHost">
+            <div id="molstarEmpty">
+              <strong style="color:var(--ink);font-size:13.5px">Interactive 3D Preview (Mol*)</strong>
+              <span>Fetch a PDB structure on the left to rotate, zoom, and inspect chains and bound ligands.</span>
+            </div>
+            <div class="mol-overlay-bar" id="molOverlayBar">
+              <button type="button" class="btn sm" id="molResetCamBtn">Reset Camera</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: RAMACHANDRAN (Full-height balanced 2-col) -->
+        <div class="tab-pane" id="pane-rama">
+          <div class="pane-toolbar">
+            <span id="ramaSourceLabel">Backbone (φ, ψ) stereochemistry · hover any point to inspect residue</span>
+            <div style="display:flex;gap:5px">
+              <button type="button" class="btn sm" id="exportRamaPngBtn" disabled>PNG (2×)</button>
+              <button type="button" class="btn sm" id="exportRamaSvgBtn" disabled>SVG</button>
+              <button type="button" class="btn sm" id="exportRamaCsvBtn" disabled>CSV</button>
+            </div>
+          </div>
+          <div class="rama-grid">
+            <div class="rama-plot-card">
+              <canvas id="ramaCanvas" class="sci-plot" width="400" height="410" style="width:100%;max-width:410px;aspect-ratio:400/410"></canvas>
+            </div>
+            <div class="rama-aside">
+              <div class="hover-readout" id="ramaHover">Hover over any point to inspect residue (φ, ψ).</div>
+              <div class="mini-grid">
+                <div class="m-card"><small>Total Pairs</small><strong class="num" id="ramaTotal">—</strong></div>
+                <div class="m-card"><small><span class="dot-leg" style="background:#16a34a"></span>Favored</small><strong class="num" id="ramaFav">—</strong></div>
+                <div class="m-card"><small><span class="dot-leg" style="background:#d97706"></span>Allowed</small><strong class="num" id="ramaAllow">—</strong></div>
+                <div class="m-card"><small><span class="dot-leg" style="background:#dc2626"></span>Outliers</small><strong class="num" id="ramaOut">—</strong></div>
+              </div>
+              <div class="rama-outliers-box">
+                <table id="ramaOutliersTable"><thead><tr><th>Outlier Residue</th><th>φ°</th><th>ψ°</th></tr></thead><tbody><tr><td colspan="3" style="color:var(--muted)">No Ramachandran outliers</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: B-FACTOR PROFILE (Full-height + summary cards) -->
+        <div class="tab-pane" id="pane-bfac">
+          <div class="pane-toolbar">
+            <span>Per-residue mean B-factor flexibility profile · red vertical bands mark REMARK 465 missing gaps</span>
+            <div style="display:flex;gap:5px">
+              <button type="button" class="btn sm" id="exportBfacPngBtn" disabled>PNG (2×)</button>
+              <button type="button" class="btn sm" id="exportBfacSvgBtn" disabled>SVG</button>
+              <button type="button" class="btn sm" id="exportBfacCsvBtn" disabled>CSV</button>
+            </div>
+          </div>
+          <div class="bfac-wrap">
+            <canvas id="bfacCanvas" class="sci-plot" width="760" height="330" style="width:100%;flex:1;min-height:220px"></canvas>
+            <div class="hover-readout" id="bfacHover">Hover over the curve to inspect residue flexibility (Å²).</div>
+          </div>
+          <div class="bfac-kpis">
+            <div class="m-card"><small>Min B-Factor</small><strong class="num" id="bfMin">—</strong></div>
+            <div class="m-card"><small>Median B-Factor</small><strong class="num" id="bfMed">—</strong></div>
+            <div class="m-card"><small>Mean B-Factor</small><strong class="num" id="bfMean">—</strong></div>
+            <div class="m-card"><small>Max B-Factor</small><strong class="num" id="bfMax">—</strong></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: MISSING RESIDUES & ATOMS (Full-height balanced cards) -->
+        <div class="tab-pane" id="pane-missing">
+          <div class="pane-toolbar">
+            <span id="missingSummaryText">Exact wwPDB REMARK 465 missing residues &amp; REMARK 470 missing heavy atoms</span>
+            <button type="button" class="btn sm" id="exportMissingCsvBtn" disabled>Export CSV</button>
+          </div>
+          <div class="missing-grid">
+            <div class="panel-box">
+              <h3>Missing Residue Gaps (REMARK 465)</h3>
+              <div class="panel-scroll">
+                <table id="missingGapsTable"><thead><tr><th>Chain</th><th>Gap Range</th><th>Count</th></tr></thead><tbody><tr><td colspan="3" style="color:var(--muted)">None reported.</td></tr></tbody></table>
+              </div>
+            </div>
+            <div class="panel-box">
+              <h3>Missing Heavy Atoms (REMARK 470)</h3>
+              <div class="panel-scroll">
+                <table id="missingAtomsTable"><thead><tr><th>Chain</th><th>Residue</th><th>Missing Atoms</th></tr></thead><tbody><tr><td colspan="3" style="color:var(--muted)">None reported.</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: MULTI-STRUCTURE COMPARE -->
+        <div class="tab-pane" id="pane-compare">
+          <div class="pane-toolbar">
+            <span>Side-by-side quality comparison across loaded structures (click any row to inspect)</span>
+            <button type="button" class="btn sm" id="exportCompareCsvBtn" disabled>Export CSV</button>
+          </div>
+          <div style="overflow:auto;flex:1;border:1px solid var(--line);border-radius:8px;background:#fff">
+            <table id="compareTable">
+              <thead><tr><th>PDB</th><th>Name</th><th>Quality</th><th>Res (Å)</th><th>R-free</th><th>Clash</th><th>Rama Out</th><th>Missing</th><th>Ligands</th></tr></thead>
+              <tbody><tr><td colspan="9" style="color:var(--muted)">Load 2 or more structures to compare side-by-side.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT VALIDATION REPORT RAIL (Always-on, modern icons) -->
+      <aside class="val-rail" id="valRail">
+        <div class="rail-head">
+          <span class="rail-title">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            Validation Report
+          </span>
+          <span style="font-size:10px;color:var(--muted)" id="wwpdbSourceTag">—</span>
+        </div>
+
+        <div class="rail-card">
+          <div class="rail-card-title">
+            <span class="rail-card-title-l">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              wwPDB Percentiles
+            </span>
+          </div>
+          <div class="p-row"><div class="p-head"><span>Clashscore</span><strong class="num" id="slClashVal">n/a</strong></div><div class="p-track"><div class="p-fill" id="slClashBar" style="width:0%"></div></div></div>
+          <div class="p-row"><div class="p-head"><span>Rama Outliers</span><strong class="num" id="slRamaVal">n/a</strong></div><div class="p-track"><div class="p-fill" id="slRamaBar" style="width:0%"></div></div></div>
+          <div class="p-row"><div class="p-head"><span>Sidechain (Rota)</span><strong class="num" id="slRotaVal">n/a</strong></div><div class="p-track"><div class="p-fill" id="slRotaBar" style="width:0%"></div></div></div>
+          <div class="p-row"><div class="p-head"><span>RSRZ Density</span><strong class="num" id="slRsrzVal">n/a</strong></div><div class="p-track"><div class="p-fill" id="slRsrzBar" style="width:0%"></div></div></div>
+        </div>
+
+        <div class="rail-card">
+          <div class="rail-card-title">
+            <span class="rail-card-title-l">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              Structural Findings
+            </span>
+          </div>
+          <ul class="notes-list" id="issuesList"><li>Load a PDB structure to inspect validation findings.</li></ul>
+        </div>
+
+        <div class="rail-card">
+          <div class="rail-card-title">
+            <span class="rail-card-title-l">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              Chains
+            </span>
+            <span style="font-size:10px;color:var(--muted)" id="chainsCountNote"></span>
+          </div>
+          <div style="overflow:auto;max-height:95px">
+            <table id="chainsTable"><thead><tr><th>Chain</th><th>Res</th><th>Atoms</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
+          </div>
+        </div>
+
+        <div class="rail-card" style="flex:1;min-height:110px">
+          <div class="rail-card-title">
+            <span class="rail-card-title-l">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              Ligands &amp; HETATMs
+            </span>
+            <span style="font-size:10px;color:var(--muted)" id="waterCountNote"></span>
+          </div>
+          <div style="overflow:auto;flex:1;min-height:0">
+            <table id="hetTable"><thead><tr><th>ID</th><th>Atoms</th><th>Mean B</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
+          </div>
+        </div>
+      </aside>
     </div>
-    <div class="row" style="margin-top:auto">
-      <button type="button" class="teal" id="commitBtn" style="flex:1" disabled>Commit to DockForge</button>
-    </div>
+
+    <footer class="footer">
+      <div class="status-line" id="statusLine">Ready</div>
+      <div class="footer-acts">
+        <button type="button" class="btn" id="cancelModalBtn">Cancel</button>
+        <button type="button" class="btn" id="commitAllBtn" style="display:none" disabled>Commit All</button>
+        <button type="button" class="btn primary" id="commitBtn" disabled>Commit to DockForge</button>
+      </div>
+    </footer>
   </section>
-</main>
+</div>
+
 <script>
 'use strict';
 const HDR = {'Content-Type':'application/json','X-Studio-Request':'review-project'};
+const MOLSTAR_CANDIDATE_JS = ["/vendor/molstar/molstar.js"];
+const MOLSTAR_CANDIDATE_CSS = ["/vendor/molstar/molstar.css"];
+
 const params = new URLSearchParams(location.search);
 const handoffId = params.get('handoff_id') || '';
 const epoch = Math.max(1, Number(params.get('epoch') || 1) || 1);
 const initialPdbId = (params.get('pdb_id') || '').toUpperCase();
-let currentRecord = null;
+
+let searchMode = 'pdb_id';
+let loadedRecords = new Map();
+let activePdbId = '';
+let molstarViewer = null;
+let molstarLoadPromise = null;
+let ramaPoints = [];
+let bfacPoints = [];
+let bfacGaps = [];
 
 const $ = id => document.getElementById(id);
-function setStatus(msg){ $('statusBox').textContent = msg; }
+function setStatus(msg){ $('statusLine').textContent = msg; }
+function fmtNum(v, digits=2, suffix=''){ return (v !== null && v !== undefined && Number.isFinite(Number(v))) ? `${Number(v).toFixed(digits)}${suffix}` : 'n/a'; }
+function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function sha256Hex(text){
   const enc = new TextEncoder().encode(text);
   return crypto.subtle.digest('SHA-256', enc).then(buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join(''));
 }
+function downloadBlob(content, filename, mime){
+  const blob = content instanceof Blob ? content : new Blob([content], {type: mime});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
 
-function renderValidation(val, filename){
-  $('kpiRes').textContent = val.resolution_a != null ? `${val.resolution_a.toFixed(2)} Å` : 'N/A';
-  $('kpiAtoms').textContent = String(val.atom_count ?? 0);
-  $('kpiChains').textContent = String(val.chain_count ?? 0);
-  $('kpiAlt').textContent = String(val.altloc_atoms ?? 0);
+/* ==================== CONSISTENT SCIENTIFIC QUALITY GRADING ==================== */
+function gradeMetric(val, goodMax, fairMax){
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'neutral';
+  const n = Number(val);
+  if (n <= goodMax) return 'good';
+  if (n <= fairMax) return 'fair';
+  return 'poor';
+}
+
+function evaluateStructureQuality(val){
+  if (!val || (val.atom_count ?? 0) === 0) return {tier:'poor', label:'Poor'};
+  const ww = val.wwpdb || {};
+  const res = val.resolution_a, rfree = ww.r_free, clash = ww.clashscore, rama = ww.rama_outliers_pct, miss = val.missing_residues_count ?? 0;
+
+  // Truly poor crystallographic quality thresholds
+  if ((res != null && res > 2.8) || (rfree != null && rfree > 0.27) || (clash != null && clash > 10.0) || (rama != null && rama > 1.5)){
+    return {tier:'poor', label:'Poor'};
+  }
+  // Caution / Fair thresholds (e.g., moderate clashscore, elevated R-free, or notable missing loops)
+  if ((res != null && res > 2.2) || (rfree != null && rfree > 0.24) || (clash != null && clash > 5.0) || (rama != null && rama > 0.5) || miss > 15){
+    return {tier:'fair', label:'Fair'};
+  }
+  return {tier:'good', label:'Good'};
+}
+
+function setKpiPill(pillId, valId, text, tier){
+  const pill = $(pillId);
+  pill.className = `kpi-pill ${tier}`;
+  const dot = pill.querySelector('.q-dot');
+  if (dot) dot.className = `q-dot ${tier}`;
+  $(valId).textContent = text;
+}
+
+function setQualityPill(el, tier, label){
+  el.className = `q-pill ${tier}`;
+  el.innerHTML = `<span class="q-dot ${tier}"></span>${escHtml(label)}`;
+}
+
+// Search mode switch
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    searchMode = btn.dataset.mode;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('is-active', b === btn));
+    if (searchMode === 'pdb_id'){
+      $('searchInput').placeholder = 'e.g. 3W32 or 3W32, 4JX9';
+      $('searchActionBtn').textContent = 'Fetch';
+    } else if (searchMode === 'uniprot'){
+      $('searchInput').placeholder = 'e.g. P00533';
+      $('searchActionBtn').textContent = 'Search';
+    } else {
+      $('searchInput').placeholder = 'e.g. EGFR kinase';
+      $('searchActionBtn').textContent = 'Search';
+    }
+  });
+});
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('is-active', b === btn));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('is-active', p.id === `pane-${target}`));
+    if (target === 'mol3d' && molstarViewer?.plugin?.canvas3d){
+      setTimeout(() => { try{ molstarViewer.plugin.canvas3d.handleResize(); }catch{} }, 40);
+    }
+    if (target === 'rama' && ramaPoints.length) drawRamaPlot(ramaPoints);
+    if (target === 'bfac' && bfacPoints.length) drawBfacPlot(bfacPoints, bfacGaps);
+  });
+});
+
+// Cancel button closes modal
+$('cancelModalBtn').addEventListener('click', () => {
+  if (window.parent && window.parent !== window){
+    try{ window.parent.postMessage({type:'dockforge_strucora_close'}, window.location.origin); }catch{}
+  } else {
+    window.close();
+  }
+});
+
+function setPercentileBar(valId, barId, rawVal, pctAbs, digits=1, suffix=''){
+  const elVal = $(valId), elBar = $(barId);
+  if (rawVal === null || rawVal === undefined){
+    elVal.textContent = 'n/a';
+    elBar.style.width = '0%';
+    elBar.className = 'p-fill';
+    return;
+  }
+  const pct = (pctAbs !== null && pctAbs !== undefined) ? Math.max(0, Math.min(100, Number(pctAbs))) : null;
+  elVal.textContent = pct !== null
+    ? `${Number(rawVal).toFixed(digits)}${suffix} (${Math.round(pct)}%ile)`
+    : `${Number(rawVal).toFixed(digits)}${suffix}`;
+  elBar.style.width = pct !== null ? `${Math.max(4, pct)}%` : '0%';
+  elBar.className = 'p-fill ' + (pct === null ? '' : (pct >= 65 ? 'good' : (pct >= 30 ? 'fair' : 'poor')));
+}
+
+/* ==================== NATIVE-REALM MOL* LOADER ==================== */
+function _injectCssOnce(href){
+  if (!href || document.querySelector(`link[href="${href}"]`)) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.appendChild(link);
+}
+
+function _loadScriptAsync(src){
+  return new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve(Boolean(window.molstar && window.molstar.Viewer));
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureIframeMolstar(){
+  if (window.molstar && window.molstar.Viewer) return window.molstar;
+  if (molstarLoadPromise) return molstarLoadPromise;
+
+  molstarLoadPromise = (async () => {
+    const cssList = [...(MOLSTAR_CANDIDATE_CSS || [])];
+    const jsList = [...(MOLSTAR_CANDIDATE_JS || [])];
+
+    try{
+      if (window.parent && window.parent !== window){
+        window.parent.document.querySelectorAll('link[rel="stylesheet"]').forEach(l => {
+          const href = l.getAttribute('href') || '';
+          if (/molstar/i.test(href) && !cssList.includes(href)) cssList.unshift(href);
+        });
+        window.parent.document.querySelectorAll('script[src]').forEach(s => {
+          const src = s.getAttribute('src') || '';
+          if (/molstar/i.test(src) && !jsList.includes(src)) jsList.unshift(src);
+        });
+      }
+    }catch{}
+
+    for (const cssUrl of cssList){
+      _injectCssOnce(cssUrl);
+    }
+
+    for (const jsUrl of jsList){
+      if (!jsUrl) continue;
+      const ok = await _loadScriptAsync(jsUrl);
+      if (ok && window.molstar && window.molstar.Viewer) return window.molstar;
+    }
+    return null;
+  })();
+
+  const res = await molstarLoadPromise;
+  if (!res) molstarLoadPromise = null;
+  return res;
+}
+
+async function renderMolstar3D(pdbText){
+  const host = $('molstarHost'), empty = $('molstarEmpty'), overlay = $('molOverlayBar');
+  if (empty){
+    empty.style.display = 'flex';
+    empty.innerHTML = '<strong style="color:var(--ink)">Loading interactive 3D Mol* viewer…</strong>';
+  }
+  const ms = await ensureIframeMolstar();
+  if (!ms){
+    if (empty){
+      empty.style.display = 'flex';
+      empty.innerHTML = '<strong style="color:var(--ink)">3D preview unavailable in this modal</strong><span>Structure will render in DockForge\'s main 3D viewer once committed.</span>';
+    }
+    if (overlay) overlay.style.display = 'none';
+    return;
+  }
+  try{
+    if (empty) empty.style.display = 'none';
+    if (!molstarViewer){
+      molstarViewer = await ms.Viewer.create(host, {
+        layoutIsExpanded: false,
+        layoutShowControls: false,
+        layoutShowRemoteState: false,
+        layoutShowSequence: false,
+        layoutShowLog: false,
+        layoutShowLeftPanel: false,
+        viewportShowExpand: false,
+        viewportShowSelectionMode: false,
+        viewportShowAnimation: false,
+      });
+      if (typeof ResizeObserver !== 'undefined'){
+        new ResizeObserver(() => { try{ molstarViewer?.plugin?.canvas3d?.handleResize(); }catch{} }).observe(host);
+      }
+    } else if (molstarViewer.plugin && molstarViewer.plugin.clear){
+      await molstarViewer.plugin.clear();
+    }
+    await molstarViewer.loadStructureFromData(pdbText, 'pdb');
+    if (overlay) overlay.style.display = 'flex';
+    setTimeout(() => { try{ molstarViewer?.plugin?.canvas3d?.handleResize(); }catch{} }, 60);
+  } catch (err){
+    if (empty){ empty.style.display = 'flex'; empty.textContent = `3D preview error: ${err?.message || err}`; }
+  }
+}
+
+$('molResetCamBtn').addEventListener('click', () => {
+  try{ molstarViewer?.plugin?.canvas3d?.requestCameraReset?.(); }catch{}
+});
+
+/* ==================== POLISHED PUBLICATION RAMACHANDRAN PLOT ==================== */
+function drawRamaPlot(points){
+  const canvas = $('ramaCanvas');
+  if (!canvas) return;
+  const dpr = 2, cssW = 400, cssH = 410;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const padL = 46, padR = 16, padT = 40, padB = 40;
+  const pw = cssW - padL - padR, ph = cssH - padT - padB;
+  const toX = phi => padL + ((phi + 180) / 360) * pw;
+  const toY = psi => padT + ((180 - psi) / 360) * ph;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 11.5px Inter, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(activePdbId ? `${activePdbId} · Ramachandran` : 'Ramachandran Plot', padL, 21);
+
+  const legItems = [['#16a34a','Favored'], ['#d97706','Allowed'], ['#dc2626','Outlier']];
+  let lx = cssW - padR;
+  ctx.font = '10px Inter, sans-serif';
+  for (let i = legItems.length - 1; i >= 0; i--){
+    const [col, txt] = legItems[i];
+    const tw = ctx.measureText(txt).width;
+    lx -= tw;
+    ctx.fillStyle = '#475569'; ctx.textAlign = 'left'; ctx.fillText(txt, lx, 21);
+    lx -= 10;
+    ctx.beginPath(); ctx.arc(lx + 3, 17.5, 3, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+    lx -= 9;
+  }
+
+  const fillBox = (p1, p2, s1, s2) => {
+    const x = toX(p1), y = toY(s2);
+    ctx.fillRect(x, y, toX(p2) - x, toY(s1) - y);
+  };
+  ctx.fillStyle = 'rgba(217, 119, 6, 0.08)';
+  fillBox(-180, -30, 70, 180); fillBox(-180, -30, -180, -120); fillBox(-155, -25, -85, 65); fillBox(25, 115, -25, 105);
+
+  ctx.fillStyle = 'rgba(22, 163, 74, 0.14)';
+  fillBox(-165, -45, 100, 180); fillBox(-165, -45, -180, -155); fillBox(-110, -40, -65, 15); fillBox(40, 85, 5, 75);
+
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.8;
+  for (const deg of [-120, -60, 60, 120]){
+    ctx.beginPath(); ctx.moveTo(toX(deg), padT); ctx.lineTo(toX(deg), padT + ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL, toY(deg)); ctx.lineTo(padL + pw, toY(deg)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
+  ctx.strokeRect(padL, padT, pw, ph);
+  ctx.beginPath();
+  ctx.moveTo(toX(0), padT); ctx.lineTo(toX(0), padT + ph);
+  ctx.moveTo(padL, toY(0)); ctx.lineTo(padL + pw, toY(0));
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(21, 128, 61, 0.65)';
+  ctx.font = '600 9.5px Inter, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('β', toX(-160), toY(164));
+  ctx.fillText('αR', toX(-106), toY(-50));
+  ctx.fillText('αL', toX(44), toY(62));
+
+  ctx.fillStyle = '#475569'; ctx.font = '10px Inter, sans-serif';
+  for (const t of [-180, -90, 0, 90, 180]){
+    ctx.textAlign = 'center'; ctx.fillText(String(t), toX(t), padT + ph + 14);
+    ctx.textAlign = 'right'; ctx.fillText(String(t), padL - 6, toY(t) + 3);
+  }
+  ctx.font = 'bold 10.5px Inter, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('φ (degrees)', padL + pw / 2, cssH - 8);
+  ctx.save(); ctx.translate(13, padT + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('ψ (degrees)', 0, 0); ctx.restore();
+
+  const order = {favored: 0, allowed: 1, outlier: 2};
+  const outliers = [];
+  for (const pt of [...points].sort((a, b) => (order[a.region] || 0) - (order[b.region] || 0))){
+    const x = toX(pt.phi), y = toY(pt.psi);
+    ctx.beginPath();
+    ctx.arc(x, y, pt.region === 'outlier' ? 3.8 : 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = pt.region === 'favored' ? '#16a34a' : (pt.region === 'allowed' ? '#d97706' : '#dc2626');
+    ctx.fill();
+    if (pt.region === 'outlier'){
+      ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 0.9; ctx.stroke();
+      outliers.push({pt, x, y});
+    }
+  }
+
+  if (outliers.length > 0 && outliers.length <= 8){
+    ctx.font = '600 9px Inter, sans-serif';
+    ctx.fillStyle = '#991b1b';
+    for (const {pt, x, y} of outliers){
+      const lbl = `${pt.resname}${pt.resnum}`;
+      const alignRight = x > padL + pw - 52;
+      ctx.textAlign = alignRight ? 'right' : 'left';
+      ctx.fillText(lbl, alignRight ? x - 6 : x + 6, y + 3);
+    }
+  }
+}
+
+function buildRamaSvg(points, titleText){
+  const W = 440, H = 440, pad = 48, pw = W - pad * 2, ph = H - pad * 2;
+  const toX = phi => (pad + ((phi + 180) / 360) * pw).toFixed(1);
+  const toY = psi => (pad + ((180 - psi) / 360) * ph).toFixed(1);
+  const box = (p1, p2, s1, s2, fill) => `<rect x="${toX(p1)}" y="${toY(s2)}" width="${(Number(toX(p2))-Number(toX(p1))).toFixed(1)}" height="${(Number(toY(s1))-Number(toY(s2))).toFixed(1)}" fill="${fill}"/>`;
+  let dots = '';
+  for (const pt of points){
+    const col = pt.region === 'favored' ? '#16a34a' : (pt.region === 'allowed' ? '#d97706' : '#dc2626');
+    dots += `<circle cx="${toX(pt.phi)}" cy="${toY(pt.psi)}" r="${pt.region === 'outlier' ? 3.8 : 2.3}" fill="${col}"><title>${pt.chain}:${pt.resname}:${pt.resnum} (${pt.phi}, ${pt.psi})</title></circle>`;
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="font-family:Inter,Arial,sans-serif;background:#fff"><rect width="${W}" height="${H}" fill="#fff"/><text x="${W/2}" y="24" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">${escHtml(titleText)}</text>${box(-180,-30,70,180,'rgba(217,119,6,0.08)')}${box(-155,-25,-85,65,'rgba(217,119,6,0.08)')}${box(25,115,-25,105,'rgba(217,119,6,0.08)')}${box(-165,-45,100,180,'rgba(22,163,74,0.14)')}${box(-165,-45,-180,-155,'rgba(22,163,74,0.14)')}${box(-110,-40,-65,15,'rgba(22,163,74,0.14)')}${box(40,85,5,75,'rgba(22,163,74,0.14)')}<rect x="${pad}" y="${pad}" width="${pw}" height="${ph}" fill="none" stroke="#94a3b8"/><line x1="${toX(0)}" y1="${pad}" x2="${toX(0)}" y2="${pad+ph}" stroke="#94a3b8"/><line x1="${pad}" y1="${toY(0)}" x2="${pad+pw}" y2="${toY(0)}" stroke="#94a3b8"/>${dots}<text x="${W/2}" y="${H-10}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">φ (degrees)</text><text x="14" y="${H/2}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569" transform="rotate(-90 14 ${H/2})">ψ (degrees)</text></svg>`;
+}
+
+$('ramaCanvas').addEventListener('mousemove', ev => {
+  if (!ramaPoints.length) return;
+  const rect = ev.target.getBoundingClientRect();
+  const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+  const sx = rect.width / 400, sy = rect.height / 410;
+  const padL = 46 * sx, padR = 16 * sx, padT = 40 * sy, padB = 40 * sy;
+  const pw = rect.width - padL - padR, ph = rect.height - padT - padB;
+  let best = null, bestD = 12;
+  for (const pt of ramaPoints){
+    const d = Math.hypot(mx - (padL + ((pt.phi + 180) / 360) * pw), my - (padT + ((180 - pt.psi) / 360) * ph));
+    if (d < bestD){ bestD = d; best = pt; }
+  }
+  $('ramaHover').textContent = best
+    ? `${best.chain}:${best.resname}:${best.resnum}  ·  φ = ${best.phi}°, ψ = ${best.psi}°  (${best.region})`
+    : 'Hover over any point to inspect residue (φ, ψ).';
+});
+
+/* ==================== HIGH-DPI B-FACTOR PROFILE (NO LABEL COLLISION) ==================== */
+function drawBfacPlot(points, gaps){
+  const canvas = $('bfacCanvas');
+  if (!canvas || !points.length) return;
+  const dpr = 2, cssW = 760, cssH = 330;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const padL = 50, padR = 18, padT = 30, padB = 38;
+  const pw = cssW - padL - padR, ph = cssH - padT - padB;
+  const maxB = Math.max(40, ...points.map(p => p.bfactor)) * 1.1;
+  const meanB = points.reduce((s, p) => s + p.bfactor, 0) / points.length;
+  const toX = idx => padL + (idx / Math.max(1, points.length - 1)) * pw;
+  const toY = b => padT + ph - (b / maxB) * ph;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Header strip with title & Mean B badge (never collides with curve!)
+  ctx.fillStyle = '#0f172a'; ctx.font = 'bold 11.5px Inter, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(activePdbId ? `${activePdbId} · Per-Residue Mean B-Factor` : 'Per-Residue B-Factor', padL, 19);
+
+  const badgeTxt = `Mean: ${meanB.toFixed(1)} Å²`;
+  ctx.font = '600 10.5px Inter, sans-serif';
+  const bw = ctx.measureText(badgeTxt).width + 14;
+  const bx = cssW - padR - bw;
+  ctx.fillStyle = '#fdf6ec'; ctx.strokeStyle = 'rgba(152,96,33,0.35)'; ctx.lineWidth = 1;
+  ctx.fillRect(bx, 6, bw, 18); ctx.strokeRect(bx, 6, bw, 18);
+  ctx.fillStyle = '#986021'; ctx.textAlign = 'center';
+  ctx.fillText(badgeTxt, bx + bw / 2, 18.5);
+
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.8; ctx.fillStyle = '#64748b'; ctx.font = '10px Inter, sans-serif'; ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++){
+    const val = (maxB * i) / 4, y = toY(val);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    ctx.fillText(val.toFixed(0), padL - 7, y + 3);
+  }
+
+  if (gaps && gaps.length){
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.13)';
+    for (const g of gaps){
+      const idx = points.findIndex(p => p.chain === g.chain && p.resnum >= g.start);
+      const gx = idx >= 0 ? toX(idx) : padL + pw - 6;
+      ctx.fillRect(gx - 3, padT, 6, ph);
+    }
+  }
+
+  // Mean dashed reference line
+  ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(152, 96, 33, 0.65)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(padL, toY(meanB)); ctx.lineTo(padL + pw, toY(meanB)); ctx.stroke(); ctx.restore();
+
+  const palette = ['#0f766e', '#2563eb', '#9333ea', '#b45309', '#be123c'];
+  [...new Set(points.map(p => p.chain))].forEach((ch, ci) => {
+    ctx.strokeStyle = palette[ci % palette.length]; ctx.lineWidth = 1.7; ctx.beginPath();
+    let started = false;
+    points.forEach((pt, idx) => {
+      if (pt.chain !== ch) return;
+      const x = toX(idx), y = toY(pt.bfactor);
+      if (!started){ ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+    });
+    ctx.stroke();
+  });
+
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(padL, padT, pw, ph);
+  ctx.fillStyle = '#475569'; ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Residue Index (Chain Order)', padL + pw / 2, cssH - 10);
+  ctx.save(); ctx.translate(14, padT + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Mean B-Factor (Å²)', 0, 0); ctx.restore();
+}
+
+function buildBfacSvg(points, titleText){
+  const W = 720, H = 310, padL = 50, padR = 20, padT = 30, padB = 38;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const maxB = Math.max(40, ...points.map(p => p.bfactor)) * 1.1;
+  const poly = points.map((p, i) => `${(padL + (i / Math.max(1, points.length - 1)) * pw).toFixed(1)},${(padT + ph - (p.bfactor / maxB) * ph).toFixed(1)}`).join(' ');
+  return `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="font-family:Inter,Arial,sans-serif;background:#fff"><rect width="${W}" height="${H}" fill="#fff"/><text x="${W/2}" y="20" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">${escHtml(titleText)}</text><rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" fill="none" stroke="#94a3b8"/><polyline fill="none" stroke="#0f766e" stroke-width="1.8" points="${poly}"/><text x="${padL+pw/2}" y="${H-10}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">Residue Index</text><text x="16" y="${padT+ph/2}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569" transform="rotate(-90 16 ${padT+ph/2})">Mean B-Factor (Å²)</text></svg>`;
+}
+
+$('bfacCanvas').addEventListener('mousemove', ev => {
+  if (!bfacPoints.length) return;
+  const rect = ev.target.getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  const padL = 50 * (rect.width / 760), padR = 18 * (rect.width / 760);
+  const idx = Math.round(Math.max(0, Math.min(1, (mx - padL) / Math.max(1, rect.width - padL - padR))) * (bfacPoints.length - 1));
+  const pt = bfacPoints[idx];
+  if (pt) $('bfacHover').textContent = `${pt.chain}:${pt.resname}:${pt.resnum}  ·  Mean B-factor: ${pt.bfactor.toFixed(2)} Å²`;
+});
+
+/* ==================== QUEUE, COMPARE & RECORD SELECTION ==================== */
+function renderQueueAndCompare(){
+  const list = [...loadedRecords.values()];
+  $('queueCountPill').textContent = String(list.length);
+  $('compareTabCount').textContent = String(list.length);
+  $('queueWrap').style.display = list.length ? 'flex' : 'none';
+  $('sbHint').style.display = (list.length || $('searchResultsWrap').style.display === 'flex') ? 'none' : 'block';
+
+  $('queueChips').innerHTML = list.map(rec => {
+    const v = rec.validation || {}, q = evaluateStructureQuality(v);
+    return `<span class="q-chip ${rec.pdb_id === activePdbId ? 'is-active' : ''}" data-pid="${escHtml(rec.pdb_id)}" title="${escHtml(v.actual_name || rec.pdb_id)} (${q.label})">
+      <span class="q-dot ${q.tier}"></span>
+      <span>${escHtml(rec.pdb_id)}</span>
+      <button type="button" class="q-rm" data-rm="${escHtml(rec.pdb_id)}" aria-label="Remove">×</button>
+    </span>`;
+  }).join('');
+
+  $('queueChips').querySelectorAll('.q-chip').forEach(chip => {
+    chip.addEventListener('click', ev => {
+      const rm = ev.target?.dataset?.rm;
+      if (rm){
+        loadedRecords.delete(rm);
+        if (activePdbId === rm){
+          activePdbId = loadedRecords.keys().next().value || '';
+          if (activePdbId) selectActiveRecord(activePdbId);
+        }
+        renderQueueAndCompare();
+        return;
+      }
+      selectActiveRecord(chip.dataset.pid);
+    });
+  });
+
+  const allBtn = $('commitAllBtn');
+  if (list.length > 1 && handoffId){
+    allBtn.style.display = 'inline-flex';
+    allBtn.disabled = false;
+    allBtn.textContent = `Commit All (${list.length})`;
+  } else {
+    allBtn.style.display = 'none';
+    allBtn.disabled = true;
+  }
+
+  const tbody = $('compareTable').querySelector('tbody');
+  $('exportCompareCsvBtn').disabled = list.length === 0;
+  if (!list.length){
+    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted)">Load 2 or more structures to compare side-by-side.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(rec => {
+    const v = rec.validation || {}, ww = v.wwpdb || {}, q = evaluateStructureQuality(v);
+    const fullName = v.actual_name || v.title || '—';
+    return `<tr style="cursor:pointer;${rec.pdb_id === activePdbId ? 'background:#fdf6ec' : ''}" data-cmp-pid="${escHtml(rec.pdb_id)}">
+      <td><strong>${escHtml(rec.pdb_id)}</strong></td>
+      <td><div class="cmp-name" title="${escHtml(fullName)}">${escHtml(fullName)}</div></td>
+      <td><span class="q-pill ${q.tier}"><span class="q-dot ${q.tier}"></span>${q.label}</span></td>
+      <td class="num">${v.resolution_a != null ? Number(v.resolution_a).toFixed(2) : 'n/a'}</td>
+      <td class="num">${ww.r_free != null ? Number(ww.r_free).toFixed(3) : 'n/a'}</td>
+      <td class="num">${ww.clashscore != null ? Number(ww.clashscore).toFixed(1) : 'n/a'}</td>
+      <td class="num">${ww.rama_outliers_pct != null ? Number(ww.rama_outliers_pct).toFixed(2) + '%' : 'n/a'}</td>
+      <td class="num">${v.missing_residues_count ?? 0}</td>
+      <td>${escHtml((v.ligands || []).slice(0, 3).join(', ') || '—')}</td>
+    </tr>`;
+  }).join('');
+  tbody.querySelectorAll('tr[data-cmp-pid]').forEach(tr => tr.addEventListener('click', () => selectActiveRecord(tr.dataset.cmpPid)));
+}
+
+async function selectActiveRecord(pdbId){
+  const rec = loadedRecords.get(pdbId);
+  if (!rec) return;
+  activePdbId = pdbId;
+  const val = rec.validation || {}, ww = val.wwpdb || {}, rama = val.ramachandran || {}, bfac = val.bfactor_profile || {};
+  const q = evaluateStructureQuality(val);
+
+  $('entryPdbId').textContent = val.pdb_id || pdbId;
+  const fullName = val.actual_name || val.title || 'Unnamed Structure';
+  $('entryActualName').textContent = fullName;
+  $('entryActualName').title = fullName;
+  const meta = [
+    val.experiment,
+    val.organism,
+    (val.ligands && val.ligands.length) ? `Ligands: ${val.ligands.slice(0, 5).join(', ')}` : '',
+  ].filter(Boolean);
+  $('entryMetaSub').textContent = meta.join(' · ') || 'RCSB PDB Entry';
+
+  const topQ = $('qualityPill');
+  topQ.style.display = 'inline-flex';
+  setQualityPill(topQ, q.tier, q.label);
+
+  $('topKpiStrip').style.display = 'flex';
+  setKpiPill('pillRes', 'kpiRes', val.resolution_a != null ? `${Number(val.resolution_a).toFixed(2)} Å` : 'n/a', gradeMetric(val.resolution_a, 2.0, 2.6));
+  const rfreeEl = $('pillRfree');
+  setKpiPill('pillRfree', 'kpiRfree', ww.r_free != null ? `${Number(ww.r_free).toFixed(3)}` : 'n/a', gradeMetric(ww.r_free, 0.23, 0.25));
+  if (rfreeEl) rfreeEl.title = ww.r_free_dcc != null ? `Deposited R-free: ${Number(ww.r_free).toFixed(3)} · wwPDB DCC R-free: ${Number(ww.r_free_dcc).toFixed(3)}` : '';
+  setKpiPill('pillAlt', 'kpiAlt', String(val.altloc_atoms ?? 0), gradeMetric(val.altloc_atoms ?? 0, 0, 40));
+  setKpiPill('pillMissing', 'kpiMissing', String(val.missing_residues_count ?? 0), gradeMetric(val.missing_residues_count ?? 0, 0, 15));
+  setKpiPill('pillBfac', 'kpiBfac', bfac.mean != null ? `${Number(bfac.mean).toFixed(1)} Å²` : 'n/a', gradeMetric(bfac.mean, 30, 50));
+
   $('shaBox').textContent = `SHA-256: ${val.sha256 || '—'}`;
-  const badge = $('dispBadge');
-  badge.textContent = val.disposition || 'WARN';
-  badge.className = `badge ${val.disposition || 'WARN'}`;
+  $('outNameInput').value = rec.filename || `${pdbId}.pdb`;
+  $('wwpdbSourceTag').textContent = ww.source === 'wwpdb_xml' ? 'wwPDB XML' : 'Header';
+
+  setPercentileBar('slClashVal', 'slClashBar', ww.clashscore, ww.clash_pct_abs, 1, '');
+  setPercentileBar('slRamaVal', 'slRamaBar', ww.rama_outliers_pct, ww.rama_pct_abs, 2, '%');
+  setPercentileBar('slRotaVal', 'slRotaBar', ww.rota_outliers_pct, ww.rota_pct_abs, 2, '%');
+  setPercentileBar('slRsrzVal', 'slRsrzBar', ww.rsrz_outliers_pct, ww.rsrz_pct_abs, 2, '%');
 
   const chains = val.chains || [];
+  $('chainsCountNote').textContent = `${chains.length} chain${chains.length === 1 ? '' : 's'}`;
   $('chainsTable').querySelector('tbody').innerHTML = chains.length
-    ? chains.map(c => `<tr><td>${c.chain}</td><td>${c.residues}</td><td>${c.atoms}</td></tr>`).join('')
-    : '<tr><td colspan="3">No ATOM chains detected.</td></tr>';
-
-  const hets = val.hetatms || [];
-  $('hetTable').querySelector('tbody').innerHTML = hets.length
-    ? hets.slice(0,25).map(h => `<tr><td>${h.id}</td><td>${h.atoms}</td><td>${h.mean_bfactor}</td></tr>`).join('')
+    ? chains.map(c => `<tr><td>${c.chain}</td><td class="num">${c.residues}</td><td class="num">${c.atoms}</td></tr>`).join('')
     : '<tr><td colspan="3">None</td></tr>';
 
+  const nonWaterHets = (val.hetatms || []).filter(h => !['HOH','WAT','DOD'].includes(h.resname));
+  $('waterCountNote').textContent = val.waters ? `${val.waters} HOH` : '';
+  $('hetTable').querySelector('tbody').innerHTML = nonWaterHets.length
+    ? nonWaterHets.slice(0, 30).map(h => {
+        const tag = h.role === 'ligand' ? '<span style="font-size:9.5px;color:#0f766e;font-weight:600;margin-left:4px">LIG</span>' : (h.role === 'metal' ? '<span style="font-size:9.5px;color:#7c3aed;font-weight:600;margin-left:4px">ION</span>' : '<span style="font-size:9.5px;color:#94a3b8;margin-left:4px">BUF</span>');
+        return `<tr><td>${escHtml(h.id)}${tag}</td><td class="num">${h.atoms}</td><td class="num">${h.mean_bfactor}</td></tr>`;
+      }).join('')
+    : '<tr><td colspan="3" style="color:var(--muted)">No non-water HETATMs</td></tr>';
+
+  const gaps = val.missing_gaps || [];
+  $('missingBadgeCount').textContent = gaps.length ? `(${val.missing_residues_count || 0})` : '';
+  $('missingSummaryText').textContent = gaps.length
+    ? `${val.missing_residues_count} missing residues across ${gaps.length} gap(s) · consider PDBFixer repair before docking`
+    : 'No missing residues or missing heavy atoms reported in PDB header';
+  $('missingGapsTable').querySelector('tbody').innerHTML = gaps.length
+    ? gaps.map(g => `<tr><td>${g.chain}</td><td>${g.start_res} – ${g.end_res}</td><td class="num">${g.count}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="color:var(--muted)">No REMARK 465 missing residues.</td></tr>';
+
+  const matoms = val.missing_atoms || [];
+  $('missingAtomsTable').querySelector('tbody').innerHTML = matoms.length
+    ? matoms.slice(0, 40).map(m => `<tr><td>${m.chain}</td><td>${m.resname} ${m.resnum}</td><td>${(m.atoms || []).join(', ')}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="color:var(--muted)">No REMARK 470 missing heavy atoms.</td></tr>';
+
+  ramaPoints = rama.points || [];
+  $('ramaTotal').textContent = String(rama.total ?? 0);
+  $('ramaFav').textContent = rama.favored_pct != null ? `${rama.favored} (${rama.favored_pct}%)` : 'n/a';
+  $('ramaAllow').textContent = rama.allowed_pct != null ? `${rama.allowed} (${rama.allowed_pct}%)` : 'n/a';
+  $('ramaOut').textContent = rama.outlier_pct != null ? `${rama.outliers} (${rama.outlier_pct}%)` : 'n/a';
+  const outList = rama.outliers_list || [];
+  $('ramaOutliersTable').querySelector('tbody').innerHTML = outList.length
+    ? outList.map(o => `<tr><td>${o.chain}:${o.resname}:${o.resnum}</td><td class="num">${o.phi}</td><td class="num">${o.psi}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="color:var(--muted)">No Ramachandran outliers</td></tr>';
+  const rsl = $('ramaSourceLabel'); if (rsl) rsl.textContent = rama.source === 'wwpdb_molprobity' ? 'Backbone (φ, ψ) stereochemistry · wwPDB MolProbity classifications' : 'Backbone (φ, ψ) stereochemistry · geometric approximation (no wwPDB XML)';
+  drawRamaPlot(ramaPoints);
+
+  bfacPoints = bfac.profile || [];
+  bfacGaps = gaps;
+  $('bfMin').textContent = bfac.min != null ? `${bfac.min} Å²` : 'n/a';
+  $('bfMed').textContent = bfac.median != null ? `${bfac.median} Å²` : 'n/a';
+  $('bfMean').textContent = bfac.mean != null ? `${bfac.mean} Å²` : 'n/a';
+  $('bfMax').textContent = bfac.max != null ? `${bfac.max} Å²` : 'n/a';
+  if (bfacPoints.length) drawBfacPlot(bfacPoints, bfacGaps);
+
   const issues = [...(val.issues || [])];
-  if (val.missing_header_notes && val.missing_header_notes.length){
-    issues.push(...val.missing_header_notes.slice(0,4));
-  }
-  $('issuesList').innerHTML = issues.length ? issues.map(i => `<li>${i}</li>`).join('') : '<li>No structural warnings detected.</li>';
-  if (filename) $('outNameInput').value = filename;
-  $('commitBtn').disabled = !handoffId || (val.atom_count ?? 0) === 0;
+  $('issuesList').innerHTML = issues.length ? issues.map(i => `<li>${escHtml(i)}</li>`).join('') : '<li style="color:var(--good)">No structural warnings detected.</li>';
+
+  const hasData = (val.atom_count ?? 0) > 0;
+  $('commitBtn').disabled = !handoffId || !hasData;
+  $('commitBtn').textContent = `Commit ${pdbId} to DockForge`;
   $('exportJsonBtn').disabled = false;
-  $('printReportBtn').disabled = false;
+  $('exportReportBtn').disabled = false;
+  $('downloadPdbBtn').disabled = !rec.pdb_text;
+  $('downloadApoCclBtn').disabled = !rec.pdb_text;
+  $('exportRamaPngBtn').disabled = ramaPoints.length === 0;
+  $('exportRamaSvgBtn').disabled = ramaPoints.length === 0;
+  $('exportRamaCsvBtn').disabled = ramaPoints.length === 0;
+  $('exportBfacPngBtn').disabled = bfacPoints.length === 0;
+  $('exportBfacSvgBtn').disabled = bfacPoints.length === 0;
+  $('exportBfacCsvBtn').disabled = bfacPoints.length === 0;
+  $('exportMissingCsvBtn').disabled = false;
+
+  renderQueueAndCompare();
+  const ramaSrc = rama.source === 'wwpdb_molprobity' ? 'wwPDB MolProbity' : 'geometric approx.';
+  setStatus(`${pdbId} loaded · ${val.chain_count} chain(s) · ${val.atom_count} ATOM records · Rama: ${ramaSrc}`);
+  await renderMolstar3D(rec.pdb_text || '');
 }
 
-async function fetchRcsb(){
-  const code = ($('pdbIdInput').value || '').trim().toUpperCase();
-  if (!code) return setStatus('Enter a 4-character PDB ID.');
-  setStatus(`Fetching ${code} from RCSB PDB…`);
-  const res = await fetch(`/api/v1/receptor/strucora/fetch/${encodeURIComponent(code)}`, {headers:{'X-Studio-Request':'review-project'}});
+async function fetchPdbIds(ids){
+  const clean = ids.map(s => s.trim().toUpperCase()).filter(s => /^[0-9][A-Z0-9]{3}$/.test(s));
+  if (!clean.length) return setStatus('Enter valid 4-character PDB ID(s), e.g., 3W32 or 3W32, 4JX9.');
+  let lastOk = '';
+  for (let i = 0; i < clean.length; i++){
+    const code = clean[i];
+    setStatus(`Fetching ${code} (${i + 1}/${clean.length}) from RCSB…`);
+    const res = await fetch(`/api/v1/receptor/strucora/fetch/${encodeURIComponent(code)}`, {headers:{'X-Studio-Request':'review-project'}});
+    const data = await res.json().catch(()=>({}));
+    if (!res.ok){ setStatus(`Failed ${code}: ${data.detail || res.status}`); continue; }
+    loadedRecords.set(code, data);
+    lastOk = code;
+  }
+  if (lastOk) await selectActiveRecord(lastOk);
+}
+
+async function runSearchOrFetch(){
+  const raw = ($('searchInput').value || '').trim();
+  if (!raw) return setStatus('Enter a PDB ID, UniProt ID, or protein name.');
+  if (searchMode === 'pdb_id'){
+    await fetchPdbIds(raw.split(/[\s,;]+/).filter(Boolean));
+    return;
+  }
+  setStatus(`Searching RCSB (${searchMode}) for "${raw}"…`);
+  const res = await fetch(`/api/v1/receptor/strucora/search?mode=${encodeURIComponent(searchMode)}&q=${encodeURIComponent(raw)}&limit=15`, {
+    headers: {'X-Studio-Request':'review-project'},
+  });
   const data = await res.json().catch(()=>({}));
-  if (!res.ok) return setStatus(data.detail || `Fetch failed (${res.status})`);
-  currentRecord = data;
-  $('pdbPreview').value = data.pdb_text || '';
-  renderValidation(data.validation || {}, data.filename || `${code.toLowerCase()}_strucora.pdb`);
-  setStatus(`Loaded ${code} (${data.validation?.disposition || 'OK'}). Ready to commit.`);
+  if (!res.ok) return setStatus(data.detail || `Search failed (${res.status})`);
+  const hits = data.results || [];
+  const wrap = $('searchResultsWrap'), list = $('searchResultsList');
+  wrap.style.display = 'flex';
+  $('sbHint').style.display = 'none';
+  $('searchResultsHead').textContent = `${hits.length} Results`;
+  if (!hits.length){
+    list.innerHTML = '<div style="font-size:12px;color:var(--muted)">No matching PDB entries found.</div>';
+    $('fetchSelectedHitsBtn').disabled = true;
+    return setStatus('No matching PDB entries found.');
+  }
+  list.innerHTML = hits.map(h => {
+    const resTier = gradeMetric(h.resolution_a, 2.0, 2.6);
+    const resLbl = h.resolution_a != null ? `${h.resolution_a} Å` : 'N/A';
+    return `<div class="hit">
+      <div class="hit-top">
+        <label class="hit-id">
+          <input type="checkbox" class="hit-chk" value="${escHtml(h.pdb_id)}">
+          <span>${escHtml(h.pdb_id)}</span>
+          <span class="q-pill ${resTier} num" style="padding:1px 6px"><span class="q-dot ${resTier}"></span>${resLbl}</span>
+        </label>
+        <button type="button" class="btn sm hit-load-btn" data-pid="${escHtml(h.pdb_id)}">Load</button>
+      </div>
+      <div class="hit-title" title="${escHtml(h.title || h.protein_name || '')}">${escHtml(h.title || h.protein_name || '—')}</div>
+      <div class="hit-meta">${escHtml([h.r_free != null ? 'R-free ' + h.r_free : '', h.ligands?.length ? 'Lig: ' + h.ligands.slice(0,3).join(', ') : '', h.organism].filter(Boolean).join(' · '))}</div>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.hit-load-btn').forEach(b => b.addEventListener('click', () => fetchPdbIds([b.dataset.pid])));
+  const syncSel = () => {
+    const n = list.querySelectorAll('.hit-chk:checked').length;
+    $('fetchSelectedHitsBtn').disabled = n === 0;
+    $('fetchSelectedHitsBtn').textContent = n ? `Load (${n})` : 'Load Selected';
+  };
+  list.querySelectorAll('.hit-chk').forEach(c => c.addEventListener('change', syncSel));
+  syncSel();
+  setStatus(`Found ${hits.length} RCSB structures for "${raw}".`);
 }
 
-async function commitToDockForge(){
-  if (!currentRecord || !handoffId) return;
-  const pdbText = $('pdbPreview').value || currentRecord.pdb_text || '';
-  const digest = await sha256Hex(pdbText);
+$('fetchSelectedHitsBtn').addEventListener('click', () => {
+  const ids = [...document.querySelectorAll('.hit-chk:checked')].map(c => c.value);
+  if (ids.length) fetchPdbIds(ids);
+});
+$('clearQueueBtn').addEventListener('click', () => {
+  loadedRecords.clear(); activePdbId = ''; renderQueueAndCompare(); setStatus('Cleared loaded structures.');
+});
+
+/* ==================== COMMIT SINGLE OR BATCH ==================== */
+async function commitActive(){
+  const rec = loadedRecords.get(activePdbId);
+  if (!rec || !handoffId) return;
+  const pdbText = rec.pdb_text || '';
   const body = {
-    handoff_id: handoffId,
-    epoch,
-    pdb_id: currentRecord.pdb_id || ($('pdbIdInput').value || '').trim().toUpperCase(),
-    filename: ($('outNameInput').value || 'receptor_strucora.pdb').trim(),
-    pdb_text: pdbText,
-    sha256: digest,
-    source_url: currentRecord.source_url || '',
-    notes: ($('notesInput').value || '').trim(),
+    handoff_id: handoffId, epoch, pdb_id: rec.pdb_id,
+    filename: ($('outNameInput').value || `${rec.pdb_id}.pdb`).trim(),
+    pdb_text: pdbText, sha256: await sha256Hex(pdbText),
+    source_url: rec.source_url || '', notes: ($('notesInput').value || '').trim(),
   };
-  setStatus('Committing receptor & validation lineage to DockForge…');
+  setStatus(`Committing ${body.filename}…`);
   const res = await fetch('/api/v1/receptor/strucora/commit', {method:'POST', headers:HDR, body:JSON.stringify(body)});
   const data = await res.json().catch(()=>({}));
   if (!res.ok) return setStatus(data.detail || `Commit failed (${res.status})`);
-  const msg = {type:'dockforge_strucora_committed', handoff_id:handoffId, epoch, filename:data.filename, sha256:data.sha256, validation:data.validation};
-  if (window.opener && !window.opener.closed){
-    try{ window.opener.postMessage(msg, window.location.origin); }catch{}
+  notifyParentCommitted(data.filename);
+}
+
+async function commitAllLoaded(){
+  const list = [...loadedRecords.values()];
+  if (!list.length || !handoffId) return;
+  setStatus(`Committing ${list.length} structures…`);
+  const items = [];
+  for (const rec of list){
+    const txt = rec.pdb_text || '';
+    items.push({
+      pdb_id: rec.pdb_id,
+      filename: rec.pdb_id === activePdbId ? ($('outNameInput').value || `${rec.pdb_id}.pdb`).trim() : (rec.filename || `${rec.pdb_id}.pdb`),
+      pdb_text: txt, sha256: await sha256Hex(txt), source_url: rec.source_url || '', notes: ($('notesInput').value || '').trim(),
+    });
   }
-  setStatus(`Committed ${data.filename} (${data.validation?.disposition || 'PASS'}). You may close this window.`);
+  const res = await fetch('/api/v1/receptor/strucora/commit_batch', {
+    method: 'POST', headers: HDR, body: JSON.stringify({handoff_id: handoffId, epoch, items}),
+  });
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) return setStatus(data.detail || `Batch commit failed (${res.status})`);
+  notifyParentCommitted(`${data.count} structures`);
 }
 
-$('fetchPdbBtn').addEventListener('click', fetchRcsb);
-$('commitBtn').addEventListener('click', commitToDockForge);
-$('localPdbFile').addEventListener('change', async e => {
-  const f = e.target.files?.[0];
-  if (!f) return;
-  const txt = await f.text();
-  const digest = await sha256Hex(txt);
-  const atoms = (txt.match(/^(?:ATOM|HETATM)/gm) || []).length;
-  const chains = [...new Set((txt.match(/^ATOM.{17}(.)/gm) || []).map(x => x.slice(-1).trim() || 'A'))];
-  const val = {
-    pdb_id: f.name.slice(0,4).toUpperCase(),
-    atom_count: atoms,
-    chain_count: chains.length,
-    chains: chains.map(c => ({chain:c, residues:0, atoms:0})),
-    hetatms: [],
-    altloc_atoms: 0,
-    issues: atoms ? [] : ['No ATOM/HETATM records found.'],
-    disposition: atoms ? 'PASS' : 'FAIL',
-    sha256: digest,
-  };
-  currentRecord = {pdb_id: val.pdb_id, filename: f.name.replace(/\.pdb$/i,'') + '_strucora.pdb', pdb_text: txt, validation: val};
-  $('pdbPreview').value = txt;
-  renderValidation(val, currentRecord.filename);
-  setStatus(`Loaded local file ${f.name}.`);
-});
+function notifyParentCommitted(label){
+  const msg = {type:'dockforge_strucora_committed', handoff_id:handoffId, epoch, label};
+  if (window.parent && window.parent !== window){ try{ window.parent.postMessage(msg, window.location.origin); }catch{} }
+  if (window.opener && !window.opener.closed){ try{ window.opener.postMessage(msg, window.location.origin); }catch{} }
+  setStatus(`Committed ${label} to DockForge.`);
+}
+
+/* ==================== EXPORTS ==================== */
 $('exportJsonBtn').addEventListener('click', () => {
-  if (!currentRecord) return;
-  const blob = new Blob([JSON.stringify(currentRecord.validation, null, 2)], {type:'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${currentRecord.pdb_id || 'receptor'}_strucora_validation.json`;
-  a.click();
+  const list = [...loadedRecords.values()];
+  if (!list.length) return;
+  const payload = list.length === 1 ? list[0].validation : list.map(r => r.validation);
+  downloadBlob(JSON.stringify(payload, null, 2), list.length === 1 ? `${list[0].pdb_id}_validation.json` : `strucora_multi_validation_${list.length}.json`, 'application/json');
 });
-$('printReportBtn').addEventListener('click', () => window.print());
 
-if (handoffId){
-  $('handoffMeta').textContent = `Handoff ${handoffId.slice(0,8)} · Epoch ${epoch}`;
+const _WATERS_JS = new Set(['HOH', 'WAT', 'DOD']);
+const _METALS_JS = new Set(['MG', 'MN', 'ZN', 'FE', 'FE2', 'CA', 'CU', 'CO', 'NI', 'NA', 'K', 'CD', 'HG', 'PT', 'AU']);
+const _BUFFERS_JS = new Set([
+  'SO4','PO4','GOL','EDO','PEG','PGE','PG4','1PE','P6G','DMS','DMSO',
+  'MES','TRS','EPE','ACT','ACY','CIT','FLC','FMT','MPD','NO3','CL','BR','IOD',
+  'NA','K','CA','MG','ZN','NH4','SCN','TAR','TLA','BME','DTT','IMD','IPA','EOH','MOH'
+]);
+
+function splitPdbApoAndCcl(pdbText, pdbId){
+  const lines = (pdbText || '').split(/\r?\n/);
+  const apoLines = [];
+  const cclById = new Map();
+  const keptMetals = [];
+  const stripped = {waters: 0, buffers: 0, metals: 0, ligands: 0};
+
+  for (const ln of lines){
+    const rec = ln.slice(0, 6).trim();
+    if (rec === 'ATOM'){
+      // Resolve altloc to primary conformer (' ' or 'A' or '1') for clean docking receptor
+      const alt = (ln[16] || ' ').trim();
+      if (alt === '' || alt === 'A' || alt === '1'){
+        apoLines.push(alt ? (ln.slice(0, 16) + ' ' + ln.slice(17)) : ln);
+      }
+      continue;
+    }
+    if (rec === 'HETATM' && ln.length >= 26){
+      const resname = ln.slice(17, 20).trim().toUpperCase();
+      const chain = (ln[21] || 'A').trim() || 'A';
+      const resseq = ln.slice(22, 26).trim();
+      const alt = (ln[16] || ' ').trim();
+      if (alt !== '' && alt !== 'A' && alt !== '1') continue;
+      const cleanLn = alt ? (ln.slice(0, 16) + ' ' + ln.slice(17)) : ln;
+
+      if (_WATERS_JS.has(resname)){
+        stripped.waters++;
+      } else if (_BUFFERS_JS.has(resname)){
+        stripped.buffers++;
+      } else if (_METALS_JS.has(resname)){
+        stripped.metals++;
+        keptMetals.push(cleanLn);
+      } else {
+        stripped.ligands++;
+        const key = `${resname}_${chain}_${resseq}`;
+        if (!cclById.has(key)) cclById.set(key, {resname, chain, resseq, lines: []});
+        cclById.get(key).lines.push(cleanLn);
+      }
+      continue;
+    }
+    if (rec === 'HEADER' || rec === 'TITLE' || rec === 'REMARK'){
+      // Keep concise provenance header lines in apo PDB
+      if (rec !== 'REMARK' || ln.startsWith('REMARK 465') || ln.startsWith('REMARK 470')){
+        apoLines.push(ln);
+      }
+    }
+  }
+  apoLines.push('END');
+
+  const cclEntries = [...cclById.values()].map(entry => ({
+    ...entry,
+    filename: `${pdbId || 'receptor'}_${entry.resname}_${entry.chain}${entry.resseq}_ccl.pdb`,
+    pdbText: [...entry.lines, 'END'].join('\n') + '\n',
+  }));
+
+  const apoFilename = `${pdbId || 'receptor'}_apo.pdb`;
+  const apoText = apoLines.join('\n') + '\n';
+
+  // Combined Apo + CCL reference PDB (with TER separators) for quick inspection
+  const combinedParts = [apoLines.filter(l => l !== 'END').join('\n')];
+  for (const c of cclEntries){
+    combinedParts.push('TER');
+    combinedParts.push(c.lines.join('\n'));
+  }
+  combinedParts.push('END');
+
+  return {
+    apoFilename,
+    apoText,
+    cclEntries,
+    combinedFilename: `${pdbId || 'receptor'}_apo_plus_ccl.pdb`,
+    combinedText: combinedParts.join('\n') + '\n',
+    keptMetalsCount: keptMetals.length,
+    stripped,
+  };
 }
-if (initialPdbId){
-  $('pdbIdInput').value = initialPdbId;
-  fetchRcsb();
-}
+
+$('downloadPdbBtn').addEventListener('click', () => {
+  const rec = loadedRecords.get(activePdbId);
+  if (!rec || !rec.pdb_text) return;
+  const fname = ($('outNameInput').value || `${rec.pdb_id}.pdb`).trim();
+  downloadBlob(rec.pdb_text, fname.endsWith('.pdb') ? fname : `${fname}.pdb`, 'chemical/x-pdb');
+  setStatus(`Downloaded raw ${fname}.`);
+});
+
+$('downloadApoCclBtn').addEventListener('click', () => {
+  const rec = loadedRecords.get(activePdbId);
+  if (!rec || !rec.pdb_text) return;
+  const split = splitPdbApoAndCcl(rec.pdb_text, rec.pdb_id);
+  // 1. Download Apo receptor PDB
+  downloadBlob(split.apoText, split.apoFilename, 'chemical/x-pdb');
+  // 2. Download each extracted CCL PDB (staggered slightly so browsers allow multiple downloads)
+  split.cclEntries.forEach((c, idx) => {
+    setTimeout(() => downloadBlob(c.pdbText, c.filename, 'chemical/x-pdb'), 180 * (idx + 1));
+  });
+  // 3. Download audit manifest recording what was kept vs stripped
+  const manifest = {
+    pdb_id: rec.pdb_id,
+    actual_name: rec.validation?.actual_name || '',
+    source_sha256: rec.validation?.sha256 || '',
+    apo_file: split.apoFilename,
+    ccl_files: split.cclEntries.map(c => c.filename),
+    stripped: split.stripped,
+    note: 'Waters and crystallization buffers/salts removed; altlocs normalized to primary conformer.',
+  };
+  setTimeout(() => {
+    downloadBlob(JSON.stringify(manifest, null, 2), `${rec.pdb_id}_apo_ccl_manifest.json`, 'application/json');
+  }, 180 * (split.cclEntries.length + 1));
+  setStatus(`Downloaded ${split.apoFilename} + ${split.cclEntries.length} CCL file(s) + manifest (stripped ${split.stripped.waters} waters, ${split.stripped.buffers} buffers).`);
+});
+$('exportRamaPngBtn').addEventListener('click', () => { if (!ramaPoints.length) return; drawRamaPlot(ramaPoints); $('ramaCanvas').toBlob(b => b && downloadBlob(b, `${activePdbId}_ramachandran_2x.png`, 'image/png')); });
+$('exportRamaSvgBtn').addEventListener('click', () => { if (!ramaPoints.length) return; downloadBlob(buildRamaSvg(ramaPoints, `${activePdbId} Ramachandran Plot`), `${activePdbId}_ramachandran.svg`, 'image/svg+xml'); });
+$('exportRamaCsvBtn').addEventListener('click', () => {
+  if (!ramaPoints.length) return;
+  const rows = [['Chain','ResName','ResNum','Phi_deg','Psi_deg','Region'], ...ramaPoints.map(p => [p.chain, p.resname, p.resnum, p.phi, p.psi, p.region])];
+  downloadBlob(rows.map(r => r.join(',')).join('\n') + '\n', `${activePdbId}_ramachandran.csv`, 'text/csv');
+});
+$('exportBfacPngBtn').addEventListener('click', () => { if (!bfacPoints.length) return; drawBfacPlot(bfacPoints, bfacGaps); $('bfacCanvas').toBlob(b => b && downloadBlob(b, `${activePdbId}_bfactor_2x.png`, 'image/png')); });
+$('exportBfacSvgBtn').addEventListener('click', () => { if (!bfacPoints.length) return; downloadBlob(buildBfacSvg(bfacPoints, `${activePdbId} Per-Residue Mean B-Factor`), `${activePdbId}_bfactor.svg`, 'image/svg+xml'); });
+$('exportBfacCsvBtn').addEventListener('click', () => {
+  if (!bfacPoints.length) return;
+  const rows = [['Chain','ResNum','ResName','Mean_BFactor_A2'], ...bfacPoints.map(p => [p.chain, p.resnum, p.resname, p.bfactor])];
+  downloadBlob(rows.map(r => r.join(',')).join('\n') + '\n', `${activePdbId}_bfactor_profile.csv`, 'text/csv');
+});
+$('exportMissingCsvBtn').addEventListener('click', () => {
+  const rec = loadedRecords.get(activePdbId); if (!rec) return;
+  const rows = [['Chain','Start_Res','End_Res','Count'], ...(rec.validation?.missing_gaps || []).map(g => [g.chain, g.start_res, g.end_res, g.count])];
+  downloadBlob(rows.map(r => r.join(',')).join('\n') + '\n', `${activePdbId}_missing_residues.csv`, 'text/csv');
+});
+$('exportCompareCsvBtn').addEventListener('click', () => {
+  const list = [...loadedRecords.values()]; if (!list.length) return;
+  const rows = [['PDB_ID','Actual_Name','Quality','Resolution_A','R_Free','R_Work','Clashscore','Rama_Outliers_Pct','Missing_Residues','Mean_BFactor','Ligands','SHA256']];
+  for (const r of list){
+    const v = r.validation || {}, ww = v.wwpdb || {}, bf = v.bfactor_profile || {}, q = evaluateStructureQuality(v);
+    rows.push([r.pdb_id, `"${String(v.actual_name || '').replace(/"/g, '""')}"`, q.label, v.resolution_a ?? '', ww.r_free ?? '', ww.r_work ?? '', ww.clashscore ?? '', ww.rama_outliers_pct ?? '', v.missing_residues_count ?? 0, bf.mean ?? '', `"${(v.ligands || []).join(';')}"`, v.sha256 || '']);
+  }
+  downloadBlob(rows.map(r => r.join(',')).join('\n') + '\n', `strucora_comparison_${list.length}.csv`, 'text/csv');
+});
+
+$('exportReportBtn').addEventListener('click', () => {
+  const rec = loadedRecords.get(activePdbId); if (!rec) return;
+  const v = rec.validation || {}, ww = v.wwpdb || {}, rama = v.ramachandran || {}, bf = v.bfactor_profile || {}, q = evaluateStructureQuality(v);
+  if (ramaPoints.length) drawRamaPlot(ramaPoints);
+  if (bfacPoints.length) drawBfacPlot(bfacPoints, bfacGaps);
+  const ramaImg = ramaPoints.length ? $('ramaCanvas').toDataURL('image/png') : '';
+  const bfacImg = bfacPoints.length ? $('bfacCanvas').toDataURL('image/png') : '';
+  const gapRows = (v.missing_gaps || []).map(g => `<tr><td>${escHtml(g.chain)}</td><td>${escHtml(g.start_res)} – ${escHtml(g.end_res)}</td><td>${g.count}</td></tr>`).join('') || '<tr><td colspan="3">None reported</td></tr>';
+  const outRows = (rama.outliers_list || []).map(o => `<tr><td>${escHtml(o.chain)}:${escHtml(o.resname)}:${o.resnum}</td><td>${o.phi}°</td><td>${o.psi}°</td></tr>`).join('') || '<tr><td colspan="3">None</td></tr>';
+  const nonWatHets = (v.hetatms || []).filter(h => !['HOH','WAT','DOD'].includes(h.resname)).map(h => `<tr><td>${escHtml(h.id)}</td><td>${h.atoms}</td><td>${h.mean_bfactor} Å²</td></tr>`).join('') || '<tr><td colspan="3">None</td></tr>';
+
+  const reportHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(rec.pdb_id)} — Protein Validation Report</title>
+  <style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:26px;line-height:1.45;font-size:12px}h1{margin:0 0 4px;font-size:17px}h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:#986021;border-bottom:1.5px solid #986021;padding-bottom:3px;margin:18px 0 8px}.sub{color:#64748b;margin-bottom:8px}.mono{font-family:monospace;font-size:10px;color:#64748b;word-break:break-all}.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}.kpi{border:1px solid #e2e8f0;border-radius:6px;padding:7px 9px;background:#f8fafc}.kpi small{display:block;color:#64748b;font-size:10px}.kpi strong{font-size:13.5px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}th,td{border:1px solid #e2e8f0;padding:5px 7px;text-align:left}th{background:#f8fafc}img.fig{max-width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:4px}@media print{body{margin:10px}.no-print{display:none}}</style></head><body>
+  <div class="no-print" style="margin-bottom:12px"><button onclick="window.print()" style="padding:7px 14px;background:#986021;color:#fff;border:0;border-radius:6px;font-weight:600;cursor:pointer">Print / Save as PDF</button></div>
+  <h1>${escHtml(rec.pdb_id)} — ${escHtml(v.actual_name || v.title || '')}</h1>
+  <div class="sub">${escHtml([v.experiment, v.classification, v.organism, `Quality: ${q.label}`].filter(Boolean).join(' · '))}</div>
+  <div class="mono">Source: ${escHtml(rec.source_url || 'RCSB PDB')} · SHA-256: ${escHtml(v.sha256 || '—')}</div>
+  <div class="kpis">
+    <div class="kpi"><small>Resolution</small><strong>${v.resolution_a != null ? v.resolution_a + ' Å' : 'n/a'}</strong></div>
+    <div class="kpi"><small>R-free / R-work</small><strong>${ww.r_free != null ? Number(ww.r_free).toFixed(3) : 'n/a'} / ${ww.r_work != null ? Number(ww.r_work).toFixed(3) : 'n/a'}</strong></div>
+    <div class="kpi"><small>Clashscore</small><strong>${fmtNum(ww.clashscore,1)}</strong></div>
+    <div class="kpi"><small>Rama Outliers</small><strong>${fmtNum(ww.rama_outliers_pct,2,'%')}</strong></div>
+    <div class="kpi"><small>Missing Residues</small><strong>${v.missing_residues_count ?? 0}</strong></div>
+    <div class="kpi"><small>Mean B-Factor</small><strong>${bf.mean != null ? bf.mean + ' Å²' : 'n/a'}</strong></div>
+  </div>
+  <h2>Structural Diagnostics</h2>
+  <div class="grid2">
+    <div><strong>Ramachandran Plot</strong> (Favored ${rama.favored_pct ?? 'n/a'}%, Outliers ${rama.outliers ?? 0})${ramaImg ? `<img class="fig" src="${ramaImg}">` : ''}</div>
+    <div><strong>Per-Residue B-Factor Profile</strong> (Mean ${bf.mean ?? 'n/a'} Å², Max ${bf.max ?? 'n/a'} Å²)${bfacImg ? `<img class="fig" src="${bfacImg}">` : ''}</div>
+  </div>
+  <div class="grid2">
+    <div><h2>Missing Residues (REMARK 465)</h2><table><thead><tr><th>Chain</th><th>Gap Range</th><th>Count</th></tr></thead><tbody>${gapRows}</tbody></table></div>
+    <div><h2>Ramachandran Outliers</h2><table><thead><tr><th>Residue</th><th>φ</th><th>ψ</th></tr></thead><tbody>${outRows}</tbody></table></div>
+  </div>
+  <h2>Non-Water Heteroatoms &amp; Ligands</h2>
+  <table><thead><tr><th>HETATM ID</th><th>Atoms</th><th>Mean B-Factor</th></tr></thead><tbody>${nonWatHets}</tbody></table>
+  </body></html>`;
+  const w = window.open('', '_blank', 'width=980,height=820');
+  if (w){ w.document.open(); w.document.write(reportHtml); w.document.close(); }
+  else { downloadBlob(reportHtml, `${rec.pdb_id}_validation_report.html`, 'text/html'); }
+});
+
+$('searchActionBtn').addEventListener('click', runSearchOrFetch);
+$('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') runSearchOrFetch(); });
+$('commitBtn').addEventListener('click', commitActive);
+$('commitAllBtn').addEventListener('click', commitAllLoaded);
+
+if (initialPdbId){ $('searchInput').value = initialPdbId; fetchPdbIds([initialPdbId]); }
 </script>
 </body>
 </html>

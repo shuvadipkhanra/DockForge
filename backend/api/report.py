@@ -1072,9 +1072,9 @@ def _prep_audit_csv_bundles(prep_audit: dict[str, Any] | None) -> dict[str, byte
     if sv_rows:
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(['Receptor', 'PDB_ID', 'Disposition', 'Resolution_A', 'Chains', 'ATOM_Count', 'Altloc_Atoms', 'SHA256'])
+        w.writerow(['Receptor', 'PDB_ID', 'Disposition', 'Resolution_A', 'R_Free', 'Clashscore', 'Rama_Outliers_Pct', 'Missing_Residues', 'Chains', 'ATOM_Count', 'Altloc_Atoms', 'SHA256'])
         for rname, sv in sv_rows:
-            w.writerow([rname, sv.get('pdb_id',''), sv.get('disposition',''), sv.get('resolution_a',''), sv.get('chain_count',''), sv.get('atom_count',''), sv.get('altloc_atoms',''), sv.get('sha256','')])
+            w.writerow([rname, sv.get('pdb_id',''), sv.get('disposition',''), sv.get('resolution_a',''), (sv.get('wwpdb') or {}).get('r_free',''), (sv.get('wwpdb') or {}).get('clashscore',''), (sv.get('wwpdb') or {}).get('rama_outliers_pct',''), sv.get('missing_residues_count',''), sv.get('chain_count',''), sv.get('atom_count',''), sv.get('altloc_atoms',''), sv.get('sha256','')])
         out['tables/strucora_protein_validation.csv'] = buf.getvalue().encode('utf-8')
         out['strucora_validation_report.json'] = (json.dumps([{'receptor': n, 'validation': v} for n, v in sv_rows], indent=2) + '\n').encode('utf-8')
     return out

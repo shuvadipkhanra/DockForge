@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -145,3 +146,13 @@ def molstar_asset(asset: str):
     if not path.is_file() or path.resolve().parent != root:
         raise HTTPException(status_code=404, detail='Local Mol* assets not installed')
     return FileResponse(path, media_type=allowed[asset])
+@app.middleware('http')
+async def strucora_sameorigin_frame_middleware(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == '/strucora-pdb':
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+        csp = response.headers.get('Content-Security-Policy') or response.headers.get('content-security-policy')
+        if csp:
+            csp = re.sub(r"frame-ancestors\s+'none'", "frame-ancestors 'self'", csp, flags=re.IGNORECASE)
+            response.headers['Content-Security-Policy'] = csp
+    return response

@@ -206,6 +206,23 @@
   .footer{padding:9px 16px;border-top:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .status-line{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .footer-acts{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+/* === Strucora Maestro Right-Rail & Footer Refinement === */
+.val-rail{width:348px !important;min-width:330px !important;flex:0 0 348px !important;gap:8px !important}
+.val-rail .rail-card{padding:8px 10px !important}
+.val-rail .rail-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap}
+.val-rail .rail-card-title-l{white-space:nowrap;flex-shrink:0}
+.het-subbar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0 6px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;font-size:11px;color:#475569}
+#chainsTable th,#chainsTable td,#hetTable th,#hetTable td{padding:4px 5px;font-size:11px;vertical-align:middle}
+#hetTable td:first-child,#hetTable th:first-child{width:56px;white-space:nowrap}
+#hetTable td:nth-child(2){white-space:nowrap}
+.df-het-tag{font-size:9px;font-weight:700;padding:1px 4px;border-radius:4px;margin-left:4px;vertical-align:middle}
+.df-het-lig{background:#ccfbf1;color:#0f766e}
+.df-het-ion{background:#ede9fe;color:#6d28d9}
+.df-het-buf{background:#f1f5f9;color:#64748b}
+.footer{flex-wrap:nowrap !important;gap:10px !important}
+.footer .status-line{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto}
+
 </style>
 </head>
 <body>
@@ -456,7 +473,7 @@
             </span>
             <span style="font-size:10px;color:var(--muted)" id="chainsCountNote"></span>
           </div>
-          <div style="overflow:auto;max-height:95px">
+          <div style="overflow:auto;max-height:120px">
             <table id="chainsTable"><thead><tr><th>Chain</th><th>Res</th><th>Atoms</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
           </div>
         </div>
@@ -467,10 +484,16 @@
               <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
               Ligands &amp; HETATMs
             </span>
-            <span style="font-size:10px;color:var(--muted)" id="waterCountNote"></span>
+            <span id="covalentWarnPill" style="display:none;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;white-space:nowrap"></span>
           </div>
-          <div style="overflow:auto;flex:1;min-height:0">
-            <table id="hetTable"><thead><tr><th>ID</th><th>Atoms</th><th>Mean B</th></tr></thead><tbody><tr><td colspan="3">—</td></tr></tbody></table>
+          <div class="het-subbar" id="hetSubBar">
+            <span style="font-size:10.5px;color:#64748b" id="waterCountNote">0 HOH</span>
+            <label id="keepWatersWrap" style="display:none;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap" title="Keep crystallographic waters (HOH) in Apo receptor">
+              <input type="checkbox" id="keepWatersChk" style="margin:0;width:12px;height:12px"> Keep HOH
+            </label>
+          </div>
+          <div style="overflow:auto;flex:1;min-height:110px">
+            <table id="hetTable"><thead><tr><th>Use</th><th>ID</th><th class="num">Atoms</th><th class="num">Mean B</th></tr></thead><tbody><tr><td colspan="4">—</td></tr></tbody></table>
           </div>
         </div>
       </aside>
@@ -478,6 +501,12 @@
 
     <footer class="footer">
       <div class="status-line" id="statusLine">Ready</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 10px 0 auto">
+        <span id="commitRouteSummary" style="font-size:11px;color:#475569;font-weight:500;white-space:nowrap"></span>
+        <label id="redockRefLabel" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#334155;font-weight:600;cursor:pointer;white-space:nowrap" title="Also copy the selected Reference Ligand into DockForge Ligands / poses for immediate redocking">
+          <input type="checkbox" id="stageRefAsLigChk" style="margin:0;width:12px;height:12px"> Redock Ref Lig
+        </label>
+      </div>
       <div class="footer-acts">
         <button type="button" class="btn" id="cancelModalBtn">Cancel</button>
         <button type="button" class="btn" id="commitAllBtn" style="display:none" disabled>Commit All</button>
@@ -511,6 +540,53 @@ const $ = id => document.getElementById(id);
 function setStatus(msg){ $('statusLine').textContent = msg; }
 function fmtNum(v, digits=2, suffix=''){ return (v !== null && v !== undefined && Number.isFinite(Number(v))) ? `${Number(v).toFixed(digits)}${suffix}` : 'n/a'; }
 function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const preCommitSelections = new Map();
+const COFACTOR_RESNAMES = new Set(['HEM','HEC','FAD','FMN','NAD','NAP','NDP','ADP','ATP','GDP','GTP','PLP','SAM','SAH','COA','BTN']);
+function getPreCommitState(pdbId, chains = [], hetatms = null) {
+  const key = String(pdbId || '').toUpperCase();
+  if (!preCommitSelections.has(key)) {
+    const firstLig = Array.isArray(hetatms)
+      ? (hetatms.find(h => h.role === 'ligand') || null)
+      : null;
+    preCommitSelections.set(key, {
+      keptChains: new Set((chains || []).map(c => String(c || '').trim()).filter(Boolean)),
+      retainedMetals: new Set(),
+      retainedBuffers: new Set(),
+      keepWaters: false,
+      refLigandId: firstLig ? String(firstLig.id || `${firstLig.chain || 'A'}:${firstLig.resname}:${firstLig.resnum || ''}`) : '',
+      stageRefAsLigand: false,
+    });
+  } else {
+    const st = preCommitSelections.get(key);
+    if (chains && chains.length && st.keptChains.size === 0) {
+      chains.forEach(c => { if (c) st.keptChains.add(String(c).trim()); });
+    }
+    if (Array.isArray(hetatms) && st.refLigandId === '') {
+      const firstLig = hetatms.find(h => h.role === 'ligand');
+      if (firstLig) st.refLigandId = String(firstLig.id || `${firstLig.chain || 'A'}:${firstLig.resname}:${firstLig.resnum || ''}`);
+    }
+  }
+  return preCommitSelections.get(key);
+}
+function updateRoutingSummary(pdbId) {
+  const el = document.getElementById('commitRouteSummary');
+  if (!el || !pdbId) return;
+  const st = getPreCommitState(pdbId);
+  const rec = loadedRecords.get(String(pdbId).toUpperCase());
+  const isCov = Boolean(rec && rec.validation && rec.validation.covalent_flag);
+  const ch = Array.from(st.keptChains).join(',') || 'none';
+  const refTxt = (st.refLigandId && st.refLigandId !== 'NONE') ? st.refLigandId : 'none';
+  const extras = [];
+  if (st.retainedMetals.size) extras.push(`+${st.retainedMetals.size} ion`);
+  if (st.retainedBuffers.size) extras.push(`+${st.retainedBuffers.size} buf`);
+  if (st.keepWaters) extras.push('+HOH');
+  let html = `Apo[${escHtml(ch)}${extras.length ? ' ' + escHtml(extras.join(' ')) : ''}] → Receptor · Ref[${escHtml(refTxt)}] → Reference`;
+  if (isCov && st.stageRefAsLigand) {
+    html += ' <span style="margin-left:6px;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:10px;font-weight:700" title="Extracted crystal ligand is post-reaction covalent form; verify warhead before non-covalent redocking">Covalent pose — verify warhead</span>';
+  }
+  el.innerHTML = html;
+}
+
 function sha256Hex(text){
   const enc = new TextEncoder().encode(text);
   return crypto.subtle.digest('SHA-256', enc).then(buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join(''));
@@ -1052,17 +1128,63 @@ async function selectActiveRecord(pdbId){
   const chains = val.chains || [];
   $('chainsCountNote').textContent = `${chains.length} chain${chains.length === 1 ? '' : 's'}`;
   $('chainsTable').querySelector('tbody').innerHTML = chains.length
-    ? chains.map(c => `<tr><td>${c.chain}</td><td class="num">${c.residues}</td><td class="num">${c.atoms}</td></tr>`).join('')
+    ? chains.map(c => `<tr><td><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:600"><input type="checkbox" class="df-keep-chain" data-pdb="${escHtml(rec.pdb_id)}" data-chain="${escHtml(c.chain)}" ${getPreCommitState(rec.pdb_id, (val.chains || []).map(x => x.chain)).keptChains.has(String(c.chain)) ? 'checked' : ''} style="margin:0;width:12px;height:12px">${c.chain}</label></td><td class="num">${c.residues}</td><td class="num">${c.atoms}</td></tr>`).join('')
     : '<tr><td colspan="3">None</td></tr>';
 
   const nonWaterHets = (val.hetatms || []).filter(h => !['HOH','WAT','DOD'].includes(h.resname));
-  $('waterCountNote').textContent = val.waters ? `${val.waters} HOH` : '';
+  const _pcState = getPreCommitState(rec.pdb_id, (val.chains || []).map(c => c.chain), nonWaterHets);
+  const covPill = document.getElementById('covalentWarnPill');
+  if (covPill) {
+    const covList = Array.isArray(val.covalent_ligands) ? val.covalent_ligands : [];
+    if (val.covalent_flag || covList.length) {
+      covPill.textContent = `Covalent (${covList.length || 1})`;
+      covPill.title = covList.length ? `Covalent PDB LINK detected: ${covList.join(', ')}` : 'Covalent PDB LINK record detected';
+      covPill.style.display = 'inline-block';
+    } else {
+      covPill.style.display = 'none';
+    }
+  }
+  const _watersN = Number(val.waters || 0);
+  $('waterCountNote').textContent = _watersN ? `${_watersN} crystallographic waters` : 'No waters (0 HOH)';
+  const _kwWrap = document.getElementById('keepWatersWrap');
+  if (_kwWrap) {
+    if (_watersN > 0) {
+      _kwWrap.style.display = 'inline-flex';
+      _kwWrap.innerHTML = `<input type="checkbox" id="keepWatersChk" data-pdb="${escHtml(rec.pdb_id)}" ${_pcState.keepWaters ? 'checked' : ''} style="margin:0;width:12px;height:12px"> Keep HOH`;
+    } else {
+      _kwWrap.style.display = 'none';
+    }
+  }
+  const _redockChk = document.getElementById('stageRefAsLigChk');
+  if (_redockChk) {
+    _redockChk.dataset.pdb = rec.pdb_id;
+    _redockChk.checked = !!_pcState.stageRefAsLigand;
+  }
+  updateRoutingSummary(rec.pdb_id);
   $('hetTable').querySelector('tbody').innerHTML = nonWaterHets.length
     ? nonWaterHets.slice(0, 30).map(h => {
-        const tag = h.role === 'ligand' ? '<span style="font-size:9.5px;color:#0f766e;font-weight:600;margin-left:4px">LIG</span>' : (h.role === 'metal' ? '<span style="font-size:9.5px;color:#7c3aed;font-weight:600;margin-left:4px">ION</span>' : '<span style="font-size:9.5px;color:#94a3b8;margin-left:4px">BUF</span>');
-        return `<tr><td>${escHtml(h.id)}${tag}</td><td class="num">${h.atoms}</td><td class="num">${h.mean_bfactor}</td></tr>`;
+        const _pocketMetals = new Set((val.pocket_audit && val.pocket_audit.pocket_metals) || []);
+        const _hetKeyPre = String(h.id || `${h.chain || 'A'}:${h.resname}:${h.resnum || ''}`);
+        const _isPocketMetal = h.role === 'metal' && _pocketMetals.has(_hetKeyPre);
+        const tag = h.role === 'ligand'
+          ? '<span class="df-het-tag df-het-lig">LIG</span>'
+          : (h.role === 'metal'
+              ? (_isPocketMetal ? '<span class="df-het-tag df-het-ion" title="Within 4.5 Å of primary ligand (catalytic/coordinating)">ION·4.5Å</span>' : '<span class="df-het-tag df-het-ion">ION</span>')
+              : '<span class="df-het-tag df-het-buf">BUF</span>');
+        const _hetKey = String(h.id || `${h.chain || 'A'}:${h.resname}:${h.resnum || ''}`);
+        const _isMetalOrCof = h.role === 'metal' || COFACTOR_RESNAMES.has(String(h.resname || '').toUpperCase());
+        let _ctrl = '';
+        if (h.role === 'ligand') {
+          const _isRef = _pcState.refLigandId === _hetKey;
+          _ctrl = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#0f766e;font-weight:600;cursor:pointer" title="Route to DockForge Reference Ligand slot"><input type="checkbox" class="df-ref-lig" data-pdb="${escHtml(rec.pdb_id)}" data-key="${escHtml(_hetKey)}" ${_isRef ? 'checked' : ''} style="margin:0;width:12px;height:12px">Ref</label>`;
+        } else if (_isMetalOrCof) {
+          _ctrl = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#6d28d9;font-weight:600;cursor:pointer" title="Keep ion/cofactor in Apo receptor"><input type="checkbox" class="df-keep-metal" data-pdb="${escHtml(rec.pdb_id)}" data-key="${escHtml(_hetKey)}" ${_pcState.retainedMetals.has(_hetKey) ? 'checked' : ''} style="margin:0;width:12px;height:12px">Keep</label>`;
+        } else {
+          _ctrl = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#64748b;cursor:pointer" title="Keep buffer/additive in Apo receptor (stripped by default)"><input type="checkbox" class="df-keep-buf" data-pdb="${escHtml(rec.pdb_id)}" data-key="${escHtml(_hetKey)}" ${_pcState.retainedBuffers.has(_hetKey) ? 'checked' : ''} style="margin:0;width:12px;height:12px">Keep</label>`;
+        }
+        return `<tr><td>${_ctrl}</td><td>${escHtml(h.id)}${tag}</td><td class="num">${h.atoms}</td><td class="num">${h.mean_bfactor}</td></tr>`;
       }).join('')
-    : '<tr><td colspan="3" style="color:var(--muted)">No non-water HETATMs</td></tr>';
+    : '<tr><td colspan="4">None</td></tr>';
 
   const gaps = val.missing_gaps || [];
   $('missingBadgeCount').textContent = gaps.length ? `(${val.missing_residues_count || 0})` : '';
@@ -1207,7 +1329,14 @@ async function commitActive(){
     filename: ($('outNameInput').value || `${rec.pdb_id}.pdb`).trim(),
     pdb_text: pdbText, sha256: await sha256Hex(pdbText),
     source_url: rec.source_url || '', notes: ($('notesInput').value || '').trim(),
+    kept_chains: Array.from(getPreCommitState(rec.pdb_id, (rec.validation?.chains || []).map(c => c.chain)).keptChains),
+    retained_metals: Array.from(getPreCommitState(rec.pdb_id).retainedMetals),
+    retained_buffers: Array.from(getPreCommitState(rec.pdb_id).retainedBuffers),
+    keep_waters: !!getPreCommitState(rec.pdb_id).keepWaters,
+    ref_ligand_id: getPreCommitState(rec.pdb_id).refLigandId || '',
+    stage_ref_as_ligand: !!getPreCommitState(rec.pdb_id).stageRefAsLigand,
   };
+
   setStatus(`Committing ${body.filename}…`);
   const res = await fetch('/api/v1/receptor/strucora/commit', {method:'POST', headers:HDR, body:JSON.stringify(body)});
   const data = await res.json().catch(()=>({}));
@@ -1226,6 +1355,12 @@ async function commitAllLoaded(){
       pdb_id: rec.pdb_id,
       filename: rec.pdb_id === activePdbId ? ($('outNameInput').value || `${rec.pdb_id}.pdb`).trim() : (rec.filename || `${rec.pdb_id}.pdb`),
       pdb_text: txt, sha256: await sha256Hex(txt), source_url: rec.source_url || '', notes: ($('notesInput').value || '').trim(),
+      kept_chains: Array.from(getPreCommitState(rec.pdb_id, (rec.validation?.chains || []).map(c => c.chain)).keptChains),
+      retained_metals: Array.from(getPreCommitState(rec.pdb_id).retainedMetals),
+      retained_buffers: Array.from(getPreCommitState(rec.pdb_id).retainedBuffers),
+      keep_waters: !!getPreCommitState(rec.pdb_id).keepWaters,
+      ref_ligand_id: getPreCommitState(rec.pdb_id).refLigandId || '',
+      stage_ref_as_ligand: !!getPreCommitState(rec.pdb_id).stageRefAsLigand,
     });
   }
   const res = await fetch('/api/v1/receptor/strucora/commit_batch', {
@@ -1401,46 +1536,205 @@ $('exportCompareCsvBtn').addEventListener('click', () => {
 $('exportReportBtn').addEventListener('click', () => {
   const rec = loadedRecords.get(activePdbId); if (!rec) return;
   const v = rec.validation || {}, ww = v.wwpdb || {}, rama = v.ramachandran || {}, bf = v.bfactor_profile || {}, q = evaluateStructureQuality(v);
+  const pa = v.pocket_audit || {};
+  const cryst = v.cryst1 || {};
+  const st = getPreCommitState(rec.pdb_id, (v.chains || []).map(c => c.chain));
+
   if (ramaPoints.length) drawRamaPlot(ramaPoints);
   if (bfacPoints.length) drawBfacPlot(bfacPoints, bfacGaps);
   const ramaImg = ramaPoints.length ? $('ramaCanvas').toDataURL('image/png') : '';
   const bfacImg = bfacPoints.length ? $('bfacCanvas').toDataURL('image/png') : '';
+
+  const sliderRows = [
+    { lbl: 'Clashscore', val: fmtNum(ww.clashscore, 1), pct: ww.clash_pct_abs },
+    { lbl: 'Rama Outliers', val: fmtNum(ww.rama_outliers_pct, 2, '%'), pct: ww.rama_pct_abs },
+    { lbl: 'Sidechain (Rota)', val: fmtNum(ww.rota_outliers_pct, 2, '%'), pct: ww.rota_pct_abs },
+    { lbl: 'RSRZ Density', val: fmtNum(ww.rsrz_outliers_pct, 2, '%'), pct: ww.rsrz_pct_abs },
+  ];
+  const sliderSvg = `<svg viewBox="0 0 460 118" width="100%" style="max-width:460px;display:block;font-family:Inter,Arial,sans-serif">` +
+    sliderRows.map((r, idx) => {
+      const y = 16 + idx * 26;
+      const pct = (r.pct != null && !isNaN(Number(r.pct))) ? Math.max(0, Math.min(100, Number(r.pct))) : null;
+      const barW = pct != null ? (pct * 2.2) : 0;
+      const fill = pct == null ? '#cbd5e1' : (pct >= 60 ? '#16a34a' : (pct >= 25 ? '#d97706' : '#dc2626'));
+      return `<text x="0" y="${y}" font-size="11" fill="#334155" font-weight="600">${r.lbl}</text>` +
+        `<rect x="112" y="${y - 9}" width="220" height="9" rx="4.5" fill="#e2e8f0"/>` +
+        `<rect x="112" y="${y - 9}" width="${barW.toFixed(1)}" height="9" rx="4.5" fill="${fill}"/>` +
+        `<text x="342" y="${y}" font-size="11" fill="#0f172a" font-weight="600">${r.val}${pct != null ? ` (${Math.round(pct)}%ile)` : ''}</text>`;
+    }).join('') + `</svg>`;
+
+  const pts = (Array.isArray(bfacPoints) && bfacPoints.length) ? bfacPoints : (Array.isArray(bf.points) ? bf.points : []);
+  const pocketSet = new Set(pa.pocket_residues || []);
+  let pocketBfacSvg = '';
+  if (pts.length > 2) {
+    const W = 520, H = 205, padL = 42, padR = 14, padT = 18, padB = 28;
+    const maxB = Math.max(40, ...pts.map(p => Number(p.b || 0)), Number(pa.ligand_mean_bfactor || 0) + 5);
+    const xOf = (i) => padL + (i / Math.max(1, pts.length - 1)) * (W - padL - padR);
+    const yOf = (b) => padT + (1 - Math.min(maxB, Math.max(0, b)) / maxB) * (H - padT - padB);
+    const poly = pts.map((p, i) => `${xOf(i).toFixed(1)},${yOf(Number(p.b || 0)).toFixed(1)}`).join(' ');
+    const pocketBands = pts.map((p, i) => {
+      const k = `${p.chain}:${p.resname || ''}:${p.resnum}`;
+      const match = pocketSet.has(k) || Array.from(pocketSet).some(pr => pr.startsWith(`${p.chain}:`) && pr.endsWith(`:${p.resnum}`));
+      if (!match) return '';
+      const x = xOf(i);
+      return `<rect x="${(x - 1.5).toFixed(1)}" y="${padT}" width="3" height="${H - padT - padB}" fill="#fde68a" opacity="0.65"/>`;
+    }).join('');
+    const gMeanY = bf.mean != null ? yOf(Number(bf.mean)) : null;
+    const lMeanY = pa.ligand_mean_bfactor != null ? yOf(Number(pa.ligand_mean_bfactor)) : null;
+    pocketBfacSvg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;border:1px solid #e2e8f0;border-radius:6px;background:#fff;font-family:Inter,Arial,sans-serif">` +
+      pocketBands +
+      `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#94a3b8" stroke-width="1"/>` +
+      `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#94a3b8" stroke-width="1"/>` +
+      `<polyline fill="none" stroke="#0f766e" stroke-width="1.4" points="${poly}"/>` +
+      (gMeanY != null ? `<line x1="${padL}" y1="${gMeanY.toFixed(1)}" x2="${W - padR}" y2="${gMeanY.toFixed(1)}" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3"/><text x="${W - padR - 2}" y="${(gMeanY - 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#475569">Global Mean ${bf.mean} Å²</text>` : '') +
+      (lMeanY != null ? `<line x1="${padL}" y1="${lMeanY.toFixed(1)}" x2="${W - padR}" y2="${lMeanY.toFixed(1)}" stroke="#b45309" stroke-width="1.1" stroke-dasharray="3,2"/><text x="${padL + 4}" y="${(lMeanY - 3).toFixed(1)}" font-size="9.5" fill="#92400e" font-weight="600">Ligand B ${pa.ligand_mean_bfactor} Å²</text>` : '') +
+      `<text x="${padL - 5}" y="${padT + 6}" text-anchor="end" font-size="9.5" fill="#64748b">${Math.round(maxB)}</text>` +
+      `<text x="${padL - 5}" y="${H - padB}" text-anchor="end" font-size="9.5" fill="#64748b">0</text>` +
+      `<text x="${(padL + W - padR) / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#475569">Residue Index (amber bands = 5 Å binding pocket)</text>` +
+      `<text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" font-size="10" fill="#475569" transform="rotate(-90 12 ${(padT + H - padB) / 2})">B-Factor (Å²)</text>` +
+      `</svg>`;
+  }
+
+  const ligDensityMap = pa.ligand_density || ww.ligand_density || {};
+  const nonWatHets = (v.hetatms || []).filter(h => !['HOH','WAT','DOD'].includes(h.resname)).map(h => {
+    const ld = ligDensityMap[h.id] || {};
+    const rscc = ld.rscc != null ? Number(ld.rscc) : null;
+    const fitBadge = rscc == null ? '—' : (rscc >= 0.90 ? '<span class="pill-ok">Good</span>' : (rscc >= 0.80 ? '<span class="pill-warn">Fair</span>' : '<span class="pill-bad">Poor</span>'));
+    const roleLbl = h.role === 'ligand' ? 'LIG' : (h.role === 'metal' ? (((pa.pocket_metals || []).includes(h.id)) ? 'ION (≤4.5 Å)' : 'ION') : 'BUF');
+    return `<tr><td>${escHtml(h.id)}</td><td>${roleLbl}</td><td>${h.atoms}</td><td>${h.mean_bfactor} Å²</td><td>${rscc != null ? rscc.toFixed(3) : '—'}</td><td>${ld.rsr != null ? Number(ld.rsr).toFixed(3) : '—'}</td><td>${ld.occupancy != null ? Number(ld.occupancy).toFixed(2) : '—'}</td><td>${fitBadge}</td></tr>`;
+  }).join('') || '<tr><td colspan="8">None</td></tr>';
+
+  const primDen = pa.primary_ligand ? (ligDensityMap[pa.primary_ligand] || {}) : {};
+  const rGap = ww.r_gap != null ? Number(ww.r_gap) : ((ww.r_free != null && ww.r_work != null) ? Number(ww.r_free) - Number(ww.r_work) : null);
   const gapRows = (v.missing_gaps || []).map(g => `<tr><td>${escHtml(g.chain)}</td><td>${escHtml(g.start_res)} – ${escHtml(g.end_res)}</td><td>${g.count}</td></tr>`).join('') || '<tr><td colspan="3">None reported</td></tr>';
   const outRows = (rama.outliers_list || []).map(o => `<tr><td>${escHtml(o.chain)}:${escHtml(o.resname)}:${o.resnum}</td><td>${o.phi}°</td><td>${o.psi}°</td></tr>`).join('') || '<tr><td colspan="3">None</td></tr>';
-  const nonWatHets = (v.hetatms || []).filter(h => !['HOH','WAT','DOD'].includes(h.resname)).map(h => `<tr><td>${escHtml(h.id)}</td><td>${h.atoms}</td><td>${h.mean_bfactor} Å²</td></tr>`).join('') || '<tr><td colspan="3">None</td></tr>';
 
-  const reportHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(rec.pdb_id)} — Protein Validation Report</title>
-  <style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:26px;line-height:1.45;font-size:12px}h1{margin:0 0 4px;font-size:17px}h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:#986021;border-bottom:1.5px solid #986021;padding-bottom:3px;margin:18px 0 8px}.sub{color:#64748b;margin-bottom:8px}.mono{font-family:monospace;font-size:10px;color:#64748b;word-break:break-all}.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}.kpi{border:1px solid #e2e8f0;border-radius:6px;padding:7px 9px;background:#f8fafc}.kpi small{display:block;color:#64748b;font-size:10px}.kpi strong{font-size:13.5px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}th,td{border:1px solid #e2e8f0;padding:5px 7px;text-align:left}th{background:#f8fafc}img.fig{max-width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:4px}@media print{body{margin:10px}.no-print{display:none}}</style></head><body>
-  <div class="no-print" style="margin-bottom:12px"><button onclick="window.print()" style="padding:7px 14px;background:#986021;color:#fff;border:0;border-radius:6px;font-weight:600;cursor:pointer">Print / Save as PDF</button></div>
+  let compareSection = '';
+  if (loadedRecords.size > 1) {
+    const cmpRows = Array.from(loadedRecords.values()).map(r => {
+      const rv = r.validation || {}, rww = rv.wwpdb || {}, rpa = rv.pocket_audit || {}, rrama = rv.ramachandran || {};
+      const rld = (rpa.primary_ligand && (rpa.ligand_density || {})[rpa.primary_ligand]) || {};
+      const rg = rww.r_gap != null ? Number(rww.r_gap).toFixed(3) : '—';
+      return `<tr${r.pdb_id === rec.pdb_id ? ' style="background:#fefce8;font-weight:600"' : ''}><td>${escHtml(r.pdb_id)}</td><td>${rv.resolution_a != null ? rv.resolution_a + ' Å' : '—'}</td><td>${rww.r_free != null ? Number(rww.r_free).toFixed(3) : '—'}</td><td>${rg}</td><td>${fmtNum(rww.clashscore, 1)}</td><td>${rrama.favored_pct != null ? rrama.favored_pct + '%' : '—'}</td><td>${escHtml(rpa.primary_ligand || '—')}</td><td>${rld.rscc != null ? Number(rld.rscc).toFixed(3) : '—'}</td><td>${rpa.pocket_mean_bfactor != null ? rpa.pocket_mean_bfactor + ' Å²' : '—'}</td><td>${rv.missing_residues_count ?? 0}</td></tr>`;
+    }).join('');
+    compareSection = `<h2>Multi-Structure Selection Comparison (${loadedRecords.size} Loaded)</h2><table><thead><tr><th>PDB</th><th>Res</th><th>R-free</th><th>ΔR</th><th>Clash</th><th>Rama Fav</th><th>Primary Lig</th><th>RSCC</th><th>Pocket B</th><th>Missing</th></tr></thead><tbody>${cmpRows}</tbody></table>`;
+  }
+
+  const crystText = cryst.space_group ? `Space Group: ${cryst.space_group} · Cell: ${cryst.a}, ${cryst.b}, ${cryst.c} Å (${cryst.alpha}°, ${cryst.beta}°, ${cryst.gamma}°)` : '';
+  const reportHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(rec.pdb_id)} — Strucora Protein Validation Report</title>
+  <style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:24px;line-height:1.45;font-size:11.5px}h1{margin:0 0 4px;font-size:17px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#986021;border-bottom:1.5px solid #986021;padding-bottom:3px;margin:16px 0 8px}.sub{color:#475569;margin-bottom:4px}.mono{font-family:monospace;font-size:10px;color:#64748b;word-break:break-all}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.kpi{border:1px solid #e2e8f0;border-radius:6px;padding:7px 9px;background:#f8fafc}.kpi small{display:block;color:#64748b;font-size:10px}.kpi strong{font-size:13px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0;align-items:start}table{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}th,td{border:1px solid #e2e8f0;padding:4.5px 6.5px;text-align:left}th{background:#f8fafc;color:#334155}img.fig{max-width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:4px}.pill-ok{background:#dcfce7;color:#166534;padding:1px 6px;border-radius:999px;font-weight:700;font-size:10px}.pill-warn{background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-weight:700;font-size:10px}.pill-bad{background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:999px;font-weight:700;font-size:10px}@media print{body{margin:10px}.no-print{display:none}h2{break-after:avoid;page-break-after:avoid}.grid2,table{break-inside:avoid;page-break-inside:avoid}}</style></head><body>
+  <div class="no-print" style="margin-bottom:10px"><button onclick="window.print()" style="padding:7px 14px;background:#986021;color:#fff;border:0;border-radius:6px;font-weight:600;cursor:pointer">Print / Save as PDF</button></div>
   <h1>${escHtml(rec.pdb_id)} — ${escHtml(v.actual_name || v.title || '')}</h1>
-  <div class="sub">${escHtml([v.experiment, v.classification, v.organism, `Quality: ${q.label}`].filter(Boolean).join(' · '))}</div>
+  <div class="sub">${escHtml([v.experiment, v.classification, v.organism, `Quality: ${q.label}`, v.covalent_flag ? `Covalent LINK (${(v.covalent_ligands || []).join(', ')})` : ''].filter(Boolean).join(' · '))}</div>
+  ${crystText ? `<div class="sub" style="font-size:11px">${escHtml(crystText)}</div>` : ''}
   <div class="mono">Source: ${escHtml(rec.source_url || 'RCSB PDB')} · SHA-256: ${escHtml(v.sha256 || '—')}</div>
   <div class="kpis">
     <div class="kpi"><small>Resolution</small><strong>${v.resolution_a != null ? v.resolution_a + ' Å' : 'n/a'}</strong></div>
-    <div class="kpi"><small>R-free / R-work</small><strong>${ww.r_free != null ? Number(ww.r_free).toFixed(3) : 'n/a'} / ${ww.r_work != null ? Number(ww.r_work).toFixed(3) : 'n/a'}</strong></div>
+    <div class="kpi"><small>R-free / R-work (ΔR)</small><strong>${ww.r_free != null ? Number(ww.r_free).toFixed(3) : 'n/a'} / ${ww.r_work != null ? Number(ww.r_work).toFixed(3) : 'n/a'}${rGap != null ? ` (${rGap.toFixed(3)})` : ''}</strong></div>
+    <div class="kpi"><small>Pocket vs Global B-Factor</small><strong>${pa.pocket_mean_bfactor != null ? pa.pocket_mean_bfactor + ' Å²' : 'n/a'} / ${bf.mean != null ? bf.mean + ' Å²' : 'n/a'}</strong></div>
+    <div class="kpi"><small>Primary Ligand RSCC</small><strong>${primDen.rscc != null ? Number(primDen.rscc).toFixed(3) : 'n/a'}${pa.primary_ligand ? ` (${escHtml(pa.primary_ligand)})` : ''}</strong></div>
     <div class="kpi"><small>Clashscore</small><strong>${fmtNum(ww.clashscore,1)}</strong></div>
-    <div class="kpi"><small>Rama Outliers</small><strong>${fmtNum(ww.rama_outliers_pct,2,'%')}</strong></div>
-    <div class="kpi"><small>Missing Residues</small><strong>${v.missing_residues_count ?? 0}</strong></div>
-    <div class="kpi"><small>Mean B-Factor</small><strong>${bf.mean != null ? bf.mean + ' Å²' : 'n/a'}</strong></div>
+    <div class="kpi"><small>Rama Favored / Outliers</small><strong>${rama.favored_pct != null ? rama.favored_pct + '%' : 'n/a'} / ${fmtNum(ww.rama_outliers_pct,2,'%')}</strong></div>
+    <div class="kpi"><small>Missing Residues (Global)</small><strong>${v.missing_residues_count ?? 0}</strong></div>
+    <div class="kpi"><small>Pocket Altlocs / Missing Atoms</small><strong>${(pa.pocket_altloc_residues || []).length} / ${(pa.pocket_missing_atom_residues || []).length}</strong></div>
+  </div>
+  <div class="grid2">
+    <div><h2>wwPDB Validation Percentiles</h2>${sliderSvg}</div>
+    <div><h2>5 Å Binding-Pocket Audit (${escHtml(pa.primary_ligand || 'No Ligand')})</h2>
+      <table><tbody>
+        <tr><th>Pocket Residues (≤5 Å)</th><td>${pa.pocket_residue_count ?? 0} residues</td></tr>
+        <tr><th>Pocket / Ligand Mean B</th><td>${pa.pocket_mean_bfactor != null ? pa.pocket_mean_bfactor + ' Å²' : '—'} / ${pa.ligand_mean_bfactor != null ? pa.ligand_mean_bfactor + ' Å²' : '—'}</td></tr>
+        <tr><th>Pocket Altlocs</th><td>${(pa.pocket_altloc_residues || []).length ? escHtml(pa.pocket_altloc_residues.join(', ')) : 'None'}</td></tr>
+        <tr><th>Pocket Missing Heavy Atoms</th><td>${(pa.pocket_missing_atom_residues || []).length ? escHtml(pa.pocket_missing_atom_residues.join(', ')) : 'None'}</td></tr>
+        <tr><th>Coordinating Metals (≤4.5 Å)</th><td>${(pa.pocket_metals || []).length ? escHtml(pa.pocket_metals.join(', ')) : 'None'}</td></tr>
+      </tbody></table>
+    </div>
   </div>
   <h2>Structural Diagnostics</h2>
   <div class="grid2">
-    <div><strong>Ramachandran Plot</strong> (Favored ${rama.favored_pct ?? 'n/a'}%, Outliers ${rama.outliers ?? 0})${ramaImg ? `<img class="fig" src="${ramaImg}">` : ''}</div>
-    <div><strong>Per-Residue B-Factor Profile</strong> (Mean ${bf.mean ?? 'n/a'} Å², Max ${bf.max ?? 'n/a'} Å²)${bfacImg ? `<img class="fig" src="${bfacImg}">` : ''}</div>
+    <div><strong>Ramachandran Plot</strong> (${rama.source === 'wwpdb_molprobity' ? 'wwPDB MolProbity' : 'geometric approx.'} · Favored ${rama.favored_pct ?? 'n/a'}%, Outliers ${rama.outliers ?? 0})${ramaImg ? `<img class="fig" src="${ramaImg}">` : ''}</div>
+    <div><strong>Pocket-Highlighted B-Factor Profile</strong> (Mean ${bf.mean ?? 'n/a'} Å², Max ${bf.max ?? 'n/a'} Å²)${pocketBfacSvg || (bfacImg ? `<img class="fig" src="${bfacImg}">` : '')}</div>
   </div>
+  <h2>Ligands, Ions &amp; Electron-Density Fit (wwPDB XML)</h2>
+  <table><thead><tr><th>ID</th><th>Role</th><th>Atoms</th><th>Mean B</th><th>RSCC</th><th>RSR</th><th>Occupancy</th><th>Fit</th></tr></thead><tbody>${nonWatHets}</tbody></table>
+  <h2>Smart-Split Provenance (Maestro Handoff Manifest)</h2>
+  <table><tbody>
+    <tr><th>Kept Chains</th><td>${escHtml(Array.from(st.keptChains).join(', ') || 'All')}</td><th>Altloc Policy</th><td><code>primary_or_A</code> (Model 1)</td></tr>
+    <tr><th>Selected Ref Ligand</th><td>${escHtml((st.refLigandId && st.refLigandId !== 'NONE') ? st.refLigandId : 'None')}</td><th>Redock Ref Lig</th><td>${st.stageRefAsLigand ? 'Yes' : 'No'}</td></tr>
+    <tr><th>Retained Metals / Buffers</th><td>${escHtml([...st.retainedMetals, ...st.retainedBuffers].join(', ') || 'None (stripped)')}</td><th>Waters (HOH)</th><td>${st.keepWaters ? `Kept (${v.waters ?? 0})` : `Stripped (${v.waters ?? 0})`}</td></tr>
+    <tr><th>Covalent LINK Detected</th><td colspan="3">${v.covalent_flag ? `Yes (${escHtml((v.covalent_ligands || []).join(', '))})` : 'No'}</td></tr>
+  </tbody></table>
+  ${compareSection}
   <div class="grid2">
     <div><h2>Missing Residues (REMARK 465)</h2><table><thead><tr><th>Chain</th><th>Gap Range</th><th>Count</th></tr></thead><tbody>${gapRows}</tbody></table></div>
-    <div><h2>Ramachandran Outliers</h2><table><thead><tr><th>Residue</th><th>φ</th><th>ψ</th></tr></thead><tbody>${outRows}</tbody></table></div>
+    <div><h2>Ramachandran Outliers</h2><table><thead><tr><th>Residue</th><th>Phi</th><th>Psi</th></tr></thead><tbody>${outRows}</tbody></table></div>
   </div>
-  <h2>Non-Water Heteroatoms &amp; Ligands</h2>
-  <table><thead><tr><th>HETATM ID</th><th>Atoms</th><th>Mean B-Factor</th></tr></thead><tbody>${nonWatHets}</tbody></table>
   </body></html>`;
-  const w = window.open('', '_blank', 'width=980,height=820');
+  const w = window.open('', '_blank', 'width=1020,height=840');
   if (w){ w.document.open(); w.document.write(reportHtml); w.document.close(); }
   else { downloadBlob(reportHtml, `${rec.pdb_id}_validation_report.html`, 'text/html'); }
 });
 
 $('searchActionBtn').addEventListener('click', runSearchOrFetch);
+if (!document.body.dataset.maestroKeepBound) {
+  document.body.dataset.maestroKeepBound = '1';
+  document.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (!t || !t.matches) return;
+    if (t.matches('.df-keep-chain')) {
+      const pid = t.dataset.pdb;
+      const st = getPreCommitState(pid);
+      if (t.checked) st.keptChains.add(t.dataset.chain);
+      else st.keptChains.delete(t.dataset.chain);
+      if (st.refLigandId && st.refLigandId !== 'NONE') {
+        const refChain = st.refLigandId.split(':')[0];
+        if (!st.keptChains.has(refChain)) {
+          const allRefBoxes = Array.from(document.querySelectorAll(`.df-ref-lig[data-pdb="${CSS.escape(pid)}"]`));
+          const fallback = allRefBoxes.find(b => st.keptChains.has(String(b.dataset.key || '').split(':')[0]));
+          allRefBoxes.forEach(b => { b.checked = (b === fallback); });
+          st.refLigandId = fallback ? fallback.dataset.key : 'NONE';
+        }
+      }
+      updateRoutingSummary(pid);
+    } else if (t.matches('.df-keep-metal')) {
+      const st = getPreCommitState(t.dataset.pdb);
+      if (t.checked) st.retainedMetals.add(t.dataset.key);
+      else st.retainedMetals.delete(t.dataset.key);
+      updateRoutingSummary(t.dataset.pdb);
+    } else if (t.matches('.df-keep-buf')) {
+      const st = getPreCommitState(t.dataset.pdb);
+      if (t.checked) st.retainedBuffers.add(t.dataset.key);
+      else st.retainedBuffers.delete(t.dataset.key);
+      updateRoutingSummary(t.dataset.pdb);
+    } else if (t.matches('.df-ref-lig')) {
+      const pid = t.dataset.pdb;
+      const st = getPreCommitState(pid);
+      if (t.checked) {
+        st.refLigandId = t.dataset.key;
+        document.querySelectorAll(`.df-ref-lig[data-pdb="${CSS.escape(pid)}"]`).forEach(other => {
+          if (other !== t) other.checked = false;
+        });
+        const refChain = String(t.dataset.key || '').split(':')[0];
+        if (refChain && !st.keptChains.has(refChain)) {
+          st.keptChains.add(refChain);
+          const chBox = document.querySelector(`.df-keep-chain[data-pdb="${CSS.escape(pid)}"][data-chain="${CSS.escape(refChain)}"]`);
+          if (chBox) chBox.checked = true;
+        }
+      } else {
+        st.refLigandId = 'NONE';
+      }
+      updateRoutingSummary(pid);
+    } else if (t.id === 'keepWatersChk') {
+      const st = getPreCommitState(t.dataset.pdb);
+      st.keepWaters = !!t.checked;
+      updateRoutingSummary(t.dataset.pdb);
+    } else if (t.id === 'stageRefAsLigChk') {
+      const st = getPreCommitState(t.dataset.pdb);
+      st.stageRefAsLigand = !!t.checked;
+      updateRoutingSummary(t.dataset.pdb);
+    }
+  });
+}
 $('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') runSearchOrFetch(); });
 $('commitBtn').addEventListener('click', commitActive);
 $('commitAllBtn').addEventListener('click', commitAllLoaded);

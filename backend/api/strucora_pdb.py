@@ -467,9 +467,27 @@ def fetch_wwpdb_validation_metrics(pdb_id: str) -> dict[str, Any]:
 
         # Authoritative per-residue MolProbity Ramachandran calls from wwPDB XML
         rama_calls: dict[str, str] = {}
+        ligand_density: dict[str, dict[str, Any]] = {}
         for sub in root.findall('.//ModelledSubgroup'):
             s_ch = (sub.attrib.get('chain') or '').strip()
             s_num = (sub.attrib.get('resnum') or '').strip()
+            s_resname = (sub.attrib.get('resname') or '').strip().upper()
+            if s_ch and s_num and s_resname and s_resname not in ('HOH', 'WAT', 'DOD'):
+                s_rscc = sub.attrib.get('rscc')
+                s_rsr = sub.attrib.get('rsr')
+                if s_rscc is not None or s_rsr is not None:
+                    lkey = f'{s_ch}:{s_resname}:{s_num}'
+                    def _sf(v):
+                        try:
+                            return round(float(v), 3) if v is not None else None
+                        except (TypeError, ValueError):
+                            return None
+                    ligand_density[lkey] = {
+                        'rscc': _sf(s_rscc),
+                        'rsr': _sf(s_rsr),
+                        'owab': _sf(sub.attrib.get('owab')),
+                        'occupancy': _sf(sub.attrib.get('avgoccu')),
+                    }
             s_rama = (sub.attrib.get('rama') or '').strip().lower()
             if s_ch and s_num and s_rama:
                 key = f'{s_ch}:{s_num}'
@@ -488,6 +506,7 @@ def fetch_wwpdb_validation_metrics(pdb_id: str) -> dict[str, Any]:
             'r_work_dcc': dcc_rwork,
             'r_gap': round(r_free - r_work, 4) if (r_free is not None and r_work is not None) else None,
             '_rama_calls': rama_calls,
+            'ligand_density': ligand_density,
             'clashscore': fval('clashscore'),
             'clash_pct_abs': fval('absolute-percentile-clashscore'),
             'clash_pct_rel': fval('relative-percentile-clashscore'),
@@ -690,7 +709,475 @@ def analyze_pdb_structure(
         'bfactor_profile': bfactor_profile,
         'issues': issues,
         'disposition': disposition,
+        'covalent_ligands': (cov := _detect_covalent_ligands(pdb_text)),
+        'covalent_flag': bool(cov),
+        'pocket_audit': _compute_pocket_audit(pdb_text, wwpdb_metrics=wwpdb_metrics),
+        'cryst1': _parse_cryst1(pdb_text),
         'sha256': _sha256_text(pdb_text),
+    }
+
+
+
+_MANIFEST_WATERS = {'HOH', 'WAT', 'DOD', 'H2O'}
+_MANIFEST_METALS = {'ZN', 'MG', 'MN', 'CA', 'FE', 'FE2', 'CU', 'CO', 'NI', 'NA', 'K', 'CD', 'HG', 'PT', 'AU', 'LI', 'CS', 'RB'}
+_MANIFEST_COFACTORS = {'HEM', 'HEC', 'FAD', 'FMN', 'NAD', 'NAP', 'NDP', 'ADP', 'ATP', 'GDP', 'GTP', 'PLP', 'SAM', 'SAH', 'COA', 'BTN'}
+_MANIFEST_BUFFERS = {'EDO', 'MES', 'NO3', 'SO4', 'PO4', 'GOL', 'PEG', 'PGE', 'DMS', 'DMSO', 'CL', 'BR', 'IOD', 'F', 'ACT', 'ACY', 'TRS', 'FMT', 'CIT', 'MPD', 'EPE', 'IMD', 'BME', 'DTT', 'PG4', '1PE', 'P6G'}
+
+
+def _detect_covalent_ligands(pdb_text: str) -> list[str]:
+    """Detect covalent protein-ligand linkages from PDB LINK, CONECT, or heavy-atom distance (<= 2.0 A, Model 1)."""
+    protein_keys: set[tuple[str, str, str]] = set()
+    ligand_keys: set[tuple[str, str, str]] = set()
+    protein_serials: set[int] = set()
+    ligand_serials: dict[int, str] = {}
+    protein_heavy: list[tuple[float, float, float]] = []
+    ligand_heavy: dict[str, list[tuple[float, float, float]]] = {}
+
+    def _is_hydrogen(line: str) -> bool:
+        elem = line[76:78].strip().upper() if len(line) >= 78 else ''
+        if elem in ('H', 'D'):
+            return True
+        if not elem:
+            aname = line[12:16].strip().upper()
+            if aname.startswith('H') or (len(aname) >= 2 and aname[0].isdigit() and aname[1] == 'H'):
+                return True
+        return False
+
+    in_model = False
+    for line in pdb_text.splitlines():
+        rec = line[:6].strip()
+        if rec == 'MODEL':
+            in_model = True
+        elif rec == 'ENDMDL' and in_model:
+            break
+        elif rec == 'ATOM' and len(line) >= 54:
+            ch = line[21].strip() or 'A'
+            resname = line[17:20].strip().upper()
+            resseq = (line[22:26].strip() + line[26].strip())
+            protein_keys.add((ch, resname, resseq))
+            try:
+                protein_serials.add(int(line[6:11].strip()))
+            except ValueError:
+                pass
+            if not _is_hydrogen(line):
+                try:
+                    protein_heavy.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+                except ValueError:
+                    pass
+        elif rec == 'HETATM' and len(line) >= 54:
+            resname = line[17:20].strip().upper()
+            if resname in _MANIFEST_WATERS or resname in _MANIFEST_METALS or resname in _MANIFEST_BUFFERS:
+                continue
+            ch = line[21].strip() or 'A'
+            resseq = (line[22:26].strip() + line[26].strip())
+            lkey = f'{ch}:{resname}:{resseq}'
+            ligand_keys.add((ch, resname, resseq))
+            try:
+                ligand_serials[int(line[6:11].strip())] = lkey
+            except ValueError:
+                pass
+            if not _is_hydrogen(line):
+                try:
+                    ligand_heavy.setdefault(lkey, []).append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+                except ValueError:
+                    pass
+
+    covalent: set[str] = set()
+    for line in pdb_text.splitlines():
+        if line.startswith('LINK') and len(line) >= 57:
+            r1 = (line[21].strip() or 'A', line[17:20].strip().upper(), (line[22:26].strip() + line[26].strip()))
+            r2 = (line[51].strip() or 'A', line[47:50].strip().upper(), (line[52:56].strip() + line[56].strip()))
+            if r1 in protein_keys and r2 in ligand_keys:
+                covalent.add(f'{r2[0]}:{r2[1]}:{r2[2]}')
+            elif r2 in protein_keys and r1 in ligand_keys:
+                covalent.add(f'{r1[0]}:{r1[1]}:{r1[2]}')
+        elif line.startswith('CONECT') and len(line) >= 16:
+            serials: list[int] = []
+            for start in range(6, min(len(line), 31), 5):
+                tok = line[start:start + 5].strip()
+                if tok.isdigit():
+                    serials.append(int(tok))
+            if len(serials) >= 2:
+                src = serials[0]
+                for dst in serials[1:]:
+                    if src in protein_serials and dst in ligand_serials:
+                        covalent.add(ligand_serials[dst])
+                    elif dst in protein_serials and src in ligand_serials:
+                        covalent.add(ligand_serials[src])
+
+    # Geometric fallback: heavy-atom covalent bond distance <= 2.0 A (bbox-prefiltered)
+    if protein_heavy and ligand_heavy:
+        for lkey, lcoords in ligand_heavy.items():
+            if lkey in covalent or not lcoords:
+                continue
+            minx = min(c[0] for c in lcoords) - 2.05
+            maxx = max(c[0] for c in lcoords) + 2.05
+            miny = min(c[1] for c in lcoords) - 2.05
+            maxy = max(c[1] for c in lcoords) + 2.05
+            minz = min(c[2] for c in lcoords) - 2.05
+            maxz = max(c[2] for c in lcoords) + 2.05
+            nearby = [p for p in protein_heavy if minx <= p[0] <= maxx and miny <= p[1] <= maxy and minz <= p[2] <= maxz]
+            found = False
+            for lx, ly, lz in lcoords:
+                for px, py, pz in nearby:
+                    dx, dy, dz = lx - px, ly - py, lz - pz
+                    if (dx * dx + dy * dy + dz * dz) <= 4.0:
+                        covalent.add(lkey)
+                        found = True
+                        break
+                if found:
+                    break
+
+    return sorted(covalent)
+
+def build_split_manifest(
+    pdb_text: str,
+    pdb_id: str = '',
+    *,
+    source_sha256: str = '',
+    kept_chains: list[str] | None = None,
+    retained_metals: list[str] | None = None,
+    altloc_policy: str = 'primary_or_A',
+) -> dict[str, Any]:
+    """Build smart-split provenance manifest for single/batch Strucora handoffs."""
+    requested_metals = {m.strip().upper() for m in (retained_metals or []) if m and m.strip()}
+    chains_found: list[str] = []
+    seen_chains: set[str] = set()
+    waters: set[str] = set()
+    retained: set[str] = set()
+    extracted_ccls: set[str] = set()
+    stripped_buffers_ions: set[str] = set()
+
+    in_model = False
+    for line in pdb_text.splitlines():
+        rec = line[:6].strip()
+        if rec == 'MODEL':
+            in_model = True
+        elif rec == 'ENDMDL' and in_model:
+            break
+        elif rec == 'ATOM' and len(line) >= 22:
+            ch = line[21].strip() or 'A'
+            if ch not in seen_chains:
+                seen_chains.add(ch)
+                chains_found.append(ch)
+        elif rec == 'HETATM' and len(line) >= 27:
+            ch = line[21].strip() or 'A'
+            resname = line[17:20].strip().upper()
+            resseq = (line[22:26].strip() + line[26].strip())
+            key = f'{ch}:{resname}:{resseq}'
+            if resname in _MANIFEST_WATERS:
+                waters.add(key)
+            elif key.upper() in requested_metals or resname in requested_metals:
+                retained.add(key)
+            elif resname in _MANIFEST_METALS or resname in _MANIFEST_BUFFERS:
+                stripped_buffers_ions.add(key)
+            else:
+                extracted_ccls.add(key)
+
+    final_chains = [c.strip() for c in (kept_chains or []) if c and c.strip()] or chains_found
+    cov = _detect_covalent_ligands(pdb_text)
+    return {
+        'source_pdb_id': (pdb_id or '').strip().upper(),
+        'source_sha256': source_sha256 or _sha256_text(pdb_text),
+        'kept_chains': final_chains,
+        'retained_metals': sorted(retained),
+        'extracted_ccls': sorted(extracted_ccls),
+        'stripped_buffers_ions': sorted(stripped_buffers_ions),
+        'stripped_waters': len(waters),
+        'altloc_policy': (altloc_policy or 'primary_or_A').strip() or 'primary_or_A',
+        'covalent_flag': bool(cov),
+        'covalent_ligands': cov,
+    }
+
+
+
+
+def _select_altloc_ok(line: str, seen_atoms: set[tuple[str, str, str, str]], policy: str = 'primary_or_A') -> bool:
+    if len(line) < 27:
+        return True
+    alt = line[16:17]
+    ch = line[21].strip() or 'A'
+    resseq = (line[22:26].strip() + line[26].strip())
+    aname = line[12:16].strip()
+    akey = (ch, resseq, line[17:20].strip().upper(), aname)
+    if alt in (' ', ''):
+        seen_atoms.add(akey)
+        return True
+    if policy == 'primary_or_A':
+        if alt in ('A', '1') and akey not in seen_atoms:
+            seen_atoms.add(akey)
+            return True
+        if akey not in seen_atoms:
+            seen_atoms.add(akey)
+            return True
+        return False
+    return True
+
+
+def split_pdb_for_handoff(
+    pdb_text: str,
+    pdb_id: str = '',
+    *,
+    kept_chains: list[str] | None = None,
+    retained_metals: list[str] | None = None,
+    retained_buffers: list[str] | None = None,
+    keep_waters: bool = False,
+    ref_ligand_id: str = '',
+    altloc_policy: str = 'primary_or_A',
+) -> dict[str, Any]:
+    """Deterministically split Model 1 into cleaned Apo receptor and Reference Ligand PDBs."""
+    keep_chain_set = {c.strip() for c in (kept_chains or []) if c and c.strip()}
+    ret_het_set = {
+        m.strip().upper()
+        for m in ((retained_metals or []) + (retained_buffers or []))
+        if m and m.strip()
+    }
+    req_ref = (ref_ligand_id or '').strip().upper()
+
+    # Pass 1: discover chains and candidate true ligands (Model 1 only)
+    all_chains: list[str] = []
+    seen_c: set[str] = set()
+    lig_atom_counts: dict[str, int] = {}
+    in_model = False
+    for line in pdb_text.splitlines():
+        rec = line[:6].strip()
+        if rec == 'MODEL':
+            in_model = True
+        elif rec == 'ENDMDL' and in_model:
+            break
+        elif rec == 'ATOM' and len(line) >= 22:
+            ch = line[21].strip() or 'A'
+            if ch not in seen_c:
+                seen_c.add(ch)
+                all_chains.append(ch)
+        elif rec == 'HETATM' and len(line) >= 27:
+            ch = line[21].strip() or 'A'
+            resname = line[17:20].strip().upper()
+            resseq = (line[22:26].strip() + line[26].strip())
+            key = f'{ch}:{resname}:{resseq}'
+            if resname not in _MANIFEST_WATERS and resname not in _MANIFEST_METALS and resname not in _MANIFEST_BUFFERS:
+                lig_atom_counts[key] = lig_atom_counts.get(key, 0) + 1
+
+    active_chains = keep_chain_set if keep_chain_set else set(all_chains)
+    if req_ref == 'NONE':
+        selected_ref = ''
+    elif req_ref:
+        selected_ref = req_ref
+    elif lig_atom_counts:
+        selected_ref = max(lig_atom_counts.items(), key=lambda kv: kv[1])[0]
+    else:
+        selected_ref = ''
+
+    # Pass 2: build apo_lines and ref_lines (Model 1, primary_or_A altlocs)
+    apo_lines: list[str] = []
+    ref_lines: list[str] = []
+    seen_apo_atoms: set[tuple[str, str, str, str]] = set()
+    seen_ref_atoms: set[tuple[str, str, str, str]] = set()
+    in_model = False
+    for line in pdb_text.splitlines():
+        rec = line[:6].strip()
+        if rec == 'MODEL':
+            in_model = True
+            continue
+        if rec == 'ENDMDL' and in_model:
+            break
+        if rec in ('HEADER', 'TITLE', 'CRYST1') or line.startswith('REMARK   2'):
+            apo_lines.append(line)
+            continue
+        if rec == 'ATOM' and len(line) >= 27:
+            ch = line[21].strip() or 'A'
+            if ch in active_chains and _select_altloc_ok(line, seen_apo_atoms, altloc_policy):
+                clean = (line[:16] + ' ' + line[17:]) if len(line) > 17 and line[16] != ' ' else line
+                apo_lines.append(clean)
+        elif rec == 'TER':
+            ch = (line[21].strip() if len(line) >= 22 else '') or 'A'
+            if ch in active_chains:
+                apo_lines.append(line)
+        elif rec == 'HETATM' and len(line) >= 27:
+            ch = line[21].strip() or 'A'
+            resname = line[17:20].strip().upper()
+            resseq = (line[22:26].strip() + line[26].strip())
+            key = f'{ch}:{resname}:{resseq}'
+            key_u = key.upper()
+
+            if selected_ref and key_u == selected_ref.upper():
+                if _select_altloc_ok(line, seen_ref_atoms, altloc_policy):
+                    clean = (line[:16] + ' ' + line[17:]) if len(line) > 17 and line[16] != ' ' else line
+                    ref_lines.append(clean)
+                continue
+
+            if resname in _MANIFEST_WATERS:
+                if keep_waters and (not active_chains or ch in active_chains):
+                    apo_lines.append(line)
+            elif key_u in ret_het_set or resname in ret_het_set:
+                if _select_altloc_ok(line, seen_apo_atoms, altloc_policy):
+                    clean = (line[:16] + ' ' + line[17:]) if len(line) > 17 and line[16] != ' ' else line
+                    apo_lines.append(clean)
+
+    apo_pdb = ('\n'.join(apo_lines) + '\nEND\n') if apo_lines else pdb_text
+    ref_pdb = ('\n'.join(ref_lines) + '\nEND\n') if ref_lines else ''
+
+    stem = re.sub(r'[^A-Za-z0-9._-]+', '_', (pdb_id or 'receptor').strip()).lower() or 'receptor'
+    apo_filename = f'{stem}_apo.pdb'
+    ref_filename = ''
+    if ref_pdb and selected_ref:
+        parts = selected_ref.split(':')
+        lig_tag = re.sub(r'[^A-Za-z0-9_-]+', '_', parts[1] if len(parts) >= 2 else 'lig').lower()
+        ref_filename = f'{stem}_{lig_tag}_ref.pdb'
+
+    return {
+        'apo_pdb_text': apo_pdb,
+        'apo_filename': apo_filename,
+        'ref_ligand_id': selected_ref if ref_pdb else '',
+        'ref_ligand_pdb_text': ref_pdb,
+        'ref_ligand_filename': ref_filename,
+    }
+
+
+
+
+def _parse_cryst1(pdb_text: str) -> dict[str, Any]:
+    """Parse unit cell parameters and space group from PDB CRYST1 record."""
+    for ln in pdb_text.splitlines():
+        if ln.startswith('CRYST1') and len(ln) >= 55:
+            try:
+                return {
+                    'a': round(float(ln[6:15]), 2),
+                    'b': round(float(ln[15:24]), 2),
+                    'c': round(float(ln[24:33]), 2),
+                    'alpha': round(float(ln[33:40]), 1),
+                    'beta': round(float(ln[40:47]), 1),
+                    'gamma': round(float(ln[47:54]), 1),
+                    'space_group': ln[55:66].strip(),
+                }
+            except ValueError:
+                return {}
+    return {}
+
+
+def _compute_pocket_audit(pdb_text: str, wwpdb_metrics: dict[str, Any] | None = None, cutoff_a: float = 5.0) -> dict[str, Any]:
+    """Compute 5.0 A binding-pocket audit around the primary true ligand (Model 1)."""
+    lig_coords: dict[str, list[tuple[float, float, float, float]]] = {}
+    metal_coords: dict[str, list[tuple[float, float, float]]] = {}
+    protein_atoms: list[tuple[str, str, str, float, float, float, float, bool]] = []
+    global_b: list[float] = []
+    rem470_res: set[tuple[str, str]] = set()
+
+    in_model = False
+    for ln in pdb_text.splitlines():
+        rec = ln[:6].strip()
+        if rec == 'MODEL':
+            in_model = True
+        elif rec == 'ENDMDL' and in_model:
+            break
+        elif ln.startswith('REMARK 470') and len(ln) >= 26:
+            toks = ln[10:].split()
+            if len(toks) >= 4 and toks[0].isalpha() and len(toks[0]) <= 3 and len(toks[1]) == 1 and toks[2].lstrip('-').isdigit():
+                rem470_res.add((toks[1], toks[2]))
+        elif rec == 'ATOM' and len(ln) >= 66:
+            ch = ln[21].strip() or 'A'
+            resname = ln[17:20].strip().upper()
+            resnum = ln[22:26].strip()
+            has_alt = ln[16:17] not in (' ', '')
+            try:
+                x, y, z, bf = float(ln[30:38]), float(ln[38:46]), float(ln[46:54]), float(ln[60:66])
+                global_b.append(bf)
+                protein_atoms.append((ch, resname, resnum, x, y, z, bf, has_alt))
+            except ValueError:
+                pass
+        elif rec == 'HETATM' and len(ln) >= 66:
+            ch = ln[21].strip() or 'A'
+            resname = ln[17:20].strip().upper()
+            resseq = (ln[22:26].strip() + ln[26].strip())
+            if resname in _MANIFEST_WATERS:
+                continue
+            key = f'{ch}:{resname}:{resseq}'
+            try:
+                x, y, z, bf = float(ln[30:38]), float(ln[38:46]), float(ln[46:54]), float(ln[60:66])
+            except ValueError:
+                continue
+            if resname in _MANIFEST_METALS or resname in _MANIFEST_COFACTORS:
+                metal_coords.setdefault(key, []).append((x, y, z))
+            elif resname not in _MANIFEST_BUFFERS:
+                lig_coords.setdefault(key, []).append((x, y, z, bf))
+
+    lig_density = (wwpdb_metrics or {}).get('ligand_density') or {}
+    if not lig_coords:
+        return {
+            'primary_ligand': '',
+            'cutoff_a': cutoff_a,
+            'pocket_residues': [],
+            'pocket_residue_count': 0,
+            'pocket_mean_bfactor': None,
+            'global_mean_bfactor': round(sum(global_b) / len(global_b), 2) if global_b else None,
+            'ligand_mean_bfactor': None,
+            'pocket_altloc_residues': [],
+            'pocket_missing_atom_residues': [],
+            'pocket_metals': [],
+            'ligand_density': lig_density,
+        }
+
+    primary_lig = max(lig_coords.items(), key=lambda kv: len(kv[1]))[0]
+    lpts = lig_coords[primary_lig]
+    lig_mean_b = round(sum(p[3] for p in lpts) / len(lpts), 2) if lpts else None
+
+    minx = min(p[0] for p in lpts) - cutoff_a
+    maxx = max(p[0] for p in lpts) + cutoff_a
+    miny = min(p[1] for p in lpts) - cutoff_a
+    maxy = max(p[1] for p in lpts) + cutoff_a
+    minz = min(p[2] for p in lpts) - cutoff_a
+    maxz = max(p[2] for p in lpts) + cutoff_a
+    c2 = cutoff_a * cutoff_a
+
+    pocket_res_map: dict[tuple[str, str], dict[str, Any]] = {}
+    for ch, resname, resnum, x, y, z, bf, has_alt in protein_atoms:
+        if not (minx <= x <= maxx and miny <= y <= maxy and minz <= z <= maxz):
+            continue
+        near = False
+        for lx, ly, lz, _ in lpts:
+            dx, dy, dz = x - lx, y - ly, z - lz
+            if (dx * dx + dy * dy + dz * dz) <= c2:
+                near = True
+                break
+        if near:
+            rk = (ch, resnum)
+            ent = pocket_res_map.setdefault(rk, {'id': f'{ch}:{resname}:{resnum}', 'chain': ch, 'resnum': resnum, 'bf': [], 'alt': False})
+            ent['bf'].append(bf)
+            if has_alt:
+                ent['alt'] = True
+
+    pocket_res_list = sorted(pocket_res_map.values(), key=lambda d: (d['chain'], int(d['resnum']) if d['resnum'].lstrip('-').isdigit() else 0))
+    pocket_b_vals = [b for d in pocket_res_list for b in d['bf']]
+    pocket_altlocs = [d['id'] for d in pocket_res_list if d['alt']]
+    pocket_missing = [d['id'] for d in pocket_res_list if (d['chain'], d['resnum']) in rem470_res]
+
+    m_cut2 = 4.5 * 4.5
+    pocket_metals: list[str] = []
+    for mkey, mpts in metal_coords.items():
+        hit = False
+        for mx, my, mz in mpts:
+            for lx, ly, lz, _ in lpts:
+                dx, dy, dz = mx - lx, my - ly, mz - lz
+                if (dx * dx + dy * dy + dz * dz) <= m_cut2:
+                    hit = True
+                    break
+            if hit:
+                break
+        if hit:
+            pocket_metals.append(mkey)
+
+    return {
+        'primary_ligand': primary_lig,
+        'cutoff_a': cutoff_a,
+        'pocket_residues': [d['id'] for d in pocket_res_list],
+        'pocket_residue_count': len(pocket_res_list),
+        'pocket_mean_bfactor': round(sum(pocket_b_vals) / len(pocket_b_vals), 2) if pocket_b_vals else None,
+        'global_mean_bfactor': round(sum(global_b) / len(global_b), 2) if global_b else None,
+        'ligand_mean_bfactor': lig_mean_b,
+        'pocket_altloc_residues': pocket_altlocs,
+        'pocket_missing_atom_residues': pocket_missing,
+        'pocket_metals': sorted(pocket_metals),
+        'ligand_density': lig_density,
     }
 
 
@@ -707,6 +1194,13 @@ class CommitItem(BaseModel):
     sha256: str = Field(default='', max_length=128)
     source_url: str = Field(default='', max_length=512)
     notes: str = Field(default='', max_length=2000)
+    kept_chains: list[str] | None = None
+    retained_metals: list[str] = Field(default_factory=list)
+    altloc_policy: str = Field(default='primary_or_A', max_length=32)
+    retained_buffers: list[str] = Field(default_factory=list)
+    keep_waters: bool = False
+    ref_ligand_id: str = Field(default='', max_length=64)
+    stage_ref_as_ligand: bool = False
 
 
 class CommitHandoffRequest(BaseModel):
@@ -718,6 +1212,13 @@ class CommitHandoffRequest(BaseModel):
     sha256: str = Field(default='', max_length=128)
     source_url: str = Field(default='', max_length=512)
     notes: str = Field(default='', max_length=2000)
+    kept_chains: list[str] | None = None
+    retained_metals: list[str] = Field(default_factory=list)
+    altloc_policy: str = Field(default='primary_or_A', max_length=32)
+    retained_buffers: list[str] = Field(default_factory=list)
+    keep_waters: bool = False
+    ref_ligand_id: str = Field(default='', max_length=64)
+    stage_ref_as_ligand: bool = False
 
 
 class CommitBatchRequest(BaseModel):
@@ -888,21 +1389,62 @@ def commit_strucora_handoff(req: CommitHandoffRequest, request: Request):
         wwpdb = fetch_wwpdb_validation_metrics(req.pdb_id) if req.pdb_id and _PDB_ID_RE.match(req.pdb_id.strip()) else None
         validation = analyze_pdb_structure(req.pdb_text, pdb_id=req.pdb_id, source_url=req.source_url, wwpdb_metrics=wwpdb)
         safe_name = _safe_pdb_filename(req.filename, req.pdb_id)
+        split_manifest = build_split_manifest(
+            req.pdb_text,
+            req.pdb_id,
+            source_sha256=computed_hash,
+            kept_chains=req.kept_chains,
+            retained_metals=req.retained_metals,
+            altloc_policy=req.altloc_policy,
+        )
+        split_out = split_pdb_for_handoff(
+            req.pdb_text,
+            req.pdb_id or safe_name.rsplit('.', 1)[0],
+            kept_chains=req.kept_chains,
+            retained_metals=req.retained_metals,
+            retained_buffers=req.retained_buffers,
+            keep_waters=req.keep_waters,
+            ref_ligand_id=req.ref_ligand_id,
+            altloc_policy=req.altloc_policy,
+        )
+        split_manifest.update({
+            'retained_buffers': sorted({b.strip() for b in req.retained_buffers if b and b.strip()}),
+            'keep_waters': bool(req.keep_waters),
+            'stripped_waters': 0 if req.keep_waters else split_manifest.get('stripped_waters', 0),
+            'ref_ligand_id': split_out['ref_ligand_id'],
+            'apo_filename': split_out['apo_filename'],
+            'ref_ligand_filename': split_out['ref_ligand_filename'],
+            'stage_ref_as_ligand': bool(req.stage_ref_as_ligand),
+        })
         payload = {
             'handoff_id': req.handoff_id,
             'epoch': req.epoch,
             'filename': safe_name,
             'actual_name': validation.get('actual_name') or req.pdb_id,
             'pdb_text': req.pdb_text,
+            'apo_filename': split_out['apo_filename'],
+            'apo_pdb_text': split_out['apo_pdb_text'],
+            'ref_ligand_id': split_out['ref_ligand_id'],
+            'ref_ligand_filename': split_out['ref_ligand_filename'],
+            'ref_ligand_pdb_text': split_out['ref_ligand_pdb_text'],
+            'stage_ref_as_ligand': bool(req.stage_ref_as_ligand),
             'sha256': computed_hash,
             'notes': req.notes,
             'validation': validation,
+            'split_manifest': split_manifest,
         }
         sess['status'] = 'committed'
         sess['committed_at'] = now
         sess['payload'] = payload
         sess['payloads'] = [payload]
-    return {'status': 'committed', 'handoff_id': req.handoff_id, 'filename': safe_name, 'sha256': computed_hash, 'validation': validation}
+    return {
+        'status': 'committed',
+        'handoff_id': req.handoff_id,
+        'filename': safe_name,
+        'sha256': computed_hash,
+        'validation': validation,
+        'split_manifest': split_manifest,
+    }
 
 
 @router.post('/receptor/strucora/commit_batch')
@@ -928,15 +1470,49 @@ def commit_strucora_batch(req: CommitBatchRequest, request: Request):
             wwpdb = fetch_wwpdb_validation_metrics(item.pdb_id) if item.pdb_id and _PDB_ID_RE.match(item.pdb_id.strip()) else None
             validation = analyze_pdb_structure(item.pdb_text, pdb_id=item.pdb_id, source_url=item.source_url, wwpdb_metrics=wwpdb)
             safe_name = _safe_pdb_filename(item.filename, item.pdb_id)
+            split_manifest = build_split_manifest(
+                item.pdb_text,
+                item.pdb_id,
+                source_sha256=computed_hash,
+                kept_chains=item.kept_chains,
+                retained_metals=item.retained_metals,
+                altloc_policy=item.altloc_policy,
+            )
+            split_out = split_pdb_for_handoff(
+                item.pdb_text,
+                item.pdb_id or safe_name.rsplit('.', 1)[0],
+                kept_chains=item.kept_chains,
+                retained_metals=item.retained_metals,
+                retained_buffers=item.retained_buffers,
+                keep_waters=item.keep_waters,
+                ref_ligand_id=item.ref_ligand_id,
+                altloc_policy=item.altloc_policy,
+            )
+            split_manifest.update({
+                'retained_buffers': sorted({b.strip() for b in item.retained_buffers if b and b.strip()}),
+                'keep_waters': bool(item.keep_waters),
+                'stripped_waters': 0 if item.keep_waters else split_manifest.get('stripped_waters', 0),
+                'ref_ligand_id': split_out['ref_ligand_id'],
+                'apo_filename': split_out['apo_filename'],
+                'ref_ligand_filename': split_out['ref_ligand_filename'],
+                'stage_ref_as_ligand': bool(item.stage_ref_as_ligand),
+            })
             committed.append({
                 'handoff_id': req.handoff_id,
                 'epoch': req.epoch,
                 'filename': safe_name,
                 'actual_name': validation.get('actual_name') or item.pdb_id,
                 'pdb_text': item.pdb_text,
+                'apo_filename': split_out['apo_filename'],
+                'apo_pdb_text': split_out['apo_pdb_text'],
+                'ref_ligand_id': split_out['ref_ligand_id'],
+                'ref_ligand_filename': split_out['ref_ligand_filename'],
+                'ref_ligand_pdb_text': split_out['ref_ligand_pdb_text'],
+                'stage_ref_as_ligand': bool(item.stage_ref_as_ligand),
                 'sha256': computed_hash,
                 'notes': item.notes,
                 'validation': validation,
+                'split_manifest': split_manifest,
             })
 
         sess['status'] = 'committed'
@@ -949,6 +1525,7 @@ def commit_strucora_batch(req: CommitBatchRequest, request: Request):
         'handoff_id': req.handoff_id,
         'count': len(committed),
         'filenames': [c['filename'] for c in committed],
+        'split_manifests': [c['split_manifest'] for c in committed],
     }
 
 

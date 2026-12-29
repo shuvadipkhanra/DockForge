@@ -12946,52 +12946,111 @@ function closeStrucoraPdbDialog(){
   if (dlg && dlg.open) dlg.close();
 }
 
+const strucoraInflightHandoffs = new Set();
+const strucoraConsumedHandoffs = new Set();
 async function consumeStrucoraHandoff(handoffId, epoch){
   const dlg = document.getElementById('strucoraPdbDialog');
-  if (!handoffId || Number(epoch) !== strucoraHandoffEpoch || !dlg || !dlg.open){
+  const hidKey = String(handoffId || '');
+  if (!hidKey || Number(epoch) !== strucoraHandoffEpoch || !dlg || !dlg.open){
     if (strucoraPollTimer){ clearInterval(strucoraPollTimer); strucoraPollTimer = null; }
     return false;
   }
+  if (strucoraConsumedHandoffs.has(hidKey) || strucoraInflightHandoffs.has(hidKey)) return false;
+  strucoraInflightHandoffs.add(hidKey);
   try{
-    const r = await fetch(`/api/v1/receptor/strucora/session/${encodeURIComponent(handoffId)}?consume=1`, {
+    const r = await fetch(`/api/v1/receptor/strucora/session/${encodeURIComponent(hidKey)}?consume=1`, {
       headers: {'X-Studio-Request':'review-project'},
     });
     if (r.status === 404 || r.status === 409 || r.status === 403){
       if (strucoraPollTimer){ clearInterval(strucoraPollTimer); strucoraPollTimer = null; }
+      if (r.status === 404) strucoraConsumedHandoffs.add(hidKey);
       return false;
     }
     if (!r.ok) return false;
     const snap = await r.json();
     const payloads = Array.isArray(snap.payloads) && snap.payloads.length ? snap.payloads : (snap.payload ? [snap.payload] : []);
     if (snap.status === 'committed' && payloads.length && Number(snap.epoch) === strucoraHandoffEpoch){
+      strucoraConsumedHandoffs.add(hidKey);
       closeStrucoraPdbDialog();
+      let refStagedName = '';
+      let redockStaged = false;
+      let lastRecRecord = null;
+      let lastLigRecord = null;
+      if (typeof p !== 'undefined' && p && Array.isArray(p.files)){
+        if (payloads.length === 1){
+          p.files = p.files.filter(x => x.role !== 'receptor');
+        }
+        if (payloads.some(pay => pay.ref_ligand_pdb_text && pay.ref_ligand_filename)){
+          p.files = p.files.filter(x => x.role !== 'reference');
+        }
+        if (typeof pruneOriginalFiles === 'function') pruneOriginalFiles(p);
+      }
       for (let i = 0; i < payloads.length; i++){
         const pay = payloads[i];
         if (typeof stagePreparedProjectFile === 'function'){
-          await stagePreparedProjectFile('receptor', pay.filename || 'receptor.pdb', pay.pdb_text || '', {
-            deferQc: i < payloads.length - 1,
+          const recName = pay.apo_filename || pay.filename || 'receptor.pdb';
+          const recText = pay.apo_pdb_text || pay.pdb_text || '';
+          const hasRef = Boolean(pay.ref_ligand_pdb_text && pay.ref_ligand_filename);
+          lastRecRecord = await stagePreparedProjectFile('receptor', recName, recText, {
+            deferQc: (i < payloads.length - 1) || hasRef,
             sourceName: pay.validation?.pdb_id ? `RCSB:${pay.validation.pdb_id}` : 'Strucora',
             prepAudit: {
               kind: 'receptor',
-              name: pay.filename || 'receptor.pdb',
-              out_name: pay.filename || 'receptor.pdb',
+              name: recName,
+              out_name: recName,
               actual_name: pay.actual_name || pay.validation?.actual_name || '',
               strucora_validation: pay.validation || null,
+              split_manifest: pay.split_manifest || null,
               sha256: pay.sha256 || '',
               stats: {protonation_method: 'strucora_validated'},
             },
           });
+          if (hasRef){
+            await stagePreparedProjectFile('reference', pay.ref_ligand_filename, pay.ref_ligand_pdb_text, {
+              deferQc: (i < payloads.length - 1) || Boolean(pay.stage_ref_as_ligand),
+              sourceName: pay.validation?.pdb_id ? `RCSB:${pay.validation.pdb_id}` : 'Strucora',
+            });
+            refStagedName = pay.ref_ligand_filename;
+            if (pay.stage_ref_as_ligand){
+              lastLigRecord = await stagePreparedProjectFile('ligands', pay.ref_ligand_filename, pay.ref_ligand_pdb_text, {
+                deferQc: i < payloads.length - 1,
+                sourceName: pay.validation?.pdb_id ? `RCSB:${pay.validation.pdb_id}` : 'Strucora',
+              });
+              redockStaged = true;
+            }
+          }
+        }
+      }
+      if (lastRecRecord || lastLigRecord){
+        const recSel = document.getElementById('recSelect');
+        if (recSel && lastRecRecord){
+          recSel.value = lastRecRecord.id;
+          recSel.dispatchEvent(new Event('change'));
+        }
+        const poseSel = document.getElementById('poseSelect');
+        if (poseSel && lastLigRecord){
+          const opt = Array.from(poseSel.options || []).find(o => String(o.value || '').includes(lastLigRecord.id) || String(o.textContent || '').includes(lastLigRecord.name));
+          if (opt){
+            poseSel.value = opt.value;
+            poseSel.dispatchEvent(new Event('change'));
+          }
+        }
+        if (typeof loadView === 'function'){
+          try { await loadView(); } catch {}
         }
       }
       if (typeof toast === 'function'){
+        const firstRec = payloads[0].apo_filename || payloads[0].filename;
         const msg = payloads.length === 1
-          ? `Staged ${payloads[0].filename} (${payloads[0].validation?.disposition || 'PASS'}).`
-          : `Staged ${payloads.length} validated receptors from Strucora.`;
+          ? `Staged ${firstRec} (Receptor)${refStagedName ? ` + ${refStagedName} (Reference${redockStaged ? ' & Ligands' : ''})` : ''}.`
+          : `Staged ${payloads.length} split receptor${refStagedName ? ' + reference' : ''} sets from Strucora.`;
         toast(msg);
       }
       return true;
     }
-  }catch{}
+  }catch{} finally {
+    strucoraInflightHandoffs.delete(hidKey);
+  }
   return false;
 }
 

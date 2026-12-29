@@ -34,6 +34,7 @@ class Project(BaseModel):
     rankMetric: str = 'CNNscore'
     ligMode: str = 'files'
     files: list[dict] = Field(default_factory=list)
+    prep_audit: dict | None = None
     # Optional extension. Omit for legacy records; never synthesize original bytes.
     original_files: list[dict] | None = None
     rows: list[dict] = Field(default_factory=list)

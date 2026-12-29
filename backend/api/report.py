@@ -17,6 +17,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import math
 import zipfile
 from backend.api.enrichment import (
     build_roc_svg,
@@ -1908,6 +1909,152 @@ def _build_pdf(
                     story.append(_rl_image_fit(figures[fig_key], max_w_mm=min(164, content_w_mm), max_h_mm=84))
                     if req.show_captions:
                         story.append(Paragraph(f'<i>{xml_escape(cap)}</i>', ParagraphStyle('PrepCap', fontName='Helvetica-Oblique', fontSize=7.5, textColor=c_muted, spaceAfter=6)))
+
+    # Phase 3 Analytical Validation Summary (PoseBusters Batch, VS Enrichment, Ensemble QC)
+    _, _, _p3_pdf_summary = _build_phase3_bundle_artifacts(req)
+    if _p3_pdf_summary:
+        def _p3_pct(val: Any, already_pct: bool = False) -> str:
+            if val is None or isinstance(val, bool):
+                return 'NA'
+            try:
+                f = float(val)
+            except (TypeError, ValueError):
+                return 'NA'
+            if not math.isfinite(f):
+                return 'NA'
+            return f'{f:.1f}%' if already_pct else f'{f * 100.0:.1f}%'
+
+        def _p3_num(val: Any, digits: int = 3) -> str:
+            if val is None or isinstance(val, bool):
+                return 'NA'
+            try:
+                f = float(val)
+            except (TypeError, ValueError):
+                return 'NA'
+            return f'{f:.{digits}f}' if math.isfinite(f) else 'NA'
+
+        story.append(next_sec('Phase 3 Analytical Validation Summary'))
+        p3_rows = [['Module', 'Metric', 'Value', 'Context / Notes']]
+
+        pb = _p3_pdf_summary.get('posebusters_batch')
+        if isinstance(pb, dict):
+            p3_rows.append([
+                'PoseBusters Batch',
+                'Overall Pass Rate',
+                _p3_pct(pb.get('pb_pass_rate')),
+                f"{pb.get('pb_pass_count', 0)}/{pb.get('pb_evaluated_count', 0)} evaluated ({pb.get('total_poses', 0)} poses)",
+            ])
+            if pb.get('top1_rmsd_success_rate') is not None or pb.get('top3_rmsd_success_rate') is not None:
+                p3_rows.append([
+                    'PoseBusters Batch',
+                    f'Top-1 / Top-3 RMSD (<= {req.posebusters_rmsd_cutoff_a:.1f} A)',
+                    f"{_p3_pct(pb.get('top1_rmsd_success_rate'))} / {_p3_pct(pb.get('top3_rmsd_success_rate'))}",
+                    f"n={pb.get('rmsd_evaluated_count', 0)} poses with reference RMSD",
+                ])
+            if pb.get('affinity_cnn_pearson_r') is not None or pb.get('affinity_rmsd_spearman_rho') is not None:
+                p3_rows.append([
+                    'PoseBusters Batch',
+                    'Affinity-CNN r / Affinity-RMSD rho',
+                    f"{_p3_num(pb.get('affinity_cnn_pearson_r'), 2)} / {_p3_num(pb.get('affinity_rmsd_spearman_rho'), 2)}",
+                    f"Affinity-CNN pairs={pb.get('affinity_cnn_pairs', 0)}",
+                ])
+
+        enr = _p3_pdf_summary.get('enrichment')
+        if isinstance(enr, dict):
+            bed = enr.get('bedroc') or {}
+            efs = enr.get('enrichment_factors') or {}
+            p3_rows.append([
+                'VS Enrichment',
+                'ROC-AUC (tie-aware)',
+                _p3_num(enr.get('roc_auc'), 3),
+                f"n={enr.get('n_total', 0)} ({enr.get('n_actives', 0)} actives, {enr.get('n_decoys', 0)} decoys)",
+            ])
+            p3_rows.append([
+                'VS Enrichment',
+                'BEDROC(20) / BEDROC(80.5)',
+                f"{_p3_num(bed.get('bedroc_20'), 3)} / {_p3_num(bed.get('bedroc_80.5'), 3)}",
+                'Truchon & Bayly (2007) early recognition',
+            ])
+            ef1 = (efs.get('ef_1pct') or {}).get('ef')
+            ef5 = (efs.get('ef_5pct') or {}).get('ef')
+            ef10 = (efs.get('ef_10pct') or {}).get('ef')
+            p3_rows.append([
+                'VS Enrichment',
+                'EF1% / EF5% / EF10%',
+                f"{_p3_num(ef1, 2)} / {_p3_num(ef5, 2)} / {_p3_num(ef10, 2)}",
+                'Early enrichment factors vs. random baseline',
+            ])
+
+        ens = _p3_pdf_summary.get('ensemble_qc')
+        if isinstance(ens, dict):
+            clash = ens.get('clash_summary') or {}
+            wat = ens.get('water_summary') or {}
+            p3_rows.append([
+                'Ensemble QC',
+                'Clash-Free Rate',
+                _p3_pct(clash.get('clash_free_pct'), already_pct=True),
+                f"{clash.get('clash_free_count', 0)}/{clash.get('evaluated', 0)} members ({ens.get('n_receptors', 0)} receptors, {ens.get('n_ligands', 0)} ligands)",
+            ])
+            if ens.get('pose_rmsd_within_cutoff_pct') is not None:
+                p3_rows.append([
+                    'Ensemble QC',
+                    f"Pose RMSD <= {ens.get('rmsd_cutoff_a', 2.0):.1f} A",
+                    _p3_pct(ens.get('pose_rmsd_within_cutoff_pct'), already_pct=True),
+                    f"Mean affinity: {_p3_num((ens.get('affinity_stats') or {}).get('mean'), 2)} kcal/mol",
+                ])
+            p3_rows.append([
+                'Ensemble QC',
+                'Conserved Waters',
+                f"{wat.get('conserved_count', 0)} / {wat.get('total_clusters', 0)}",
+                f"Cutoff {wat.get('distance_cutoff_a', 1.5)} A, >= {wat.get('min_conservation_pct', 50.0)}% across {wat.get('receptors_with_waters', 0)} receptors",
+            ])
+
+        if len(p3_rows) > 1:
+            t_p3 = Table(
+                _fill_blank_cells(p3_rows),
+                colWidths=[content_w * 0.21, content_w * 0.28, content_w * 0.19, content_w * 0.32],
+                repeatRows=1,
+            )
+            t_p3.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('TEXTCOLOR', (0, 0), (-1, 0), c_hdr_fg),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.4, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_p3)
+            story.append(Spacer(1, 6))
+
+        lig_cons = (ens or {}).get('ligand_consensus') if isinstance(ens, dict) else None
+        if isinstance(lig_cons, list) and lig_cons:
+            cons_rows = [['Ligand', 'Receptors', 'Best Receptor', 'Best Aff. (kcal/mol)', 'Mean RMSD (A)', 'Consensus']]
+            for lc in lig_cons[:15]:
+                cons_rows.append([
+                    xml_escape(str(lc.get('ligand_id', ''))[:24]),
+                    str(lc.get('receptor_count', 0)),
+                    xml_escape(str(lc.get('best_receptor') or 'NA')[:20]),
+                    _p3_num(lc.get('best_affinity_kcal_mol'), 2),
+                    _p3_num(lc.get('mean_rmsd_a'), 2),
+                    xml_escape(str(lc.get('consensus_status') or 'NA')),
+                ])
+            t_cons = Table(
+                _fill_blank_cells(cons_rows),
+                colWidths=[content_w * 0.20, content_w * 0.12, content_w * 0.18, content_w * 0.18, content_w * 0.15, content_w * 0.17],
+                repeatRows=1,
+            )
+            t_cons.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('TEXTCOLOR', (0, 0), (-1, 0), c_hdr_fg),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.4, c_border),
+                ('PADDING', (0, 0), (-1, -1), 3.5),
+            ]))
+            story.append(t_cons)
+            story.append(Spacer(1, 6))
 
     # Auto-Generated Methods & Reproducibility Paragraph
     if req.include_methods:

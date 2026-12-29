@@ -132,3 +132,87 @@ def test_bundle_zip_backward_compatible_without_phase3_fields():
         assert "tables/posebusters_batch.csv" not in names
         assert "tables/enrichment_summary.csv" not in names
         assert "tables/ensemble_qc.csv" not in names
+def _extract_pdf_text(raw: bytes) -> str:
+    import base64
+    import re
+    import zlib
+
+    parts: list[str] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", raw, flags=re.DOTALL):
+        chunk = m.group(1).strip()
+        dec = chunk
+        if chunk.endswith(b"~>"):
+            try:
+                dec = base64.a85decode(chunk, adobe=True)
+            except Exception:
+                pass
+        try:
+            dec = zlib.decompress(dec)
+        except Exception:
+            pass
+        text = dec.decode("latin-1", errors="ignore")
+        literals = [
+            lit.replace(r"\(", "(").replace(r"\)", ")").replace(r"\\", "\\")
+            for lit in re.findall(r"\(((?:\\.|[^\\()])*)\)", text)
+        ]
+        parts.append(" ".join(literals))
+    return " ".join(parts)
+
+
+def test_pdf_includes_phase3_summary_table():
+    report_url = _find_report_route()
+    payload = {
+        "format": "pdf",
+        "project_name": "Phase3 PDF Verification",
+        "include_3d": False,
+        "include_2d": False,
+        "include_plots": False,
+        "include_prolif": False,
+        "posebusters_batch_poses": [
+            {"pose_id": "p1", "ligand_id": "KXY", "rank": 1, "affinity": -9.4, "cnn_score": 0.91, "rmsd": 1.1, "checks": _all_pass()},
+            {"pose_id": "p2", "ligand_id": "KXY", "rank": 2, "affinity": -8.1, "cnn_score": 0.68, "rmsd": 2.6, "checks": {**_all_pass(), "bond_lengths": False}},
+        ],
+        "enrichment_records": [
+            {"ligand_id": f"act_{i}", "score": -10.0 + i * 0.1, "is_active": True} for i in range(4)
+        ] + [
+            {"ligand_id": f"dec_{i}", "score": -5.0 + i * 0.1, "is_active": False} for i in range(36)
+        ],
+        "ensemble_members": [
+            {"receptor_id": "8A2D", "ligand_id": "KXY", "affinity": -9.6, "rmsd": 1.0, "pocket_clash_count": 0, "waters": [{"id": "A:HOH:201", "x": 10.0, "y": 10.0, "z": 10.0}]},
+            {"receptor_id": "8A27", "ligand_id": "KXY", "affinity": -9.0, "rmsd": 1.4, "pocket_clash_count": 0, "waters": [{"id": "A:HOH:301", "x": 10.3, "y": 10.1, "z": 9.9}]},
+        ],
+    }
+
+    resp = client.post(report_url, json=payload, headers=HDR)
+    assert resp.status_code == 200, resp.text
+    assert "application/pdf" in resp.headers.get("content-type", "")
+    assert resp.content.startswith(b"%PDF-")
+
+    txt = _extract_pdf_text(resp.content)
+    for expected in [
+        "Phase 3 Analytical Validation Summary",
+        "PoseBusters Batch",
+        "ROC-AUC",
+        "BEDROC(20)",
+        "Conserved Waters",
+        "CONSISTENT",
+    ]:
+        assert expected in txt, f"Missing '{expected}' in PDF text"
+
+
+def test_pdf_omits_phase3_section_for_legacy_payload():
+    report_url = _find_report_route()
+    payload = {
+        "format": "pdf",
+        "project_name": "Legacy PDF Check",
+        "include_3d": False,
+        "include_2d": False,
+        "include_plots": False,
+        "include_prolif": False,
+        "rows": [{"ligand": "LIG1", "rank": 1, "affinity": -8.5, "cnn_score": 0.8}],
+    }
+    resp = client.post(report_url, json=payload, headers=HDR)
+    assert resp.status_code == 200, resp.text
+    assert resp.content.startswith(b"%PDF-")
+    txt = _extract_pdf_text(resp.content)
+    assert "Phase 3 Analytical Validation Summary" not in txt

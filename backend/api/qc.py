@@ -812,3 +812,61 @@ def qc_pocket_hetatms(body: PocketHetatmsRequest):
         'reference_source': ref_source,
     }
 
+
+
+@router.post('/qc/contacts')
+async def qc_key_contacts(request: Request):
+    """Tag docked poses with H-bond, salt-bridge, pi-stack, cation-pi, and vdW contacts against target residues."""
+    import json as _json
+    from fastapi import HTTPException as _HTTPException
+
+    raw = await bounded_body(request, MAX_BODY, 'QC contacts request exceeds maximum size')
+    try:
+        body = _json.loads(raw.decode('utf-8'))
+    except Exception as exc:
+        raise _HTTPException(status_code=400, detail=f'Invalid JSON body: {exc}')
+
+    receptor_pdb = str(body.get('receptor_pdb') or '')
+    residues = body.get('residues') or []
+    poses = body.get('poses') or []
+    hb_cutoff = float(body.get('hb_cutoff') or 3.5)
+
+    if not receptor_pdb.strip():
+        raise _HTTPException(status_code=400, detail='Receptor PDB text is required.')
+    if not isinstance(residues, list) or not residues:
+        raise _HTTPException(status_code=400, detail='Provide at least one target residue (e.g. MET793, THR790).')
+    if not isinstance(poses, list) or not poses:
+        raise _HTTPException(status_code=400, detail='No ligand pose records supplied.')
+    if len(poses) > 250:
+        raise _HTTPException(status_code=400, detail='Batch exceeds 250 poses; submit smaller chunks.')
+
+    python_exe = _prolif_python()
+    if python_exe is None:
+        raise _HTTPException(status_code=503, detail='RDKit QC Python environment not configured.')
+
+    cleaned_poses = [
+        {
+            'id': str(p_item.get('id') or ''),
+            'data': str(p_item.get('data') or ''),
+            'ext': str(p_item.get('ext') or 'sdf'),
+        }
+        for p_item in poses
+        if isinstance(p_item, dict) and p_item.get('id') and p_item.get('data')
+    ]
+    if not cleaned_poses:
+        raise _HTTPException(status_code=400, detail='No valid pose coordinates supplied.')
+
+    res = await asyncio.to_thread(
+        _run_qc_worker,
+        python_exe,
+        {
+            'mode': 'contacts',
+            'receptor_pdb': receptor_pdb,
+            'residues': [str(r).strip() for r in residues if str(r).strip()][:25],
+            'poses': cleaned_poses,
+            'hb_cutoff': hb_cutoff,
+        },
+    )
+    if not isinstance(res, dict) or not res.get('ok'):
+        raise _HTTPException(status_code=400, detail=(res or {}).get('error', 'Key-residue contact tagging failed.'))
+    return res

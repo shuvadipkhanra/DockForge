@@ -1726,7 +1726,441 @@ def main() -> int:
         }
         print(json.dumps(out))
         return 0
+    if mode == 'contacts':
+        out = _compute_key_contacts(
+            str(payload.get('receptor_pdb') or ''),
+            list(payload.get('residues') or []),
+            list(payload.get('poses') or []),
+            float(payload.get('hb_cutoff') or 3.5),
+        )
+        print(json.dumps(out))
+        return 0
     raise ValueError(f'Unknown QC mode: {mode}')
+
+
+
+
+_AROM_RES_RINGS = {
+    'PHE': [('CG', 'CD1', 'CD2', 'CE1', 'CE2', 'CZ')],
+    'TYR': [('CG', 'CD1', 'CD2', 'CE1', 'CE2', 'CZ')],
+    'TRP': [('CG', 'CD1', 'NE1', 'CE2', 'CD2'), ('CD2', 'CE2', 'CE3', 'CZ3', 'CH2', 'CZ2')],
+    'HIS': [('CG', 'ND1', 'CD2', 'CE1', 'NE2')],
+}
+_REC_ACIDIC = {'ASP': {'OD1', 'OD2'}, 'GLU': {'OE1', 'OE2'}}
+_REC_BASIC = {'LYS': {'NZ'}, 'ARG': {'NE', 'NH1', 'NH2'}}
+_REC_DONOR = {
+    'ASN': {'ND2'}, 'GLN': {'NE2'}, 'LYS': {'NZ'}, 'ARG': {'NE', 'NH1', 'NH2'},
+    'TRP': {'NE1'}, 'SER': {'OG'}, 'THR': {'OG1'}, 'TYR': {'OH'}, 'HIS': {'ND1', 'NE2'}, 'CYS': {'SG'},
+}
+_REC_ACCEPTOR = {
+    'ASP': {'OD1', 'OD2'}, 'GLU': {'OE1', 'OE2'}, 'ASN': {'OD1'}, 'GLN': {'OE1'},
+    'SER': {'OG'}, 'THR': {'OG1'}, 'TYR': {'OH'}, 'HIS': {'ND1', 'NE2'}, 'MET': {'SD'}, 'CYS': {'SG'},
+}
+_TYPE_PRIORITY = {'HB': 0, 'SB': 1, 'Pi': 2, 'CatPi': 3, 'Hyd': 4}
+
+
+def _vec_dist(a, b):
+    dx = a[0] - b[0]; dy = a[1] - b[1]; dz = a[2] - b[2]
+    return (dx * dx + dy * dy + dz * dz) ** 0.5
+
+
+def _vec_centroid(pts):
+    n = float(len(pts))
+    return (sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n, sum(p[2] for p in pts) / n)
+
+
+def _vec_normal(pts):
+    if len(pts) < 3:
+        return None
+    ax, ay, az = pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]
+    bx, by, bz = pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]
+    nx = ay * bz - az * by
+    ny = az * bx - ax * bz
+    nz = ax * by - ay * bx
+    norm = (nx * nx + ny * ny + nz * nz) ** 0.5
+    if norm < 1e-6:
+        return None
+    return (nx / norm, ny / norm, nz / norm)
+
+
+def _plane_angle_deg(n1, n2):
+    import math
+    if n1 is None or n2 is None:
+        return None
+    dot = abs(n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2])
+    dot = max(0.0, min(1.0, dot))
+    return math.degrees(math.acos(dot))
+
+
+def _parse_residue_specs(raw_specs: list[str]) -> list[dict]:
+    import re
+    specs = []
+    seen = set()
+    for raw in raw_specs:
+        tok = str(raw or '').strip()
+        if not tok:
+            continue
+        m = re.match(r'^(?:([A-Za-z0-9])\s*[:/]\s*)?([A-Za-z]{3})?\s*[:\-]?\s*(-?\d+)([A-Za-z])?$', tok)
+        if not m:
+            continue
+        chain = (m.group(1) or '').upper()
+        resname = (m.group(2) or '').upper()
+        resseq = int(m.group(3))
+        if not chain and m.group(4):
+            chain = m.group(4).upper()
+        label = (f'{chain}:' if chain else '') + (resname if resname else '') + str(resseq)
+        key = (chain, resname, resseq)
+        if key not in seen:
+            seen.add(key)
+            specs.append({'chain': chain, 'resname': resname, 'resseq': resseq, 'label': label})
+    return specs
+
+
+def _parse_receptor_residues(pdb_text: str, specs: list[dict]) -> list[dict]:
+    spec_resseqs = {s['resseq'] for s in specs}
+    groups: dict[tuple[str, str, int], dict] = {}
+    for line in (pdb_text or '').splitlines():
+        if not (line.startswith('ATOM  ') or line.startswith('HETATM')):
+            continue
+        if len(line) < 54:
+            continue
+        try:
+            resseq = int(line[22:26].strip())
+        except ValueError:
+            continue
+        if resseq not in spec_resseqs:
+            continue
+        chain = line[21].strip().upper()
+        resname = line[17:20].strip().upper()
+        atom_name = line[12:16].strip().upper()
+        elem = line[76:78].strip().upper() if len(line) >= 78 else ''
+        if not elem:
+            alpha = ''.join(ch for ch in atom_name if ch.isalpha())
+            elem = alpha[:1] if alpha else 'C'
+        if elem in ('H', 'D'):
+            continue
+        try:
+            xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        except ValueError:
+            continue
+        altloc = line[16].strip()
+        if altloc not in ('', 'A', '1'):
+            continue
+        key = (chain, resname, resseq)
+        if key not in groups:
+            groups[key] = {'chain': chain, 'resname': resname, 'resseq': resseq, 'atoms': [], 'by_name': {}}
+        rec = {'name': atom_name, 'elem': elem, 'xyz': xyz}
+        groups[key]['atoms'].append(rec)
+        groups[key]['by_name'][atom_name] = rec
+
+    out = []
+    for sp in specs:
+        matched = [
+            g for g in groups.values()
+            if g['resseq'] == sp['resseq']
+            and (not sp['chain'] or g['chain'] == sp['chain'])
+            and (not sp['resname'] or g['resname'] == sp['resname'])
+        ]
+        for g in matched:
+            rings = []
+            for r_names in _AROM_RES_RINGS.get(g['resname'], []):
+                pts = [g['by_name'][nm]['xyz'] for nm in r_names if nm in g['by_name']]
+                if len(pts) >= 5:
+                    rings.append({'centroid': _vec_centroid(pts), 'normal': _vec_normal(pts)})
+            g['rings'] = rings
+            g['spec_label'] = sp['label']
+            g['display_label'] = (f"{g['chain']}:" if g['chain'] else '') + f"{g['resname']}{g['resseq']}"
+            out.append(g)
+    return out
+
+
+def _extract_ligand_features(data: str, ext: str):
+    """Return dict with heavy atoms (chemistry flags) and aromatic rings."""
+    atoms = []
+    rings = []
+    chemistry_known = False
+    mol = None
+    ext_l = (ext or 'sdf').lower().lstrip('.')
+
+    try:
+        from rdkit import Chem
+        if ext_l in ('sdf', 'mol'):
+            mol = Chem.MolFromMolBlock(data, sanitize=False, removeHs=False)
+        elif ext_l == 'mol2':
+            mol = Chem.MolFromMol2Block(data, sanitize=False, removeHs=False)
+        elif ext_l == 'pdb':
+            mol = Chem.MolFromPDBBlock(data, sanitize=False, removeHs=False)
+        if mol is not None and mol.GetNumConformers() > 0:
+            try:
+                Chem.SanitizeMol(mol, catchErrors=True)
+            except Exception:
+                pass
+            try:
+                Chem.FastFindRings(mol)
+            except Exception:
+                pass
+            conf = mol.GetConformer(0)
+            chemistry_known = True
+            for a in mol.GetAtoms():
+                sym = a.GetSymbol().upper()
+                if sym in ('H', 'D'):
+                    continue
+                pos = conf.GetAtomPosition(a.GetIdx())
+                xyz = (float(pos.x), float(pos.y), float(pos.z))
+                fc = int(a.GetFormalCharge())
+                try:
+                    n_h = int(a.GetTotalNumHs())
+                except Exception:
+                    n_h = 0
+                nbrs = a.GetNeighbors()
+                is_carbonyl_nbr = any(
+                    nb.GetSymbol() == 'C' and any(
+                        b.GetBondTypeAsDouble() >= 1.5 and b.GetOtherAtom(nb).GetSymbol() == 'O'
+                        for b in nb.GetBonds()
+                    )
+                    for nb in nbrs
+                )
+                is_so_po_nbr = any(
+                    nb.GetSymbol() in ('S', 'P') and any(
+                        b.GetBondTypeAsDouble() >= 1.5 and b.GetOtherAtom(nb).GetSymbol() == 'O'
+                        for b in nb.GetBonds()
+                    )
+                    for nb in nbrs
+                )
+                is_donor = sym in ('N', 'O', 'S') and n_h > 0
+                is_acceptor = (
+                    (sym == 'O')
+                    or (sym == 'F')
+                    or (sym == 'N' and not is_carbonyl_nbr and not is_so_po_nbr and not (a.GetIsAromatic() and n_h > 0))
+                )
+                is_acidic = (fc < 0) or (
+                    sym == 'O' and any(
+                        nb.GetSymbol() in ('C', 'S', 'P') and sum(
+                            1 for x in nb.GetNeighbors() if x.GetSymbol() == 'O'
+                        ) >= 2 and any(
+                            b.GetBondTypeAsDouble() >= 1.5 and b.GetOtherAtom(nb).GetSymbol() == 'O'
+                            for b in nb.GetBonds()
+                        )
+                        for nb in nbrs
+                    )
+                )
+                is_basic = (fc > 0) or (
+                    sym == 'N' and not a.GetIsAromatic() and not is_carbonyl_nbr and not is_so_po_nbr and not any(
+                        b.GetBondTypeAsDouble() >= 2.5 for b in a.GetBonds()
+                    )
+                )
+                atoms.append({
+                    'elem': sym, 'xyz': xyz,
+                    'is_polar': sym in ('N', 'O', 'F', 'S'),
+                    'is_donor': is_donor, 'is_acceptor': is_acceptor,
+                    'is_acidic': is_acidic, 'is_basic': is_basic,
+                    'is_hyd': sym in ('C', 'F', 'CL', 'BR', 'I', 'S'),
+                })
+            try:
+                for ring in Chem.GetSymmSSSR(mol):
+                    idxs = list(ring)
+                    if len(idxs) in (5, 6) and all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in idxs):
+                        pts = [(float(conf.GetAtomPosition(i).x), float(conf.GetAtomPosition(i).y), float(conf.GetAtomPosition(i).z)) for i in idxs]
+                        rings.append({'centroid': _vec_centroid(pts), 'normal': _vec_normal(pts)})
+            except Exception:
+                pass
+            if atoms:
+                return {'ok': True, 'atoms': atoms, 'rings': rings, 'chemistry_known': chemistry_known}
+    except Exception:
+        pass
+
+    # Fallback coordinate parser for PDBQT / PDB / MOL2 when RDKit parsing fails
+    if ext_l in ('pdbqt', 'pdb'):
+        for line in (data or '').splitlines():
+            if not (line.startswith('ATOM  ') or line.startswith('HETATM')) or len(line) < 54:
+                continue
+            try:
+                xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+            except ValueError:
+                continue
+            ad_type = line[77:79].strip().upper() if len(line) >= 79 else ''
+            if ad_type in ('HD', 'H', 'HS'):
+                continue
+            name_alpha = ''.join(ch for ch in line[12:16].strip().upper() if ch.isalpha())
+            raw_el = (ad_type or name_alpha[:2] or 'C').upper()
+            if raw_el in ('OA', 'OS', 'OC'):
+                sym = 'O'
+            elif raw_el in ('NA', 'NS', 'N'):
+                sym = 'N'
+            elif raw_el in ('SA', 'S'):
+                sym = 'S'
+            elif raw_el in ('A', 'C'):
+                sym = 'C'
+            elif raw_el in ('CL', 'BR', 'F', 'I', 'P'):
+                sym = raw_el
+            else:
+                sym = raw_el[0]
+            if sym in ('H', 'D'):
+                continue
+            is_polar = sym in ('N', 'O', 'F', 'S')
+            atoms.append({
+                'elem': sym, 'xyz': xyz,
+                'is_polar': is_polar, 'is_donor': is_polar, 'is_acceptor': is_polar,
+                'is_acidic': False, 'is_basic': False,
+                'is_hyd': sym in ('C', 'F', 'CL', 'BR', 'I', 'S'),
+            })
+    elif ext_l == 'mol2':
+        in_atom = False
+        for line in (data or '').splitlines():
+            s = line.strip()
+            if s.startswith('@<TRIPOS>ATOM'):
+                in_atom = True; continue
+            if s.startswith('@<TRIPOS>'):
+                in_atom = False; continue
+            if not in_atom or not s:
+                continue
+            parts = s.split()
+            if len(parts) < 6:
+                continue
+            try:
+                xyz = (float(parts[2]), float(parts[3]), float(parts[4]))
+            except ValueError:
+                continue
+            sym = parts[5].split('.')[0].upper()
+            if sym in ('H', 'D'):
+                continue
+            is_polar = sym in ('N', 'O', 'F', 'S')
+            atoms.append({
+                'elem': sym, 'xyz': xyz,
+                'is_polar': is_polar, 'is_donor': is_polar, 'is_acceptor': is_polar,
+                'is_acidic': False, 'is_basic': False,
+                'is_hyd': sym in ('C', 'F', 'CL', 'BR', 'I', 'S'),
+            })
+
+    if not atoms:
+        return {'ok': False, 'error': 'Could not parse ligand coordinates'}
+    return {'ok': True, 'atoms': atoms, 'rings': rings, 'chemistry_known': False}
+
+
+def _compute_key_contacts(receptor_pdb: str, residue_specs_raw: list[str], poses: list[dict], hb_cutoff: float = 3.5) -> dict:
+    specs = _parse_residue_specs(residue_specs_raw)
+    if not specs:
+        return {'ok': False, 'error': 'No valid residue identifiers provided (e.g. MET793, THR790, A:ASP855)'}
+    hb_cut = max(2.8, min(4.5, float(hb_cutoff)))
+    sb_cut = 4.0
+    pi_cut = 5.5
+    hyd_cut = 4.0
+
+    rec_residues = _parse_receptor_residues(receptor_pdb, specs)
+    found_labels = sorted({g['display_label'] for g in rec_residues})
+    results = {}
+
+    for p_item in poses:
+        pid = str(p_item.get('id') or '')
+        data = str(p_item.get('data') or '')
+        ext = str(p_item.get('ext') or 'sdf')
+        if not pid or not data:
+            continue
+        lig = _extract_ligand_features(data, ext)
+        if not lig.get('ok'):
+            results[pid] = {'ok': False, 'error': lig.get('error', 'Parse failed'), 'contacts': {}, 'hit_count': 0, 'summary': ''}
+            continue
+
+        by_spec = {}
+        l_atoms = lig['atoms']
+        l_rings = lig['rings']
+        chem_ok = lig['chemistry_known']
+
+        for g in rec_residues:
+            rn = g['resname']
+            slbl = g['spec_label']
+            found_types: dict[str, dict] = {}
+
+            def _record(kind, dist, detail=''):
+                cur = found_types.get(kind)
+                if cur is None or dist < cur['dist']:
+                    found_types[kind] = {'type': kind, 'dist': round(dist, 2), 'detail': detail}
+
+            for ra in g['atoms']:
+                an = ra['name']
+                relem = ra['elem']
+                rxyz = ra['xyz']
+                r_is_don = (an == 'N') or (an in _REC_DONOR.get(rn, set()))
+                r_is_acc = (an == 'O') or (an in _REC_ACCEPTOR.get(rn, set()))
+                r_is_acid = an in _REC_ACIDIC.get(rn, set())
+                r_is_base = an in _REC_BASIC.get(rn, set())
+                r_is_hyd = relem in ('C', 'S')
+
+                for la in l_atoms:
+                    d = _vec_dist(rxyz, la['xyz'])
+                    if d > hyd_cut:
+                        continue
+                    if d <= hb_cut and la['is_polar'] and (r_is_don or r_is_acc):
+                        if not chem_ok or (la['is_donor'] and r_is_acc) or (la['is_acceptor'] and r_is_don):
+                            _record('HB', d, f"{an}-{la['elem']}")
+                    if d <= sb_cut and chem_ok:
+                        if (r_is_acid and la['is_basic']) or (r_is_base and la['is_acidic']):
+                            _record('SB', d, f"{an}-{la['elem']}")
+                    if d <= hyd_cut and r_is_hyd and la['is_hyd']:
+                        _record('Hyd', d, f"{an}-{la['elem']}")
+
+            # Pi-Pi stacking
+            if g['rings'] and l_rings:
+                for rr in g['rings']:
+                    for lr in l_rings:
+                        d = _vec_dist(rr['centroid'], lr['centroid'])
+                        if d <= pi_cut:
+                            ang = _plane_angle_deg(rr['normal'], lr['normal'])
+                            ang_txt = f'{ang:.0f}deg' if ang is not None else ''
+                            _record('Pi', d, ang_txt)
+
+            # Cation-Pi
+            if l_rings and rn in _REC_BASIC:
+                for an in _REC_BASIC[rn]:
+                    if an not in g['by_name']:
+                        continue
+                    rxyz = g['by_name'][an]['xyz']
+                    for lr in l_rings:
+                        d = _vec_dist(rxyz, lr['centroid'])
+                        if d <= pi_cut:
+                            _record('CatPi', d, an)
+            if g['rings'] and chem_ok:
+                for rr in g['rings']:
+                    for la in l_atoms:
+                        if la['is_basic']:
+                            d = _vec_dist(rr['centroid'], la['xyz'])
+                            if d <= pi_cut:
+                                _record('CatPi', d, la['elem'])
+
+            if found_types:
+                ordered = sorted(found_types.values(), key=lambda x: (_TYPE_PRIORITY.get(x['type'], 9), x['dist']))
+                # Keep best specific type (HB/SB/Pi/CatPi) over plain Hyd in summary label
+                cur_prev = by_spec.get(slbl)
+                best = ordered[0]
+                if cur_prev is None or (_TYPE_PRIORITY.get(best['type'], 9), best['dist']) < (_TYPE_PRIORITY.get(cur_prev['best']['type'], 9), cur_prev['best']['dist']):
+                    by_spec[slbl] = {
+                        'residue': g['display_label'],
+                        'best': best,
+                        'types': ordered,
+                    }
+
+        summary_parts = []
+        for sp in specs:
+            slbl = sp['label']
+            if slbl in by_spec:
+                info = by_spec[slbl]
+                summary_parts.append(f"{slbl}({info['best']['type']})")
+        results[pid] = {
+            'ok': True,
+            'contacts': by_spec,
+            'hit_count': len(by_spec),
+            'total_specs': len(specs),
+            'summary': ', '.join(summary_parts) if summary_parts else '—',
+            'chemistry_known': chem_ok,
+        }
+
+    return {
+        'ok': True,
+        'specs': [s['label'] for s in specs],
+        'matched_receptor_residues': found_labels,
+        'hb_cutoff': hb_cut,
+        'results': results,
+    }
 
 
 if __name__ == '__main__':

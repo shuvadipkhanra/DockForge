@@ -2346,3 +2346,72 @@ def generate_report(req: ReportRequest, request: Request):
         media_type='application/zip',
         headers={**headers_base, 'Content-Disposition': f'attachment; filename="{slug}_{suffix}"'},
     )
+
+
+# ==============================================================================
+# One-Click Publication Bundle (.zip)
+# ==============================================================================
+@router.post('/report/bundle', response_class=Response)
+async def generate_publication_bundle(request: Request):
+    import base64 as _b64
+    import io as _io
+    import json as _json
+    import re as _re
+    import zipfile as _zf
+    from datetime import datetime as _dt, timezone as _tz
+
+    body = await request.json()
+    raw_name = str(body.get('project_name') or 'DockForge_Project').strip()
+    safe_base = _re.sub(r'[^A-Za-z0-9._-]+', '_', raw_name).strip('._') or 'DockForge_Project'
+    root = f'{safe_base}_publication_bundle'
+
+    buf = _io.BytesIO()
+    with _zf.ZipFile(buf, 'w', compression=_zf.ZIP_DEFLATED, compresslevel=6) as zf:
+        methods_md = str(body.get('methods_md') or '').strip()
+        if methods_md:
+            zf.writestr(f'{root}/README_METHODS.md', methods_md + '\n')
+
+        proto = body.get('protocol_json')
+        if isinstance(proto, dict):
+            proto = {**proto, 'exported_utc': _dt.now(_tz.utc).isoformat()}
+            zf.writestr(f'{root}/protocol_summary.json', _json.dumps(proto, indent=2))
+
+        res_csv = str(body.get('results_csv') or '')
+        if res_csv.strip():
+            zf.writestr(f'{root}/tables/docking_results.csv', res_csv)
+
+        admet_csv = str(body.get('admet_csv') or '')
+        if admet_csv.strip():
+            zf.writestr(f'{root}/tables/admet_profile.csv', admet_csv)
+
+        top_sdf = str(body.get('top_hits_sdf') or '')
+        if top_sdf.strip():
+            zf.writestr(f'{root}/structures/top10_hits.sdf', top_sdf)
+
+        for fig in (body.get('figures') or []):
+            if not isinstance(fig, dict):
+                continue
+            fname = _re.sub(r'[^A-Za-z0-9._-]+', '_', str(fig.get('name') or 'figure')).strip('._')
+            if not fname:
+                continue
+            svg_txt = str(fig.get('svg') or '')
+            if svg_txt.strip():
+                zf.writestr(f'{root}/figures/{fname}.svg', svg_txt)
+            png_b64 = str(fig.get('png_b64') or '')
+            if png_b64:
+                if ',' in png_b64:
+                    png_b64 = png_b64.split(',', 1)[1]
+                try:
+                    zf.writestr(f'{root}/figures/{fname}_600dpi.png', _b64.b64decode(png_b64))
+                except Exception:
+                    pass
+
+    zip_bytes = buf.getvalue()
+    return Response(
+        content=zip_bytes,
+        media_type='application/zip',
+        headers={
+            'Content-Disposition': f'attachment; filename="{safe_base}_publication_bundle.zip"',
+            'Cache-Control': 'no-store',
+        },
+    )

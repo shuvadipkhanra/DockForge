@@ -107,6 +107,14 @@ def _load_rdkit_mol(text: str, ext: str, meta: dict | None = None):
     mol = None
     relaxed = False
     if ext in ('sdf', 'sd', 'mol'):
+        _norm = text.replace('\r\n', '\n').replace('\r', '\n')
+        _lines = _norm.split('\n')
+        for _i, _ln in enumerate(_lines[:4]):
+            if _ln.rstrip().endswith(('V2000', 'V3000')):
+                if _i < 3:
+                    _lines = [''] * (3 - _i) + _lines
+                    text = '\n'.join(_lines)
+                break
         suppl = Chem.SDMolSupplier()
         suppl.SetData(text, removeHs=False, sanitize=True)
         for m in suppl:

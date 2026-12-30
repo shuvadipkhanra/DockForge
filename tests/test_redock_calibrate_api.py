@@ -173,3 +173,95 @@ def test_hard_stop_after_4_rungs_emits_structural_diagnostics(tmp_path: Path):
     assert len(done['rungs']) == 4
     assert done['locked_config'] is None
     assert len(done['structural_diagnostics']) >= 4
+
+
+def test_crystal_local_refinement_preserves_blank_sdf_header_and_populates_metrics(tmp_path: Path):
+    """GNINA .pdb inputs emit 3 blank header lines before V2000; split_sdf_poses must keep them intact."""
+    blank_header_sdf = (
+        "\n\n\n"
+        "  2  1  0  0  0  0  0  0  0  0999 V2000\n"
+        "    1.0000    2.0000    3.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n"
+        "    2.5000    2.0000    3.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n"
+        "  1  2  1  0  0  0  0\n"
+        "M  END\n"
+        "> <minimizedAffinity>\n-9.42\n\n"
+        "> <CNNscore>\n0.88\n\n"
+        "> <CNNaffinity>\n7.91\n\n"
+        "$$$$\n"
+    )
+    poses = split_sdf_poses(blank_header_sdf)
+    assert len(poses) == 1
+    pose_lines = poses[0]['data'].splitlines()
+    assert pose_lines[3].endswith('V2000')
+    assert pose_lines[3].startswith('  2  1')
+
+    store = RedockCalibrationStore(tmp_path / 'cal.sqlite3')
+    payload = _base_payload(mode='manual', unbiased_conformer=False)
+    rec, runtime_inputs = store.create_calibration(payload)
+
+    seen_pose_headers = []
+
+    def fake_dock(_req):
+        return 'job-crystal-1', poses
+
+    def fake_qc(wp):
+        assert wp['mode'] == 'redock_bench'
+        first_lines = wp['poses'][0]['data'].splitlines()
+        seen_pose_headers.append(first_lines[3])
+        return {
+            'summary': {
+                'total_poses': 1,
+                'evaluated_poses': 1,
+                'cutoff_angstrom': 2.0,
+                'top1_rmsd': 1.39,
+                'best_rmsd': 1.39,
+                'best_pose_label': 'Pose 1',
+                'top1_physics_pass': True,
+                'top1_tier_verdict': 'strict_pass',
+                'diagnosis': 'success',
+                'recommendation': 'Top-1 pose reproduces crystal binding mode (strict <= 2.0 A) with clean physics.',
+            },
+            'poses': [{
+                'id': 'pose_1',
+                'label': 'Pose 1',
+                'rmsd_angstrom': 1.39,
+                'clash_count': 0,
+                'min_vdw_ratio': 0.94,
+                'chirality_preserved': True,
+                'strain_kcal': 3.2,
+                'buried_sasa_a2': 380.0,
+                'buried_pct': 82.5,
+                'plif_recovery_pct': 88.0,
+                'plif_tanimoto': 0.76,
+            }],
+        }
+
+    done = store.execute_calibration(rec['id'], runtime_inputs, dock_fn=fake_dock, qc_fn=fake_qc)
+    assert done['starting_conformer_method'] == 'crystal_local_refinement'
+    assert done['status'] == 'passed'
+    assert seen_pose_headers and seen_pose_headers[0].endswith('V2000')
+    rung = done['rungs'][0]
+    assert rung['top1_rmsd'] == 1.39
+    assert rung['top1_clash_count'] == 0
+    assert rung['top1_chirality_preserved'] is True
+    assert rung['top1_strain_kcal'] == 3.2
+    assert rung['top1_buried_pct'] == 82.5
+    assert rung['top1_plif_recovery_pct'] == 88.0
+    assert rung['tier_verdict'] == 'strict_pass'
+
+
+def test_crystal_local_refinement_surfaces_explicit_error_on_zero_poses(tmp_path: Path):
+    """0 poses must surface an explicit execution error rather than silently recording no_data."""
+    store = RedockCalibrationStore(tmp_path / 'cal_err.sqlite3')
+    payload = _base_payload(mode='manual', unbiased_conformer=False)
+    rec, runtime_inputs = store.create_calibration(payload)
+
+    done = store.execute_calibration(
+        rec['id'],
+        runtime_inputs,
+        dock_fn=lambda _req: ('job-empty', []),
+        qc_fn=lambda _wp: {},
+    )
+    assert done['status'] == 'error'
+    assert '0 parsable poses' in (done.get('error') or '')
+    assert done['rungs'] == []

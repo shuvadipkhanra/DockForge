@@ -61,6 +61,23 @@ def _parse_sdf_props(block: str) -> dict[str, float]:
     return props
 
 
+def _preserve_sdf_header(chunk: str, is_first: bool) -> str:
+    """Keep V2000/V3000 3-line headers intact (GNINA .pdb inputs emit leading blank lines)."""
+    norm = chunk.replace('\r\n', '\n').replace('\r', '\n')
+    if not is_first and norm.startswith('\n'):
+        norm = norm[1:]
+    norm = norm.rstrip()
+    if not norm.strip():
+        return ''
+    lines = norm.split('\n')
+    for i, ln in enumerate(lines[:4]):
+        if ln.rstrip().endswith(('V2000', 'V3000')):
+            if i < 3:
+                lines = [''] * (3 - i) + lines
+            break
+    return '\n'.join(lines)
+
+
 def split_sdf_poses(sdf_text: str) -> list[dict[str, Any]]:
     """Split a multi-record SDF string into pose dicts with extracted scores."""
     poses: list[dict[str, Any]] = []
@@ -68,8 +85,8 @@ def split_sdf_poses(sdf_text: str) -> list[dict[str, Any]]:
         return poses
     raw_blocks = sdf_text.split('$$$$')
     idx = 0
-    for chunk in raw_blocks:
-        cleaned = chunk.strip()
+    for b_idx, chunk in enumerate(raw_blocks):
+        cleaned = _preserve_sdf_header(chunk, b_idx == 0)
         if not cleaned or len(cleaned.splitlines()) < 4:
             continue
         idx += 1
@@ -329,20 +346,7 @@ class RedockCalibrationStore:
 
             def _eval_poses(poses: list[dict[str, Any]], label: str) -> dict:
                 if not poses:
-                    return {
-                        'summary': {
-                            'total_poses': 0,
-                            'evaluated_poses': 0,
-                            'cutoff_angstrom': cutoff,
-                            'top1_rmsd': None,
-                            'best_rmsd': None,
-                            'top1_physics_pass': False,
-                            'top1_tier_verdict': 'no_data',
-                            'diagnosis': 'no_data',
-                            'recommendation': 'Docking produced no valid poses.',
-                        },
-                        'poses': [],
-                    }
+                    raise RuntimeError(f'{label}: docking engine returned 0 parsable poses.')
                 qc_poses = [
                     {
                         'id': p['id'],
@@ -353,7 +357,7 @@ class RedockCalibrationStore:
                     }
                     for p in poses
                 ]
-                return qc_fn({
+                res = qc_fn({
                     'mode': 'redock_bench',
                     'bench_name': label,
                     'reference_data': ref_text,
@@ -362,6 +366,11 @@ class RedockCalibrationStore:
                     'cutoff_angstrom': cutoff,
                     'poses': qc_poses,
                 })
+                summ = (res or {}).get('summary') or {}
+                if summ.get('diagnosis') == 'no_data' or summ.get('evaluated_poses') == 0:
+                    detail = summ.get('recommendation') or 'Pose coordinates could not be parsed against the reference ligand.'
+                    raise RuntimeError(f'{label}: pose evaluation failed (0/{len(qc_poses)} poses parsed). {detail}')
+                return res
 
             def _make_dock_req(params: dict) -> dict:
                 req: dict[str, Any] = {
@@ -615,12 +624,15 @@ def make_engine_dock_fn(engine_store) -> Callable[[dict], tuple[str | None, list
                     out_file = cand
                     break
         if not out_file.exists():
-            return job_id, []
+            raise RuntimeError(f'Engine job {job_id} finished without an output SDF file')
         raw_bytes = out_file.read_bytes()
         if raw_bytes[:2] == b'\x1f\x8b' or out_file.suffix.lower() == '.gz':
             raw_bytes = gzip.decompress(raw_bytes)
         sdf_text = raw_bytes.decode('utf-8', errors='replace')
-        return job_id, split_sdf_poses(sdf_text)
+        poses = split_sdf_poses(sdf_text)
+        if not poses:
+            raise RuntimeError(f'Engine job {job_id} output {out_file.name} contained 0 parsable SDF poses')
+        return job_id, poses
 
     return _dock
 

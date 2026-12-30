@@ -265,3 +265,36 @@ def test_crystal_local_refinement_surfaces_explicit_error_on_zero_poses(tmp_path
     assert done['status'] == 'error'
     assert '0 parsable poses' in (done.get('error') or '')
     assert done['rungs'] == []
+
+
+def test_needs_bond_order_perception_flags_all_single_bond_pdb():
+    """PDB/PDBQT ligands loaded as all-single-bond graphs must route to bond-order perception."""
+    from backend.qc_worker import _needs_bond_order_perception
+
+    class _Bond:
+        def __init__(self, order=1.0, aromatic=False):
+            self._order = order
+            self._aromatic = aromatic
+
+        def GetIsAromatic(self):
+            return self._aromatic
+
+        def GetBondTypeAsDouble(self):
+            return self._order
+
+    class _Mol:
+        def __init__(self, bonds):
+            self._bonds = bonds
+
+        def GetNumBonds(self):
+            return len(self._bonds)
+
+        def GetBonds(self):
+            return self._bonds
+
+    all_single = _Mol([_Bond(1.0, False), _Bond(1.0, False)])
+    with_arom = _Mol([_Bond(1.0, False), _Bond(1.5, True)])
+    assert _needs_bond_order_perception(all_single, 'pdb') is True
+    assert _needs_bond_order_perception(all_single, 'pdbqt') is True
+    assert _needs_bond_order_perception(all_single, 'sdf') is False
+    assert _needs_bond_order_perception(with_arom, 'pdb') is False

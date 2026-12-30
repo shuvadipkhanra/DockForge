@@ -977,13 +977,21 @@ def _find_obabel_exe() -> str | None:
     return shutil.which('obabel')
 
 
+def _needs_bond_order_perception(mol, ext: str) -> bool:
+    """PDB/PDBQT files omit bond orders; RDKit loads them as all-single-bond graphs that still sanitize."""
+    if mol is None or ext not in ('pdb', 'pdbqt') or mol.GetNumBonds() == 0:
+        return False
+    return not any(b.GetIsAromatic() or b.GetBondTypeAsDouble() > 1.0 for b in mol.GetBonds())
+
+
 def _load_clean_ref_mol(ref_data: str, ref_ext: str):
-    """Load reference ligand; if unkekulized (e.g. SYBYL .mol2), normalize bond orders via obabel while preserving 3D coords."""
+    """Load reference ligand; if unkekulized (e.g. SYBYL .mol2 or .pdb), normalize bond orders via obabel while preserving 3D coords."""
     import subprocess
     from rdkit import Chem
 
-    mol = _load_rdkit_mol(ref_data, ref_ext)
-    if mol is not None:
+    ext = str(ref_ext or 'mol2').lower().lstrip('.')
+    mol = _load_rdkit_mol(ref_data, ext)
+    if mol is not None and not _needs_bond_order_perception(mol, ext):
         try:
             mc = Chem.Mol(mol)
             Chem.SanitizeMol(mc)
@@ -1018,21 +1026,22 @@ def _normalize_ligand_to_smiles(ligand_data: str, ligand_ext: str) -> tuple[str,
     name = 'unbiased_ligand'
     ext = str(ligand_ext or 'sdf').lower().lstrip('.')
 
-    # Tier 1: Direct RDKit load + strict sanitization
+    # Tier 1: Direct RDKit load + strict sanitization (skip when PDB/PDBQT lacks bond orders)
     mol = _load_rdkit_mol(ligand_data, ext)
     if mol is not None:
         if mol.HasProp('_Name') and mol.GetProp('_Name').strip():
             name = mol.GetProp('_Name').strip()
-        try:
-            mc = Chem.Mol(mol)
-            Chem.SanitizeMol(mc)
-            if mc.GetNumConformers() > 0:
-                Chem.AssignStereochemistryFrom3D(mc, replaceExistingTags=True)
-            smi = Chem.MolToSmiles(Chem.RemoveHs(mc), isomericSmiles=True, canonical=True)
-            if Chem.MolFromSmiles(smi) is not None:
-                return smi, name
-        except Exception:
-            pass
+        if not _needs_bond_order_perception(mol, ext):
+            try:
+                mc = Chem.Mol(mol)
+                Chem.SanitizeMol(mc)
+                if mc.GetNumConformers() > 0:
+                    Chem.AssignStereochemistryFrom3D(mc, replaceExistingTags=True)
+                smi = Chem.MolToSmiles(Chem.RemoveHs(mc), isomericSmiles=True, canonical=True)
+                if Chem.MolFromSmiles(smi) is not None:
+                    return smi, name
+            except Exception:
+                pass
 
     # Tier 2: OpenBabel SYBYL/MOL2/PDB -> Kekule SDF or canonical SMILES
     obabel = _find_obabel_exe()

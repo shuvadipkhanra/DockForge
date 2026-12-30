@@ -528,6 +528,92 @@ def prepare_receptor(payload: dict) -> dict:
     }
 
 
+
+def _extract_pdb_ligand_resname(pdb_text: str) -> str | None:
+    """Extract the primary 3-letter HETATM/ATOM residue code from a single-ligand PDB block."""
+    skip = {'HOH', 'WAT', 'DOD', 'UNL', 'UNK', 'LIG', 'MOL', 'DRG', 'INH', 'ACE', 'NME'}
+    counts: dict[str, int] = {}
+    for line in pdb_text.splitlines():
+        if line.startswith(('HETATM', 'ATOM  ')) and len(line) >= 20:
+            res = line[17:20].strip().upper()
+            if res and res not in skip:
+                counts[res] = counts.get(res, 0) + 1
+    if not counts:
+        return None
+    return max(counts.items(), key=lambda kv: kv[1])[0]
+
+
+def _fetch_rcsb_ccd_smiles(resname: str) -> str | None:
+    """Fetch & locally cache official RCSB CCD canonical SMILES for a 3-letter PDB ligand code."""
+    import json as _json
+    import urllib.request
+    cache_dir = Path.home() / '.cache' / 'dockforge'
+    cache_file = cache_dir / 'ccd_smiles.json'
+    cache: dict[str, str] = {}
+    try:
+        if cache_file.exists():
+            cache = _json.loads(cache_file.read_text(encoding='utf-8'))
+            if resname in cache and cache[resname]:
+                return cache[resname]
+    except Exception:
+        cache = {}
+
+    url = f'https://data.rcsb.org/rest/v1/core/chemcomp/{resname}'
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'DockForge/1.3'})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = _json.loads(resp.read().decode('utf-8', errors='replace'))
+        desc = data.get('rcsb_chem_comp_descriptor') or {}
+        smi = desc.get('smilesstereo') or desc.get('smiles') or ''
+        if not smi:
+            for item in (data.get('pdbx_chem_comp_descriptor') or []):
+                if isinstance(item, dict) and item.get('type') in ('SMILES_CANONICAL', 'SMILES') and item.get('descriptor'):
+                    smi = str(item['descriptor']).strip()
+                    break
+        if smi:
+            try:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                cache[resname] = smi
+                cache_file.write_text(_json.dumps(cache, indent=2), encoding='utf-8')
+            except Exception:
+                pass
+            return smi
+    except Exception:
+        return None
+    return None
+
+
+def _template_pdb_from_rcsb_ccd(pdb_text: str):
+    """Tier-0 Maestro-style bond-order perception using official RCSB CCD SMILES template."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    resname = _extract_pdb_ligand_resname(pdb_text)
+    if not resname:
+        return None
+    smi = _fetch_rcsb_ccd_smiles(resname)
+    if not smi:
+        return None
+    tpl = Chem.MolFromSmiles(smi)
+    if tpl is None:
+        return None
+    pdb_mol = Chem.MolFromPDBBlock(pdb_text, sanitize=False, removeHs=True)
+    if pdb_mol is None:
+        return None
+    try:
+        tpl_noh = Chem.RemoveHs(tpl)
+        templated = AllChem.AssignBondOrdersFromTemplate(tpl_noh, pdb_mol)
+        if templated is not None:
+            Chem.SanitizeMol(templated)
+            if templated.GetNumConformers() > 0:
+                Chem.AssignStereochemistryFrom3D(templated, replaceExistingTags=True)
+            templated.SetProp('_Name', resname)
+            templated.SetProp('_DockForge_BondOrderSource', f'rcsb_ccd:{resname}')
+            return templated
+    except Exception:
+        return None
+    return None
+
+
 def _load_ligands(text: str, ext: str):
     from rdkit import Chem
 
@@ -547,21 +633,58 @@ def _load_ligands(text: str, ext: str):
                 except Exception:
                     m.UpdatePropertyCache(strict=False)
                 mols.append(m)
-    elif e in ('mol2', 'pdb'):
-        m = (
-            Chem.MolFromMol2Block(text, sanitize=True, removeHs=False)
-            if e == 'mol2'
-            else Chem.MolFromPDBBlock(text, sanitize=True, removeHs=False)
-        )
+    elif e == 'pdb':
+        # Tier 0: Exact crystallographic bond orders from RCSB CCD template (Maestro-style)
+        ccd_mol = _template_pdb_from_rcsb_ccd(text)
+        if ccd_mol is not None:
+            mols.append(ccd_mol)
+        # Tier 1: OpenBabel 3D bond-order perception (fallback for custom/offline ligands)
+        obabel_bin = shutil.which('obabel') if not mols else None
+        if obabel_bin:
+            try:
+                res = subprocess.run(
+                    [obabel_bin, '-ipdb', '-osdf'],
+                    input=text,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                    shell=False,
+                )
+                if res.returncode == 0 and res.stdout.strip():
+                    suppl = Chem.SDMolSupplier()
+                    suppl.SetData(res.stdout, sanitize=True, removeHs=False)
+                    for om in suppl:
+                        if om is not None:
+                            mols.append(om)
+            except Exception:
+                pass
+        if not mols:
+            # Fallback: RDKit 3D bond-order perception (rdDetermineBonds)
+            m_raw = Chem.MolFromPDBBlock(text, sanitize=False, removeHs=False)
+            if m_raw is not None:
+                try:
+                    from rdkit.Chem import rdDetermineBonds
+                    det = Chem.Mol(m_raw)
+                    rdDetermineBonds.DetermineBondOrders(det, charge=0)
+                    Chem.SanitizeMol(det)
+                    mols.append(det)
+                except Exception:
+                    try:
+                        Chem.SanitizeMol(m_raw)
+                    except Exception:
+                        m_raw.UpdatePropertyCache(strict=False)
+                    mols.append(m_raw)
+    elif e == 'mol2':
+        m = Chem.MolFromMol2Block(text, sanitize=True, removeHs=False)
         if m is not None:
             mols.append(m)
         else:
-            # OpenBabel natively perceives Tripos MOL2/PDB aromatic & amide bond orders into Kekule SDF
             obabel_bin = shutil.which('obabel')
             if obabel_bin:
                 try:
                     res = subprocess.run(
-                        [obabel_bin, f'-i{e}', '-osdf'],
+                        [obabel_bin, '-imol2', '-osdf'],
                         input=text,
                         capture_output=True,
                         text=True,
@@ -578,11 +701,7 @@ def _load_ligands(text: str, ext: str):
                 except Exception:
                     pass
             if not mols:
-                m = (
-                    Chem.MolFromMol2Block(text, sanitize=False, removeHs=False)
-                    if e == 'mol2'
-                    else Chem.MolFromPDBBlock(text, sanitize=False, removeHs=False)
-                )
+                m = Chem.MolFromMol2Block(text, sanitize=False, removeHs=False)
                 if m is not None:
                     m.UpdatePropertyCache(strict=False)
                     mols.append(m)
@@ -605,6 +724,99 @@ def _is_3d(mol) -> bool:
     conf = mol.GetConformer()
     zs = [abs(conf.GetAtomPosition(i).z) for i in range(mol.GetNumAtoms())]
     return any(z > 1e-4 for z in zs)
+
+
+
+def _has_planar_unsaturated_ring_bug(mol) -> bool:
+    """Return True if a 3D molecule has all-single bonds despite containing a flat 5/6-membered ring."""
+    from rdkit import Chem
+    if mol is None or mol.GetNumConformers() == 0:
+        return False
+    has_multi = any(b.GetBondType() != Chem.BondType.SINGLE for b in mol.GetBonds())
+    if has_multi:
+        return False
+    ri = mol.GetRingInfo()
+    conf = mol.GetConformer()
+    for ring in ri.AtomRings():
+        if len(ring) not in (5, 6):
+            continue
+        pts = [conf.GetAtomPosition(i) for i in ring]
+        cx = sum(pt.x for pt in pts) / len(pts)
+        cy = sum(pt.y for pt in pts) / len(pts)
+        cz = sum(pt.z for pt in pts) / len(pts)
+        # Compute plane normal via first two edges from centroid
+        v1 = (pts[0].x - cx, pts[0].y - cy, pts[0].z - cz)
+        v2 = (pts[1].x - cx, pts[1].y - cy, pts[1].z - cz)
+        nx = v1[1] * v2[2] - v1[2] * v2[1]
+        ny = v1[2] * v2[0] - v1[0] * v2[2]
+        nz = v1[0] * v2[1] - v1[1] * v2[0]
+        nlen = (nx * nx + ny * ny + nz * nz) ** 0.5
+        if nlen < 1e-6:
+            continue
+        nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
+        max_dev = max(abs((pt.x - cx) * nx + (pt.y - cy) * ny + (pt.z - cz) * nz) for pt in pts)
+        if max_dev < 0.12:
+            return True
+    return False
+
+
+def _repair_bond_orders_from_3d(mol, obabel_bin: str | None):
+    """Perceive missing double/aromatic bond orders from 3D coordinates via OpenBabel or rdDetermineBonds."""
+    from rdkit import Chem
+    name = mol.GetProp('_Name') if mol.HasProp('_Name') else ''
+    no_h = Chem.RemoveHs(mol, sanitize=False)
+    if obabel_bin:
+        try:
+            pdb_block = Chem.MolToPDBBlock(no_h)
+            res = subprocess.run(
+                [obabel_bin, '-ipdb', '-osdf'],
+                input=pdb_block,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+                shell=False,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                fixed = Chem.MolFromMolBlock(res.stdout, sanitize=True, removeHs=False)
+                if fixed is not None and any(b.GetBondType() != Chem.BondType.SINGLE for b in fixed.GetBonds()):
+                    if name:
+                        fixed.SetProp('_Name', name)
+                    return fixed
+        except Exception:
+            pass
+    try:
+        from rdkit.Chem import rdDetermineBonds
+        det = Chem.Mol(no_h)
+        rdDetermineBonds.DetermineBondOrders(det, charge=0)
+        Chem.SanitizeMol(det)
+        if name:
+            det.SetProp('_Name', name)
+        return det
+    except Exception:
+        return mol
+
+
+def _enforce_strict_valency(mol):
+    """Sanitize strict valency and fix spurious protonation on amide nitrogens."""
+    from rdkit import Chem
+    rw = Chem.RWMol(mol)
+    changed = False
+    amide_n_pat = Chem.MolFromSmarts('[#7+;X4]-[CX3](=[OX1])')
+    if amide_n_pat is not None:
+        for match in rw.GetSubstructMatches(amide_n_pat):
+            n_idx = match[0]
+            atom = rw.GetAtomWithIdx(n_idx)
+            # Remove one explicit H and reset formal charge to 0
+            h_nbrs = [nb.GetIdx() for nb in atom.GetNeighbors() if nb.GetAtomicNum() == 1]
+            if h_nbrs:
+                rw.RemoveAtom(h_nbrs[0])
+                atom.SetFormalCharge(0)
+                changed = True
+                break
+    out = rw.GetMol() if changed else mol
+    Chem.SanitizeMol(out)
+    return out
 
 
 def prepare_ligand(payload: dict) -> dict:
@@ -645,6 +857,10 @@ def prepare_ligand(payload: dict) -> dict:
     for idx, mol in enumerate(mols):
         name = mol.GetProp('_Name') if mol.HasProp('_Name') and mol.GetProp('_Name').strip() else f'ligand_{idx + 1}'
         had_3d = _is_3d(mol)
+        if had_3d and _has_planar_unsaturated_ring_bug(mol):
+            mol = _repair_bond_orders_from_3d(mol, obabel_bin)
+            if 'repaired_3d_bond_orders' not in steps:
+                steps.append('repaired_3d_bond_orders')
 
         if desalt:
             n_frags = len(Chem.GetMolFrags(mol))
@@ -683,7 +899,7 @@ def prepare_ligand(payload: dict) -> dict:
                     if res.returncode == 0 and res.stdout.strip():
                         m_ph = Chem.MolFromMolBlock(res.stdout, sanitize=True, removeHs=False)
                         if m_ph is not None:
-                            mol = m_ph
+                            mol = _enforce_strict_valency(m_ph)
                             protonation_method = f'obabel_ph{ph:.1f}'
                             if protonation_method not in steps:
                                 steps.append(protonation_method)

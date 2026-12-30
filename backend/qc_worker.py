@@ -602,6 +602,12 @@ def _compute_ligand_strain(pose_mol) -> dict | None:
         def _build_ff(m, conf_id: int = -1):
             if ff_name in ('MMFF94s', 'MMFF94'):
                 pr = AllChem.MMFFGetMoleculeProperties(m, mmffVariant=ff_name)
+                if pr is not None:
+                    try:
+                        pr.SetMMFFDielectricModel(2)
+                        pr.SetMMFFDielectricConstant(4.0)
+                    except Exception:
+                        pass
                 return AllChem.MMFFGetMoleculeForceField(m, pr, confId=conf_id) if pr is not None else None
             return AllChem.UFFGetMoleculeForceField(m, confId=conf_id)
 
@@ -621,7 +627,7 @@ def _compute_ligand_strain(pose_mol) -> dict | None:
                 ff_tether.UFFAddPositionConstraint(idx, 0.15, 100.0)
             else:
                 ff_tether.AddFixedPoint(idx)
-        ff_tether.Minimize(maxIts=200)
+        ff_tether.Minimize(maxIts=400)
 
         # Evaluate E_bound without restraint energy terms
         ff_bound_eval = _build_ff(mol_bound)
@@ -923,8 +929,20 @@ def _check_stereochemistry(pmol, ref_mol) -> dict:
         return centers, iso_smi, flat_smi
 
     try:
-        ref_centers, ref_iso, ref_flat = _stereo_profile(ref_mol)
+        from rdkit.Chem import AllChem
+        ref_work = ref_mol
         pose_centers, pose_iso, pose_flat = _stereo_profile(pmol)
+        ref_centers, ref_iso, ref_flat = _stereo_profile(ref_work)
+        if ref_flat != pose_flat:
+            try:
+                tpl = Chem.RemoveHs(Chem.Mol(pmol))
+                tgt = Chem.RemoveHs(Chem.Mol(ref_mol), sanitize=False)
+                templated = AllChem.AssignBondOrdersFromTemplate(tpl, tgt)
+                if templated is not None:
+                    ref_work = templated
+                    ref_centers, ref_iso, ref_flat = _stereo_profile(ref_work)
+            except Exception:
+                pass
         if not ref_centers and '/' not in ref_iso and '\\' not in ref_iso:
             preserved = True
         elif ref_flat == pose_flat:

@@ -6269,12 +6269,11 @@ function applyDescriptorsToResults(owner,descByFileId){
   if(v.esol_logs!=null)_hasFullAdmet=true;
   if(_admetCnt<1000){_admetCompact[k]=v;_admetCnt++;}
  }
- if(_hasFullAdmet&&_admetCnt>0&&_admetCnt<=1000){
+ if('admetCache' in owner)delete owner.admetCache;
+ if(_hasFullAdmet&&_admetCnt>0&&_admetCnt<=1000&&owner.id){
   try{
-   if(JSON.stringify(_admetCompact).length<=450000){
-    owner.admetCache=_admetCompact;
-    if(typeof dirty==='function'&&owner===p)dirty();
-   }
+   const _s=JSON.stringify(_admetCompact);
+   if(_s.length<=450000)localStorage.setItem('dockforge_admet_v1:'+owner.id,_s);
   }catch{}
  }
  if(typeof activeRight!=='undefined'&&activeRight==='admet'&&typeof renderAdmetPane==='function')setTimeout(()=>renderAdmetPane(true),30);
@@ -14560,10 +14559,19 @@ document.addEventListener('DOMContentLoaded', () => {
    if (!Number.isFinite(b.score)) return -1;
    return lower ? (a.score - b.score) : (b.score - a.score);
   });
+  if (p && 'admetCache' in p) delete p.admetCache;
   let cache = (p?.id && typeof descriptorsCacheByProject !== 'undefined') ? descriptorsCacheByProject.get(p.id) : null;
-  if ((!cache || !Object.keys(cache).length) && p?.admetCache && typeof p.admetCache === 'object' && Object.keys(p.admetCache).length) {
-   cache = p.admetCache;
-   if (p?.id && typeof descriptorsCacheByProject !== 'undefined') descriptorsCacheByProject.set(p.id, cache);
+  if ((!cache || !Object.keys(cache).length) && p?.id) {
+   try {
+    const raw = localStorage.getItem('dockforge_admet_v1:' + p.id);
+    if (raw) {
+     const parsed = JSON.parse(raw);
+     if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) {
+      cache = parsed;
+      if (typeof descriptorsCacheByProject !== 'undefined') descriptorsCacheByProject.set(p.id, cache);
+     }
+    }
+   } catch {}
   }
   const files = (p?.files || []).filter(f => f && cache && cache[f.id] && cache[f.id].ok);
   return comps.map((c, idx) => {

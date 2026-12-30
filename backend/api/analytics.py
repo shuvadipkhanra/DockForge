@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
@@ -153,7 +153,8 @@ class PoseBustersEvaluateRequest(BaseModel):
 
 @router.post("/posebusters-evaluate")
 def api_posebusters_evaluate(req: PoseBustersEvaluateRequest, request: Request):
-    _require_studio_header(request)
+    if not (request.headers.get("X-Studio-Request") or "").strip():
+        raise HTTPException(status_code=403, detail="Missing X-Studio-Request header")
     from backend.api.posebusters_runner import evaluate_sdf_poses
 
     try:

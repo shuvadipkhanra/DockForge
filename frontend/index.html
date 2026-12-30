@@ -1431,7 +1431,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await resp.json();
                 st.last_pb_csv = data.csv || '';
                 if (csvBtn) csvBtn.disabled = !st.last_pb_csv;
-                renderPbSvg(data.affinity_vs_cnn_svg || data.affinity_vs_rmsd_svg || '');
+                renderPbSvg(data.plots?.affinity_vs_cnn_svg || data.plots?.affinity_vs_rmsd_svg || data.affinity_vs_cnn_svg || data.affinity_vs_rmsd_svg || '');
                 const m = data.metrics || {};
                 setPbStatus(`Synced ${st.posebusters_batch_poses.length} rows — PB Batch ready (${m.pb_pass_count ?? 0}/${m.pb_evaluated_count ?? 0} PASS).`);
               } else {
@@ -1478,7 +1478,7 @@ document.addEventListener('DOMContentLoaded', () => {
               st.posebusters_batch_poses = Array.isArray(data.rows) ? data.rows : [];
               st.last_pb_csv = data.csv || '';
               if (csvBtn) csvBtn.disabled = !st.last_pb_csv;
-              renderPbSvg(data.affinity_vs_cnn_svg || '');
+              renderPbSvg(data.plots?.affinity_vs_cnn_svg || data.plots?.affinity_vs_rmsd_svg || data.affinity_vs_cnn_svg || data.affinity_vs_rmsd_svg || '');
               const m = data.metrics || {};
               setPbStatus(`3D PB complete (${outFile?.name || 'SDF'}): ${m.pb_pass_count ?? 0}/${m.pb_evaluated_count ?? 0} PASS.`);
             } catch (err) {
@@ -2577,8 +2577,54 @@ function buildEnginePayload(){
   const recCpu=engineId==='vina'?hardwareProfile.recommended.vina_cpu:hardwareProfile.recommended.gnina_cpu;
   if(Number.isInteger(recCpu)&&recCpu>=1)payload.cpu_threads=recCpu;
  }
- if(p.prep_audit&&typeof p.prep_audit==='object')payload.prep_audit=p.prep_audit;
+ if(p.prep_audit&&typeof p.prep_audit==='object'){
+  payload.prep_audit=_compactPrepAudit(p.prep_audit, 58000);
+ }
  return payload;
+}
+function _compactPrepAudit(pa, maxBytes=58000){
+ if(!pa||typeof pa!=='object')return null;
+ const DROP_KEYS=new Set(['pdb','sdf','mol2','pdbqt','prepared_pdb','prepared_sdf','receptor_pdb','ligand_sdf','data','data_base64','content','text','raw_text','raw_output','stdout','stderr','pdb_text','sdf_text']);
+ const encLen=(obj)=>{try{return new TextEncoder().encode(JSON.stringify(obj)).length;}catch{return Infinity;}};
+ const stripBlobs=(v,depth=0)=>{
+  if(v==null||depth>8)return null;
+  if(typeof v==='string')return v.length>4096?(v.slice(0,256)+'...[truncated]'):v;
+  if(typeof v!=='object')return v;
+  if(Array.isArray(v))return v.map(x=>stripBlobs(x,depth+1));
+  const out={};
+  for(const [k,val] of Object.entries(v)){
+   if(DROP_KEYS.has(k.toLowerCase()))continue;
+   out[k]=stripBlobs(val,depth+1);
+  }
+  return out;
+ };
+ let clean=stripBlobs(pa);
+ if(encLen(clean)<=maxBytes)return clean;
+ const trimArrays=(v,limit,depth=0)=>{
+  if(v==null||typeof v!=='object'||depth>8)return v;
+  if(Array.isArray(v))return v.slice(0,limit).map(x=>trimArrays(x,limit,depth+1));
+  const out={};
+  for(const [k,val] of Object.entries(v)){
+   if(Array.isArray(val)&&val.length>limit){
+    out[k]=val.slice(0,limit).map(x=>trimArrays(x,limit,depth+1));
+    out[k+'_total']=val.length;
+   }else{
+    out[k]=trimArrays(val,limit,depth+1);
+   }
+  }
+  return out;
+ };
+ clean=trimArrays(clean,20);
+ clean.truncated=true;
+ if(encLen(clean)<=maxBytes)return clean;
+ clean=trimArrays(clean,5);
+ if(encLen(clean)<=maxBytes)return clean;
+ return {
+  truncated:true,
+  receptors_count:Array.isArray(pa.receptors)?pa.receptors.length:0,
+  ligands_count:Array.isArray(pa.ligands)?pa.ligands.length:0,
+  pocket_hetatms_count:Array.isArray(pa.pocket_hetatms)?pa.pocket_hetatms.length:0,
+ };
 }
 function _rowEngineName(r,fallback='gnina'){
  const explicit=String(r?.Engine??r?.Docking_Engine??'').trim().toLowerCase();
@@ -6958,7 +7004,8 @@ async function stagePreparedProjectFile(role, name, textContent, {deferQc=false,
  if(prepAudit){
   p.prep_audit=p.prep_audit||{receptors:[],ligands:[],pocket_hetatms:[]};
   const bucket=role==='receptor'?'receptors':'ligands';
-  p.prep_audit[bucket]=[...(p.prep_audit[bucket]||[]).filter(x=>x?.out_name!==name),{...prepAudit,out_name:name,source_name:sourceName||name,timestamp:new Date().toISOString()}];
+  const _safeAudit=(typeof _compactPrepAudit==='function')?_compactPrepAudit(prepAudit,40000):prepAudit;
+  p.prep_audit[bucket]=[...(p.prep_audit[bucket]||[]).filter(x=>x?.out_name!==name),{...(_safeAudit||{}),out_name:name,source_name:sourceName||name,timestamp:new Date().toISOString()}];
  }
  const original={file_id:id,encoding:'base64',data_base64:bytesToBase64(bytes),sha256:await bytesSha256(bytes)};
  if(['receptor','ligands','reference'].includes(role)&&typeof invalidateResults==='function')invalidateResults();
@@ -13255,8 +13302,8 @@ async function consumeStrucoraHandoff(handoffId, epoch){
             poseSel.dispatchEvent(new Event('change'));
           }
         }
-        if (typeof loadView === 'function'){
-          try { await loadView(); } catch {}
+        if (typeof loadViewer === 'function'){
+          try { await loadViewer(); } catch {}
         }
       }
       if (typeof toast === 'function'){

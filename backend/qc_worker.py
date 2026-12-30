@@ -774,8 +774,26 @@ def _compute_buried_sasa(receptor_pdb: str, pose_mol, cutoff: float = 8.0) -> di
         return None
 
 
+_FILTER_CATALOG_CACHE: dict[str, object] = {}
+
+
+def _get_filter_catalog(kind: str):
+    if kind in _FILTER_CATALOG_CACHE:
+        return _FILTER_CATALOG_CACHE[kind]
+    try:
+        from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams
+
+        params = FilterCatalogParams()
+        params.AddCatalog(getattr(FilterCatalogParams.FilterCatalogs, kind))
+        catalog = FilterCatalog(params)
+    except Exception:
+        catalog = None
+    _FILTER_CATALOG_CACHE[kind] = catalog
+    return catalog
+
+
 def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf', affinity_kcal: float | None = None) -> dict:
-    from rdkit.Chem import Descriptors, Lipinski, QED, rdMolDescriptors
+    from rdkit.Chem import Crippen, Descriptors, Lipinski, QED, rdMolDescriptors
 
     mol = _load_rdkit_mol(ligand_data, ligand_ext)
     if mol is None:
@@ -788,21 +806,63 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf', affinity_kca
     hba = int(Lipinski.NumHAcceptors(mol))
     rot_bonds = int(Lipinski.NumRotatableBonds(mol))
     heavy_atoms = int(mol.GetNumHeavyAtoms())
+    total_atoms = int(mol.GetNumAtoms(onlyExplicit=False))
     qed = round(float(QED.qed(mol)), 3)
     formula = str(rdMolDescriptors.CalcMolFormula(mol))
+    fsp3 = round(float(rdMolDescriptors.CalcFractionCSP3(mol)), 3)
+    mr = round(float(Crippen.MolMR(mol)), 2)
+    aromatic_rings = int(rdMolDescriptors.CalcNumAromaticRings(mol))
     ro5_violations = int(mw > 500.0) + int(clogp > 5.0) + int(hbd > 5) + int(hba > 10)
 
-    pains_alerts: list[str] = []
-    try:
-        from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams
+    # Delaney ESOL aqueous solubility (J. Chem. Inf. Comput. Sci. 2004, 44, 1000-1005)
+    arom_atoms = sum(1 for a in mol.GetAtoms() if a.GetIsAromatic())
+    ap = (arom_atoms / heavy_atoms) if heavy_atoms > 0 else 0.0
+    esol_logs = round(0.16 - 0.63 * clogp - 0.0062 * mw + 0.066 * rot_bonds - 0.74 * ap, 2)
+    if esol_logs > 0:
+        sol_class = 'Highly soluble'
+    elif esol_logs > -2:
+        sol_class = 'Very soluble'
+    elif esol_logs > -4:
+        sol_class = 'Soluble'
+    elif esol_logs > -6:
+        sol_class = 'Moderately soluble'
+    elif esol_logs > -10:
+        sol_class = 'Poorly soluble'
+    else:
+        sol_class = 'Insoluble'
 
-        params = FilterCatalogParams()
-        params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS)
-        catalog = FilterCatalog(params)
-        for entry in catalog.GetMatches(mol):
-            desc = str(entry.GetDescription() or '').strip()
-            if desc and desc not in pains_alerts:
-                pains_alerts.append(desc)
+    # Daina & Zoete (2016) BOILED-Egg elliptical boundaries in (TPSA, WLOGP) space
+    hia_in = (((tpsa - 71.051) / 71.04) ** 2 + ((clogp - 2.292) / 4.37) ** 2) <= 1.0
+    bbb_in = (((tpsa - 38.117) / 41.03) ** 2 + ((clogp - 3.177) / 2.78) ** 2) <= 1.0
+    gi_absorption = 'High' if hia_in else 'Low'
+    bbb_permeant = bool(bbb_in)
+
+    # P-gp efflux heuristic (rule-of-4: MW > 400, N+O >= 8, HBD >= 2)
+    no_count = sum(1 for a in mol.GetAtoms() if a.GetAtomicNum() in (7, 8))
+    pgp_risk = 'High' if (mw > 400.0 and no_count >= 8 and hbd >= 2) else ('Moderate' if (mw > 450.0 or tpsa > 90.0) else 'Low')
+
+    # Drug-likeness filters & Abbott Bioavailability Score
+    veber_pass = bool(tpsa <= 140.0 and rot_bonds <= 10)
+    egan_pass = bool(clogp <= 5.88 and tpsa <= 131.6)
+    ghose_pass = bool(160.0 <= mw <= 480.0 and -0.4 <= clogp <= 5.6 and 40.0 <= mr <= 130.0 and 20 <= total_atoms <= 70)
+    bioavail_score = 0.55 if ro5_violations <= 1 else 0.17
+
+    pains_alerts: list[str] = []
+    brenk_alerts: list[str] = []
+    try:
+        p_cat = _get_filter_catalog('PAINS')
+        if p_cat is not None:
+            for entry in p_cat.GetMatches(mol):
+                desc = str(entry.GetDescription() or '').strip()
+                if desc and desc not in pains_alerts:
+                    pains_alerts.append(desc)
+
+        b_cat = _get_filter_catalog('BRENK')
+        if b_cat is not None:
+            for entry in b_cat.GetMatches(mol):
+                desc = str(entry.GetDescription() or '').strip()
+                if desc and desc not in brenk_alerts:
+                    brenk_alerts.append(desc)
     except Exception:
         pass
 
@@ -816,11 +876,25 @@ def _compute_descriptors(ligand_data: str, ligand_ext: str = 'sdf', affinity_kca
         'hba': hba,
         'rot_bonds': rot_bonds,
         'heavy_atoms': heavy_atoms,
+        'fsp3': fsp3,
+        'mr': mr,
+        'aromatic_rings': aromatic_rings,
+        'esol_logs': esol_logs,
+        'solubility_class': sol_class,
+        'gi_absorption': gi_absorption,
+        'bbb_permeant': bbb_permeant,
+        'pgp_risk': pgp_risk,
+        'veber_pass': veber_pass,
+        'egan_pass': egan_pass,
+        'ghose_pass': ghose_pass,
+        'bioavail_score': bioavail_score,
         'qed': qed,
         'ro5_violations': ro5_violations,
         'pains_count': len(pains_alerts),
         'pains_alerts': pains_alerts,
         'pains_status': 'alert' if pains_alerts else 'clean',
+        'brenk_count': len(brenk_alerts),
+        'brenk_alerts': brenk_alerts,
         'le': round((-float(affinity_kcal)) / heavy_atoms, 3) if (affinity_kcal is not None and heavy_atoms > 0) else None,
         'lle': round(((-float(affinity_kcal)) / 1.364) - clogp, 2) if affinity_kcal is not None else None,
     }

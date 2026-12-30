@@ -35,6 +35,8 @@ class Project(BaseModel):
     ligMode: str = 'files'
     files: list[dict] = Field(default_factory=list)
     prep_audit: dict | None = None
+    validatedProtocol: dict | None = None
+    redockOverride: dict | None = None
     # Optional extension. Omit for legacy records; never synthesize original bytes.
     original_files: list[dict] | None = None
     rows: list[dict] = Field(default_factory=list)
@@ -231,8 +233,9 @@ def validate_project(value, identifier, *, stored=False):
         raise ValueError('Project must be a JSON object')
     # All previous server saves serialized all Project fields, including defaults.
     # Do not fill missing fields or coerce stored values silently.
-    required = set(Project.model_fields) - {'original_files'}
-    if stored and (set(value) - {'original_files'}) != required:
+    optional_fields = {'original_files', 'prep_audit', 'validatedProtocol', 'redockOverride'}
+    required = set(Project.model_fields) - optional_fields
+    if stored and (set(value) - optional_fields) != required:
         raise ValueError('Incomplete stored project')
     project = Project.model_validate(value, strict=True)
     if project.id != identifier or str(UUID(project.id)) != project.id:

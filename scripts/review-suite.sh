@@ -6,6 +6,7 @@ review_python_tests=(
   tests/test_demo_cancellation.py
   tests/test_demo_jobs.py
   tests/test_health.py
+  tests/test_prep_qc_reproducibility.py
   tests/test_imported_records.py
   tests/test_original_bytes.py
   tests/test_project_isolation.py

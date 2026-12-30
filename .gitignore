@@ -33,3 +33,4 @@ workspace/
 *secret*.json
 *credentials*.json
 *.db
+benchmarks/

@@ -1517,11 +1517,44 @@ document.addEventListener('DOMContentLoaded', () => {
 .df-rd-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc}
 .df-rd-foot-right{display:flex;gap:8px}
 @media (max-width:780px){.df-rd-shell{grid-template-columns:1fr;overflow-y:auto}.df-rd-left{border-right:0;border-bottom:1px solid #e2e8f0}}
+
+.mon-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 4px}
+.mon-kpi-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.mon-kpi-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;font-weight:600}
+.mon-kpi-val{font-size:15px;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums}
+.mon-kpi-sub{font-size:11px;color:#64748b}
+.mon-kpi-card.is-accent{background:#fffbeb;border-color:#fde68a}
+.mon-kpi-card.is-accent .mon-kpi-val{color:#92591d}
+.mon-top-head{display:flex;align-items:center;justify-content:space-between;margin:8px 0 4px;font-size:12px;font-weight:600;color:#334155}
+.res-view-seg{display:inline-flex;align-items:center;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:7px;padding:2px;gap:2px;margin-left:6px}
+.res-view-seg button{border:0;background:transparent;padding:3px 9px;border-radius:5px;font-size:12px;font-weight:600;color:#475569;cursor:pointer;line-height:1.3}
+.res-view-seg button.is-active{background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(15,23,42,.12)}
+.res-rank-cell{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.res-rank-badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.res-rank-badge.is-top3{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.res-exp-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600;cursor:pointer;line-height:1.4}
+.res-exp-btn:hover{background:#f8fafc;border-color:#94a3b8}
+#resultsTable tbody tr.res-subpose-row{background:#f8fafc!important}
+#resultsTable tbody tr.res-subpose-row td:first-child{padding-left:24px;border-left:3px solid #cbd5e1;color:#64748b;font-size:11.5px}
+.score-pill{display:inline-block;padding:1px 7px;border-radius:999px;font-weight:600;font-size:12px;font-variant-numeric:tabular-nums}
+.score-pill.is-high{background:#ecfdf5;color:#047857}
+.score-pill.is-mid{background:#fffbeb;color:#b45309}
+.score-pill.is-low{background:#f1f5f9;color:#475569}
+@media (max-width:640px){.mon-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.enr-dash-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.enr-panel-seg{display:inline-flex;align-items:center;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:7px;padding:2px;gap:2px}
+.enr-panel-seg button{border:0;background:transparent;padding:3px 10px;border-radius:5px;font-size:11.5px;font-weight:600;color:#475569;cursor:pointer}
+.enr-panel-seg button.is-active{background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(15,23,42,.12)}
+.enr-svg-stage{width:100%;overflow-x:auto}
+.enr-svg-stage svg{max-width:100%;height:auto;display:block;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.rs-note-bar{font-size:11px;color:#64748b;padding:2px 2px 4px}
+.rs-stage svg{width:100%;height:auto;display:block}
 </style>
 </head><body><div class="shell"><aside class="rail"><div class="brand df-has-logos"><img class="df-rail-logo-full" src="/api/v1/auth/logo/primary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><img class="df-rail-logo-icon" src="/api/v1/auth/logo/secondary" alt="DockForge" onerror="this.closest('.brand')?.classList.remove('df-has-logos');this.remove()"><div class="mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1"/></svg></div><div class="df-brand-fallback"><strong>DockForge</strong><small>Local workspace</small></div></div><button class="active" data-nav="workspace" aria-label="Workspace" title="Workspace"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></span><span class="nav-label">Workspace</span></button><button data-nav="projects" aria-label="Projects" title="Projects"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span><span class="nav-label">Projects</span></button><button data-nav="history" aria-label="Run history" title="Run history"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span><span class="nav-label">Run history</span></button><button data-nav="files" aria-label="Files" title="Files"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span><span class="nav-label">Files</span></button><button data-nav="about" aria-label="About" title="About"><span class="nav-glyph" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></span><span class="nav-label">About</span></button><button id="railToggle" type="button" aria-label="Toggle navigation" title="Toggle navigation"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button><div class="bottom"><span class="dot"></span><span id="railBuildMeta">GS25A-07 · 1.3.0 · Visualization workspace · Review workspace</span><br><span id="backendState" role="status">Checking local server…</span><br><button id="refreshHealth" type="button" title="Check local web service status">Check server</button><div class="df-dev-credit" id="dfDevCredit">Developed by <strong>Shuvadip Khanra</strong><br><a href="https://orcid.org/0009-0007-7782-2909" target="_blank" rel="noopener">ORCID: 0009-0007-7782-2909</a> · <a href="https://github.com/shuvadipkhanra/DockForge" target="_blank" rel="noopener">GitHub</a></div></div></aside><main class="main"><header class="top compact-top"><div class="compact-brand"><h1>DockForge</h1><span class="tag">FastAPI · Review only</span></div><div class="top-actions"><button id="dfReportBtn" type="button" class="df-report-btn" title="Generate Maestro-style PDF Docking Report & 500 DPI Figures" aria-label="Generate Docking Report"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false" style="width:15px;height:15px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg> Report</button><button id="copilotToggleBtn" type="button" class="copilot-btn" title="Open Scientific AI Copilot (Local Ollama or API Key)" aria-label="Open Scientific AI Copilot">AI Copilot</button><details id="smartActivityMenu"><summary id="smartActivitySummary" aria-label="Simulated activity preview" title="Simulated activity preview"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M5 12h4l2-4 3 8 2-4h3"/></svg><span id="smartActivityCount">Activity</span></summary><div id="smartActivityDetails"><strong>Simulated activity preview</strong><p>Fixed interface examples only. No job is submitted, no scientific result is produced.</p><label for="smartActivityState">Preview state</label><select id="smartActivityState"><option value="idle">Review only / idle</option><option value="queued">Simulated queued</option><option value="running">Simulated running</option><option value="completed">Simulated completed</option><option value="failed">Simulated failed</option><option value="cancelled">Simulated cancelled</option></select><pre id="smartActivityLog" role="status" aria-live="polite">No job submitted.</pre><button type="button" id="smartFutureRun" disabled title="Scientific execution unavailable">Run docking</button> <small>Future appearance only; disabled.</small><p><button type="button" id="smartActivityReview">Review project</button> <button type="button" id="smartActivityClose">Close activity</button></p></div></details><button class="primary ui-action" id="newBtn" type="button" aria-label="New project" title="New project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14"/></svg> New project</button><button class="icon-button" id="demoBtn" type="button" aria-label="Demo" title="Demo"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6M10 3v7L4 20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1l-6-10V3M8 15h8"/></svg></button><button class="icon-button" id="studioSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.65 3.06 1.55.89 2.98-.98 2 3.46-2.33 2.09v2.96l2.33 2.09-2 3.46-2.98-.98-1.55.89L14 22h-4l-.65-3.06-1.55-.89-2.98.98-2-3.46 2.33-2.09v-2.96L2.82 8.43l2-3.46 2.98.98 1.55-.89Z"/></svg></button><button class="icon-button" id="historyBtn" type="button" aria-label="History" title="History"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 6v6h6M12 7v5l4 2"/></svg></button><details id="archiveMenu" class="archive-menu"><summary id="archiveSummary" aria-label="Archives, backup and restore" title="Archives, backup and restore"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v11h14V9M10 13h4"/></svg><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary><div id="archiveActions" class="archive-actions"><button class="ui-action" id="backupProject" type="button" aria-label="Backup saved project" title="Backup saved project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Backup saved project</button><button class="ui-action" id="restoreProject" type="button" aria-label="Restore backup" title="Restore backup"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Restore backup</button></div></details><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden><button class="icon-button" id="fullScreen" type="button" aria-label="Enter full screen" title="Enter full screen"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><details id="dfUserMenu" class="df-user-menu" hidden><summary id="dfUserSummary" title="Signed-in user account"><span id="dfUserBadge">User</span></summary><div class="df-user-drop"><div class="df-user-meta"><strong id="dfUserDisplay">User</strong><small id="dfUserIdMeta">@user</small></div><button type="button" id="dfChangePwBtn">Change password</button><button type="button" id="dfRegenCodesBtn">New recovery codes</button><button type="button" id="dfLogoutBtn">Sign out</button></div></details></div></header><div class="notice" style="overflow-wrap:anywhere" role="status" id="workspaceState">Workspace location not checked</div><div id="scientificWorkspaceBar" hidden><label for="wsPathInput" hidden><strong>Save folder:</strong></label><input hidden id="wsPathInput" type="text" placeholder="/path/to/DockForge-Projects" aria-label="Workspace save folder"><button id="wsSwitchBtn" type="button" hidden>Set &amp; Fetch Folder</button><button id="wsProjectsBtn" type="button">Saved Projects</button><button id="wsJobsBtn" type="button">Project Jobs</button></div><section class="intro compact-intro"><div class="modebar"><button class="active" data-mode="Docking project">Docking project</button><button data-mode="Pose review">Pose View</button></div><div class="df-project-title-wrap" title="Click to rename project (auto-saved)"><label class="sr-only" for="jobName">Project name</label><input id="jobName" value="Untitled project" maxlength="120" aria-label="Project name" placeholder="Untitled project"><span id="dfAutosavePill" class="df-autosave-pill" role="status" aria-live="polite">Auto-saved</span></div><button id="projectInputToggle" type="button" aria-controls="projectInputPanel" aria-expanded="false">Show project input</button><button id="smartPanelToggle" type="button" aria-controls="projectInputPanel" aria-expanded="true" title="Hide project input" aria-label="Hide project input"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button></section><div class="work" id="projectWork" data-input-open="false"><section class="panel" id="projectInputPanel" hidden><div id="smartPanelDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize project input panel" aria-valuemin="248" aria-valuemax="420" aria-valuenow="300" title="Drag or use arrow keys to resize"></div><nav class="tabs" aria-label="Setup tabs"><button class="active" data-left="input">Input</button><button data-left="advanced">Advanced</button></nav><div class="scroll" id="inputPane"><div class="field" id="engineSelectorField" hidden><div class="engine-field-head"><label for="engineSelect">Docking engine</label><span class="engine-info-wrap"><button type="button" id="engineInfoBtn" class="engine-info-btn" aria-label="Docking engine details" aria-expanded="false" aria-controls="engineCapabilityHint">!</button><div class="engine-info-pop" id="engineCapabilityHint" role="tooltip">Deep-learning CNN + empirical scoring (GPU/CPU)</div></span></div><div class="engine-control-row"><select id="engineSelect" class="engine-select" aria-label="Docking engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select><label class="engine-multi-toggle" id="engineMultiRow" title="Run all ready engines sequentially with automatic 3D consensus ranking"><span>Multi-docking</span><span class="engine-toggle-pill"><input type="checkbox" id="engineMultiToggle" aria-label="Multi-docking"><span class="engine-toggle-slider"></span></span></label></div><div class="engine-mode-row"><label for="runModeSelect">Run mode</label><select id="runModeSelect" class="engine-select engine-mode-select" aria-label="Run mode"><option value="dock">Dock (full search)</option><option value="minimize">Minimize (local refine)</option><option value="score_only">Score only (no move)</option></select></div></div><div id="autoQcStrip" class="auto-qc-strip" hidden><div class="auto-qc-head"><span id="autoQcStatus" class="auto-qc-status">Pre-docking QC idle</span><span class="auto-qc-actions"><button type="button" id="autoQcPrepBtn" class="auto-qc-mini-btn" title="Prepare receptor & ligand (clean, repair, protonate)">Prepare</button><button type="button" id="autoQcRecheckBtn" class="auto-qc-mini-btn" title="Re-run pre-docking QC">Re-check</button><button type="button" id="autoQcToggleBtn" class="auto-qc-mini-btn" aria-expanded="false" aria-controls="autoQcDetails">Details &#9662;</button></span></div><div id="autoQcDetails" class="auto-qc-details" hidden></div></div><div class="field"><div class="smart-section-heading"><label>Receptor</label><div class="filepick" id="smartReceptorPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReceptorText">Upload structure</span><input aria-label="Upload receptor" type="file" id="receptor" accept=".pdb,.pdb.gz,.pdbqt,.cif,.mmcif"></div><button id="strucoraGetPdbBtn" type="button" class="sci-mini-action" title="Open Strucora PDB fetcher & structural validator in a separate window">Get PDB</button><button id="reviewEye-receptor" type="button" class="review-panel-eye" aria-label="View uploaded receptor" title="View uploaded receptor" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-receptor" type="button" hidden class="review-drop-zone" aria-label="Drop receptor or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop receptor or browse</button><div class="filelist" id="receptorList"></div><small id="receptorFormatHint">Viewer + GNINA execution: .pdb, .pdb.gz, .pdbqt, .cif, .mmcif (original bytes preserved).</small></div><div class="field"><div class="smart-section-heading"><label>Ligands / poses</label><div class="filepick" id="smartLigandsPick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartLigandsText">Upload compound / pose files</span><input aria-label="Upload ligand or pose" type="file" id="ligands" accept=".sdf,.sdf.gz,.mol,.mol2,.pdbqt,.pdb" multiple></div><button id="reviewEye-ligands" type="button" class="review-panel-eye" aria-label="View uploaded ligand or pose" title="View uploaded ligand or pose" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="seg"><button type="button" id="ligFilesMode" class="active">Files</button><button type="button" id="ligSmilesMode">SMILES</button><button type="button" id="ligCsvMode">CSV</button></div><div id="ligFilesPane"><button id="reviewDrop-ligands" type="button" hidden class="review-drop-zone" aria-label="Drop files or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop files or browse</button><div class="filelist" id="ligandsList"></div><div class="sci-lig-meta-row"><small id="structureCount">0 structure records</small><button type="button" id="useRefAsLigBtn" class="sci-mini-action" hidden title="Copy the loaded reference ligand into Ligands / poses for immediate re-docking">Use reference as ligand</button></div><small id="ligandFormatHint">GNINA execution supports .sdf, .sdf.gz, .mol, .mol2, .pdbqt (plus SMILES text / Named CSV via RDKit 3D prep).</small><small>Multi-record SDF and MOL2 supported. Records may be compounds or poses; counts do not establish unique molecular identities.</small></div><div class="hidden" id="ligSmilesPane"><label for="smilesText">SMILES records</label><textarea class="smilesarea" id="smilesText" spellcheck="false" placeholder="One SMILES record per line"></textarea><small id="smilesCount">0 records</small><div class="seg" style="margin-top:8px"><button id="smilesExport" type="button">Export text</button><button id="smilesClear" type="button">Clear text</button></div><small>Text is stored as supplied; molecular validity and 3D coordinates are not checked or generated. Mol* needs an existing structure file.</small></div><div class="hidden" id="ligCsvPane"><label>CSV compound library</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span>Import name + SMILES CSV</span><input type="file" id="libraryImport" accept=".csv,text/csv" aria-label="Import compound CSV"></div><small>Accepted headers: mol name, molecule name, compound name, name or ID, plus SMILES. Quoted fields supported. Import replaces the current CSV library.</small><div id="librarySummary" class="notice">No compound CSV imported.</div><div id="libraryPreview" class="compoundpreview"></div><div class="seg"><button id="libraryExport">Export CSV</button><button id="libraryClear">Clear library</button></div><small>Names and strings are retained as supplied. No chemical validation, deduplication or coordinate generation is performed.</small></div></div><div class="field"><div class="smart-section-heading"><label>Reference ligand</label><div class="filepick" id="smartReferencePick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> <span id="smartReferenceText">Upload reference</span><input aria-label="Upload reference ligand" type="file" id="reference" accept=".sdf,.sdf.gz,.mol,.mol2,.pdb,.pdbqt"></div><button id="reviewEye-reference" type="button" class="review-panel-eye" aria-label="View uploaded reference ligand" title="View uploaded reference ligand" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button id="reviewDrop-reference" type="button" hidden class="review-drop-zone" aria-label="Drop reference ligand or browse for review"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Drop reference or browse</button><div class="filelist" id="referenceList"></div><small id="referenceFormatHint">GNINA autobox supports .sdf, .sdf.gz, .mol, .mol2, .pdb, .pdbqt (or switch to Manual box in Advanced).</small></div><div id="preDockQcCard" class="qc-card" hidden><div class="qc-card-head"><strong>Pre-Docking Input QC</strong><button type="button" id="runInputQcBtn">Run QC Check</button></div><div id="preDockQcBody" class="qc-body"><span class="muted">Check receptor PDB health and ligand 3D/valency sanity before docking.</span></div></div><div class="field"><label for="poseCount">Maximum poses (project record)</label><div class="rangeRow"><input id="poseSlider" type="range" min="1" max="30" value="10" aria-label="Pose count slider"><input id="poseCount" type="number" min="1" step="1" value="10"></div><small>Preview preset: 10. GNINA documented default: 9. Actual output may contain fewer poses.</small></div><div class="field"><label for="notes">Project notes</label><textarea id="notes" placeholder="Record preparation details or source of existing results"></textarea></div><div class="notice">Input files stay in this browser's local project storage. No docking jobs are submitted.</div></div><div class="scroll hidden" id="advancedPane"><div class="notice">Configuration review only · no engine execution.</div><div class="presetrow"><button id="vecuraPreset">Reference UI values</button><button id="enginePreset">Documented engine defaults</button></div><div id="sciPresetsRow" class="sci-presets-row" role="group" aria-label="Scientific docking presets"><button type="button" data-sci-preset="fast" title="Exhaustiveness 4, Rescore CNN, 5 poses">Fast (Exh 4)</button><button type="button" data-sci-preset="standard" title="Exhaustiveness 8, Rescore CNN, 9 poses (GNINA default)">Standard (Exh 8)</button><button type="button" data-sci-preset="exhaustive" title="Exhaustiveness 16, Refinement CNN, 20 poses">Exhaustive (Exh 16)</button></div><p class="source-note">Presets change recorded values only; neither establishes scientific validity.</p><div class="field"><label for="configImport">Import run configuration</label><div class="filepick"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> JSON configuration<input id="configImport" type="file" accept=".json,application/json"></div></div><div id="configFields"></div><div class="field"><label for="configNotes">Additional configuration notes</label><textarea id="configNotes" placeholder="Optional notes on an existing run"></textarea></div></div><footer class="footer"><small id="saveState" role="status">Unsaved project</small><button class="ui-action" id="resetBtn" type="button" aria-label="Reset project" title="Reset project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/></svg> Reset</button><button class="ui-action" id="saveBtn" type="button" aria-label="Save project" title="Save project"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/></svg> Save project</button><button class="primary" id="runBtn">Review project</button><button type="button" id="smartActivityPrimary" class="primary" hidden title="Simulated activity — open details" aria-label="Open simulated activity details"></button><button type="button" id="computeSettingsBtn" class="compute-gear-btn" title="Compute &amp; hardware settings (GPU/CPU, threads, presets)" aria-label="Compute settings" aria-expanded="false" aria-controls="computeSettingsPopover">&#9881;</button><div id="computeSettingsPopover" class="compute-pop" hidden role="dialog" aria-label="Compute settings"><div class="compute-pop-head"><span class="compute-pop-title">Compute Settings</span><button type="button" id="computeCloseBtn" class="auto-qc-mini-btn" aria-label="Close compute settings">&#10005;</button></div><div id="computeHwBadge" class="compute-hw-badge">Detecting hardware&#8230;</div><div class="compute-presets" role="group" aria-label="Compute presets"><button type="button" class="compute-preset-btn is-active" data-compute-preset="auto">Auto</button><button type="button" class="compute-preset-btn" data-compute-preset="eco">Eco</button><button type="button" class="compute-preset-btn" data-compute-preset="custom">Custom</button></div><div class="compute-row"><div class="compute-row-head"><label for="computeDeviceSelect">GNINA Device</label><span class="muted">Vina = CPU</span></div><select id="computeDeviceSelect" class="engine-select engine-mode-select" aria-label="GNINA compute device"><option value="gpu">GPU (CUDA)</option><option value="cpu">CPU only (--no_gpu)</option></select></div><div class="compute-row"><div class="compute-row-head"><label for="computeGninaCpu">GNINA CPU threads</label><span id="computeGninaCpuVal">6</span></div><input type="range" id="computeGninaCpu" min="1" max="32" step="1" value="6" aria-label="GNINA CPU threads"></div><div class="compute-row"><div class="compute-row-head"><label for="computeVinaCpu">Vina CPU threads</label><span id="computeVinaCpuVal">6</span></div><input type="range" id="computeVinaCpu" min="1" max="32" step="1" value="6" aria-label="Vina CPU threads"></div><div id="computeThermalHint" class="compute-thermal-hint" hidden>Above recommended laptop-safe thread cap; thermals and RAM load may increase.</div><div class="compute-seq-foot"><span>Sequential lock: <strong>ON</strong></span><span>1 job at a time</span></div></div><button class="primary" id="dockBtn" hidden disabled title="Scientific execution disabled (review-only mode)">Run GNINA</button></footer></section><section class="panel workspace"><nav class="tabs" aria-label="Results tabs"><button class="active" data-right="viewer">Viewer</button><button data-right="calibration">Calibration</button><button data-right="results">Results</button><button data-right="screening">Screening</button><button data-right="config">Run Config</button><button data-right="files">Files</button><button type="button" id="liveMonitorBtn" class="push live-mon-btn" hidden aria-label="Open GNINA Live Monitoring" title="Open GNINA Live Monitoring"></button><span class="tag" id="runBadge">No run imported</span></nav><div id="viewerPane" class="panelbody"><div id="visualWorkspace"><button id="smartActivityPill" type="button" hidden title="Open simulated activity details" aria-label="Open simulated activity details"></button><div class="viz-toolbar" role="group" aria-label="Visualization mode"><button id="viz3d" aria-pressed="true" title="Show 3D viewer">3D</button><button id="viz2d" aria-pressed="false" title="Show recorded or static illustration">2D</button><button id="vizSplit" aria-pressed="false" title="Show both visualization panels">Split</button><button id="vizInteractions" type="button" aria-pressed="false" hidden title="Full interaction data table and export">Interactions</button><button id="dfPmBtn" type="button" class="df-pm-btn" title="Generate publication-grade 2D/pocket figures with PandaMap" aria-label="Open PandaMap Figure Studio"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false" style="width:15px;height:15px"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg> PandaMap</button><span class="viz-spacer"></span><div class="viz-tools" id="viz3dTools"><button id="vizCamera">Reset camera</button><label for="vizBackground">3D background</label><select id="vizBackground"><option value="light">Light</option><option value="white">White</option><option value="graphite">Graphite</option></select><button id="vizScreenshot"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Screenshot</button><button id="loadView" hidden>Load / refresh Mol*</button><button id="clearView" hidden>Clear 3D</button></div><button id="vizSettingsToggle" type="button" aria-controls="figureSettings" aria-expanded="false" hidden title="Open figure settings"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="10" cy="18" r="2" fill="white"/></svg> Figure Settings</button><button id="poseDownload" type="button" aria-label="Download project files and figures" aria-haspopup="dialog" title="Download project files and figures"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button><button class="icon-button" id="vizFullscreen" type="button" aria-label="Expand visualization workspace" title="Expand visualization workspace"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div><div class="viz-content"><div class="viz-main"><div id="vizSplitControl" hidden aria-hidden="true"><input type="hidden" id="vizSplitRatio" value="50"></div>
 <div class="viewer-context"><div class="viewer-context-selects"><label for="recSelect">Receptor</label><select id="recSelect"></select><label for="poseSelect">Ligand / pose</label><select id="poseSelect"></select><details id="viewerContextInfo" class="viewer-context-info"><summary aria-label="Viewer information" title="Viewer information"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></summary><div class="viewer-info-body"><div id="viewerRank" class="viewerRank" hidden></div><p>Displays existing coordinates only. Linked ranking labels are recorded information, not independently verified association. All existing selections are in the dropdowns.</p></div></details></div><details id="structurePanel" class="poses" hidden><summary>More structures</summary><div class="structure-controls"><div class="poselist" id="poseList"></div><small>Individual SDF / MOL2 records can be selected. A score highlight requires an explicit result-to-file record link. Viewer displays supplied coordinates only.</small></div></details></div><div class="viewgrid viz-grid"><div id="visualPanels" class="visual-panels" data-mode="3d"><section id="viz3dPanel" class="viz-3d"><h3 class="viz-title" hidden>3D — Mol*</h3><div class="viewerbox"><div class="molhost" id="molhost"></div><div id="molQuickBar" class="mol-quick-bar" hidden role="toolbar" aria-label="3D binding pocket controls"><button type="button" id="molFocusLigBtn" title="Focus camera and 5 Å pocket on docked ligand">Focus Ligand</button><button type="button" id="molAllContactsBtn" aria-pressed="false" title="Highlight all ProLIF interacting residues in 3D">All Contacts</button><button type="button" id="molSurfaceBtn" aria-pressed="false" title="Toggle translucent receptor molecular surface">Surface</button><button type="button" id="molLabelsBtn" aria-pressed="false" title="Toggle 3D labels for all ProLIF interacting residues">Residue Labels</button><button type="button" id="molRefOverlayBtn" aria-pressed="false" title="Superimpose reference ligand in cyan inside the 3D pocket">Ref Overlay</button><button type="button" id="molSearchBoxBtn" aria-pressed="false" title="Toggle live 3D docking search-box wireframe & volume telemetry">Search Box</button><button type="button" id="molSetupResetBtn" title="Reset 3D camera view">Reset Camera</button><select id="molComparePoseSelect" class="mol-compare-select" aria-label="Compare with another docked pose" title="Overlay a second docked pose in magenta for side-by-side 3D comparison"><option value="">Compare pose…</option></select></div><div id="molBoxTelemetry" class="mol-box-telemetry" hidden role="status" aria-live="polite"></div><div id="poseQcBar" class="pose-qc-bar" hidden role="status" aria-live="polite"></div><div id="molReadyBanner" class="mol-ready-banner" hidden role="status" aria-live="polite"></div><div id="molRunOverlay" class="mol-run-overlay" hidden role="status" aria-live="polite"></div><div class="empty" id="viewerEmpty"><svg width="62" height="62" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 36 25 9l25 16-10 25-31-14M25 9l15 41M9 36l41-11"/><circle cx="9" cy="36" r="4" fill="#edf1f5"/><circle cx="25" cy="9" r="4" fill="#edf1f5"/><circle cx="50" cy="25" r="4" fill="#edf1f5"/><circle cx="40" cy="50" r="4" fill="#edf1f5"/></svg><strong id="viewerTitle">Mol* molecular viewer</strong><p id="viewerMessage" role="status" aria-live="polite">Upload or select an existing structure to view.</p><button id="viewerRetry" type="button" hidden>Retry display</button></div></div></section><div id="vizDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize visualization panels" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" hidden><span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 12h16m-12-4-4 4 4 4m8-8 4 4-4 4"/></svg></span></div><div id="figurePanel"><h3 class="viz-title">2D figure</h3><div class="figure-controls" role="group" aria-label="Figure controls"><label class="sr-only" for="figureSource">Source</label><select id="figureSource" aria-label="Annotation source (active project only)"></select><button type="button" id="figureZoomOut" class="figure-zoom-step" aria-label="Zoom out" title="Zoom out"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7 10h6"/></svg></button><button type="button" id="figureZoomIn" class="figure-zoom-step" aria-label="Zoom in" title="Zoom in"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7 10h6M10 7v6"/></svg></button><button id="figureResetView" hidden type="button" aria-label="Reset figure view" title="Reset figure view"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button id="prolifAnalyzeBtn" type="button" hidden title="Run isolated ProLIF interaction analysis on selected receptor and pose">Analyze ProLIF</button><details id="figureAdvanced" class="figure-advanced" hidden><summary>More figure controls</summary><div class="figure-advanced-grid"><label id="figureZoomLabel" class="sr-only" for="figureZoom" hidden>Zoom</label><input id="figureZoom" hidden type="range" min="100" max="300" step="25" value="100" aria-label="Figure zoom" title="Figure zoom (100–300%)"><span class="full">Pan</span><button id="figurePanLeft" aria-label="Pan left"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><button id="figurePanRight" aria-label="Pan right"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button><button id="figurePanUp" aria-label="Pan up"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button><button id="figurePanDown" aria-label="Pan down"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button><label class="full" for="figureLabel">Move a recorded label</label><select id="figureLabel" class="full" aria-label="Label to move"></select><button id="figureLabelLeft" aria-label="Move label left"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><button id="figureLabelRight" aria-label="Move label right"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button><button id="figureLabelUp" aria-label="Move label up"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button><button id="figureLabelDown" aria-label="Move label down"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button></div></details></div><div id="figureStatus" class="figure-status" role="status"></div><div id="figureCanvas" class="figure-canvas"></div><div class="figure-empty" id="figureEmpty"><div class="figure-empty-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1"/></svg></div><strong>No illustration selected</strong><p>Choose a project annotation or open the static educational example.</p><button id="figureChooseExample" type="button">Open static example</button></div></div><div id="interactionsPanel" hidden></div>
 </div></div></div><details id="figureSettings" class="figure-settings" hidden><summary>Figure appearance</summary><div class="figure-form"><label>Width (px)<input type="number" min="320" max="1600" id="figureWidth" value="800"></label><label>Height (px)<input type="number" min="240" max="1200" id="figureHeight" value="600"></label><label class="check figure-span"><input id="figureAspectLock" type="checkbox"> Lock aspect ratio</label><label>Font size<input type="number" min="12" max="28" id="figureFont" value="16"></label><label>Line thickness<input type="number" min="1" max="5" id="figureLine" value="2"></label><label>Background<select id="figureBackground"><option value="white">White</option><option value="transparent">Transparent</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="figure-title-setting">Title override<input id="figureTitle" maxlength="100" placeholder="Recorded title"></label><label class="check"><input type="checkbox" id="figureLabels" checked> Labels</label><label class="check"><input type="checkbox" id="figureLegend" checked> Legend</label><label class="check"><input type="checkbox" id="figureTitleVisible" checked> Figure title</label><label class="check"><input type="checkbox" id="figureProvenance" checked> Source detail (preview; downloads retain source)</label></div><div class="figure-exports"><button id="figureSvgExport" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> SVG</button><button id="figurePngExport" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> PNG (2×)</button></div><p class="figure-note">Export includes the complete figure at the selected dimensions (PNG 2×), not the zoomed viewport. Recorded/demo identification is always visible. Presentation only; no scientific validation.</p></details></div>
-</div></div><div id="calibrationPane" class="panelbody hidden"><div class="scr-subtabs" role="tablist" aria-label="Calibration modes" style="margin-bottom:8px"><button type="button" class="cal-subtab scr-subtab is-active" data-cal-tab="redock" role="tab" aria-selected="true">Re-Docking Auto-Calibrate</button><button type="button" class="cal-subtab scr-subtab" data-cal-tab="enrichment" role="tab" aria-selected="false">Enrichment &amp; Correlation (ROC / EF1%)</button></div><div id="calRedockWrap"><div class="cal-pane-head"><div><strong>Protocol Validation & Smart Auto-Calibrate</strong><div class="vsw-sub">Validate docking parameters against a co-crystallized reference ligand before screening.</div></div></div><div id="redockBenchCard" style="padding:10px 12px;border-radius:8px;border:1px solid var(--border,rgba(0,0,0,.12));margin-bottom:8px;display:flex;flex-direction:column;gap:8px"><div class="rankmeta" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="margin-right:2px">Re-Docking Bench</strong><span id="redockGateBadge" class="tag" style="font-size:11px">Unvalidated</span><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px">Cutoff <select id="redockCutoffSelect" aria-label="RMSD acceptance cutoff" style="padding:3px 6px;font-size:12px"><option value="2.0" selected>≤ 2.0 Å (Strict)</option><option value="2.5">≤ 2.5 Å (Accepted)</option></select></label><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="Strip crystal coordinates to canonical SMILES and embed a fresh RDKit ETKDGv3 + MMFF94 conformer"><input type="checkbox" id="redockUnbiasedCheck" checked> Unbiased 3D (ETKDGv3)</label><button type="button" id="redockBenchRunBtn" title="Evaluate currently loaded docked poses against the reference crystal ligand">Evaluate Loaded Poses</button><button type="button" id="redockCalManualBtn" title="Run a single controlled re-docking calibration rung with current parameters">Single-Rung Calibrate</button><button type="button" id="redockCalAutoBtn" class="primary" title="Run bounded 4-rung diagnosis-driven Auto-Calibration (Baseline -> Re-Rank / Deep Search -> CNN Refinement -> Expanded Pocket)">Auto-Calibrate (4-Rung)</button><button type="button" id="redockBenchCsvBtn">Export Bench CSV</button></div><div id="redockBenchSummary" class="muted" style="font-size:12px"></div><div id="redockCalWrap" hidden style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border,rgba(0,0,0,.1));padding-top:8px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><span id="redockCalStatus" style="font-size:12px;font-weight:600"></span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="redockLockApplyBtn" class="primary" hidden>Lock & Apply Validated Protocol</button><button type="button" id="redockOverrideBtn" hidden>Manual Override (Proceed Anyway)</button><button type="button" id="redockCalCsvBtn" hidden>Export Audit CSV</button><button type="button" id="redockCalJsonBtn" hidden>Export Audit JSON</button><button type="button" id="redockCalPmlBtn" hidden title="Download a 300 DPI publication PyMOL overlay script (.pml)">Export PyMOL (.pml)</button></div></div><div id="redockCalNotes" class="muted" style="font-size:11px" hidden></div><div class="tablewrap" style="max-height:220px"><table id="redockCalTable" style="font-size:12px"><thead><tr><th>Rung</th><th>Protocol</th><th>Top-1 RMSD</th><th>Best-of-N</th><th>Clashes</th><th>Chirality</th><th>Strain / Buried</th><th>PLIF Recov.</th><th>Diagnosis</th><th>Verdict</th></tr></thead><tbody id="redockCalTbody"></tbody></table></div><div id="redockCalDiags" hidden style="font-size:12px;padding:8px 10px;border-radius:6px;background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3)"></div></div></div></div><div id="calEnrichmentWrap" hidden style="display:flex;flex-direction:column;gap:10px"><div class="vsw-card"><div class="vsw-head"><div><h3 class="vsw-title">Active/Decoy Enrichment &amp; Affinity Correlation</h3><div class="vsw-sub">Upload a 2-column CSV (<code>ligand,label</code> with 1=active/0=decoy, or <code>ligand,exp_affinity</code>) to evaluate loaded Results scores via ROC-AUC, PR-AUC, EF1/5/10%, BEDROC, and Spearman/Pearson.</div></div></div><div class="vsw-row" style="margin-bottom:8px"><label class="filepick" style="margin:0;padding:6px 10px;font-size:12px">Upload Labels CSV<input type="file" id="enrCsvInput" accept=".csv,text/csv"></label><button type="button" id="enrSampleCsvBtn" title="Download a 2-column template CSV (ligand,label)">Sample CSV</button><select id="enrMetricSelect" aria-label="Score metric"><option value="CNNscore">CNNscore (higher is better)</option><option value="CNNaffinity">CNNaffinity (higher is better)</option><option value="Affinity (kcal/mol)">Affinity kcal/mol (lower is better)</option><option value="LE (kcal/mol/HA)">LE kcal/mol/HA (higher is better)</option></select><button type="button" id="enrRunBtn" class="primary">Compute Enrichment</button><button type="button" id="enrExportSvgBtn" hidden>Export SVG</button></div><div id="enrStatus" class="muted" style="font-size:12px">Upload a CSV matching ligand names in your Results table, then click Compute Enrichment.</div><div id="enrMetricsGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div><div id="enrPlotWrap" style="margin-top:8px"></div></div></div></div><div id="resultsPane" class="panelbody hidden"><div class="toolbar"><input id="resultSearch" type="search" placeholder="Search results…"><button id="columnsBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></svg> Columns</button><button id="csvBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button type="button" id="descriptorsBtn" hidden title="Compute RDKit physicochemical descriptors (MW, cLogP, TPSA, QED, Ro5), Ligand Efficiency, and PAINS alerts">Descriptors</button><button type="button" id="refRmsdBtn" hidden title="Compute symmetry-corrected in-place Ref RMSD (Å) for all docked poses against the loaded reference ligand">Ref RMSD</button><button type="button" id="triageToggleBtn" aria-expanded="false" title="Filter docked poses by score, PAINS, Ro5, or top pose per compound, and export filtered hits">Filters</button><button type="button" id="plotToggleBtn" hidden aria-expanded="false" title="Show or hide publication plots (Score Landscape, Consensus Funnel, Engine Parity)">Plot</button><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import CSV<input id="csvImport" type="file" accept=".csv,text/csv"></label></div><div class="rankmeta"><label for="rankMetric">Highlight top pose by</label><select id="rankMetric"><option value="CNNscore">CNNscore ↑</option><option value="CNNaffinity">CNNaffinity ↑</option><option value="Energy">Empirical affinity ↓</option><option value="Consensus">Consensus rank ↓</option></select><span class="ranklegend">Green = top · Grey = unscored</span><span class="engine-info-wrap"><button type="button" id="resultNoticeBtn" class="engine-info-btn" aria-label="Results table notes" aria-expanded="false" aria-controls="resultNotice">!</button><div class="engine-info-pop result-notice-pop" role="tooltip"><div id="resultNotice" class="notice">Import a results CSV or load the clearly labeled UI demo. For linked viewer highlights, include File and Record (1-based record number) columns.</div></div></span></div><div id="cols" class="cols hidden"></div><div id="consensusRecommendCard" class="consensus-card is-compact" hidden role="region" aria-label="Recommended Top Pose"></div><div id="resultsTriageBar" class="results-triage-bar" hidden><div class="triage-fields"><label class="triage-field"><span>CNNscore ≥</span><input type="number" id="triageMinCnnScore" step="0.05" placeholder="any"></label><label class="triage-field"><span>CNNaffinity ≥</span><input type="number" id="triageMinCnnAff" step="0.1" placeholder="any"></label><label class="triage-field"><span>Energy ≤</span><input type="number" id="triageMaxEnergy" step="0.5" placeholder="any"></label><label class="triage-field"><span>Ro5 ≤</span><input type="number" id="triageMaxRo5" min="0" max="4" step="1" placeholder="any"></label><label class="triage-field"><span>PAINS</span><select id="triagePains"><option value="all">All</option><option value="clean">Clean only</option></select></label><label class="triage-field" id="triageEngineWrap" hidden><span>Engine</span><select id="triageEngine"><option value="all">All</option><option value="gnina">GNINA</option><option value="vina">Vina</option></select></label><label class="triage-check"><input type="checkbox" id="triageTopOnly"><span>Top pose / compound</span></label></div><div class="triage-actions"><span id="triageCount" class="triage-count"></span><button type="button" id="triageResetBtn">Reset</button><button type="button" id="exportFilteredCsvBtn" title="Export currently filtered rows as CSV">Filtered CSV</button><button type="button" id="exportFilteredSdfBtn" title="Export currently filtered docked poses as a multi-record SDF">Filtered SDF</button></div></div><div id="rmsdSummaryStrip" class="rankmeta" hidden style="gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03));margin-bottom:6px"></div><div id="resultsScatterWrap" class="results-scatter-wrap" hidden></div><div class="tablewrap"><table id="resultsTable"></table></div></div><div id="configPane" class="panelbody hidden"><div class="toolbar"><input id="configSearch" type="search" placeholder="Search configuration…"><button id="configCsv"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button id="configJson"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> JSON</button><button type="button" id="copyMethodsBtn" title="Copy manuscript-ready Methods & Reproducibility paragraph">Copy Methods</button><button type="button" id="exportProvenanceBtn" title="Download machine-readable FAIR provenance manifest (provenance.json)">Provenance JSON</button></div><div class="notice">Recorded settings only; not a validated or executed run configuration.</div><div class="tablewrap"><table id="configTable"></table></div></div><div id="filesPane" class="panelbody hidden"><div class="toolbar"><input id="fileSearch" type="search" placeholder="Search files…"><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import logs<input id="extraFiles" type="file" accept=".txt,.log,.csv,.json" multiple></label><button id="exportBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Export project</button></div><div class="notice">Download individual files or export the entire project as a JSON backup (including uploaded text files).</div><div class="tablewrap"><table id="filesTable"></table></div></div><div id="screeningPane" class="panelbody hidden"><div class="vsw-wrap"><div class="scr-subtabs" role="tablist" aria-label="Screening modes"><button type="button" class="scr-subtab is-active" data-scr-tab="vsw" role="tab" aria-selected="true">VSW Funnel & Batch Queue</button><button type="button" class="scr-subtab" data-scr-tab="matrix" role="tab" aria-selected="false">Selectivity Matrix (M × N)</button><span class="viz-spacer"></span><button type="button" id="screeningGatePill" class="scr-gate-pill is-unvalidated" title="Open Calibration tab">Target: Unvalidated · Calibrate</button></div><div class="vsw-card" id="matrixPanel" hidden style="margin-bottom:14px"><div class="vsw-head"><div><h3 class="vsw-title">Multi-Protein × Multi-Ligand Matrix Docking</h3><div class="vsw-sub">Cross-target docking queue with selectivity heatmap, live progress monitor, and CSV export.</div></div><div class="vsw-row"><input type="text" id="matrixNameInput" value="Selectivity Matrix" maxlength="120" aria-label="Matrix name"><button type="button" id="matrixRunBtn" class="primary">Run Matrix</button><button type="button" id="matrixRefreshBtn">Refresh</button><button type="button" id="matrixExportCsvBtn">Export CSV</button></div></div><div id="matrixSelectors" class="vsw-row" style="gap:12px;flex-wrap:wrap;margin-bottom:8px"><div id="matrixRecList" style="min-width:220px"></div><div id="matrixLigList" style="min-width:220px"></div></div><div id="matrixStatusBar" class="rankmeta" style="margin-bottom:8px"></div><div id="matrixHeatmapWrap" class="tablewrap"></div></div><div class="vsw-card" id="vswConfigCard"><div class="vsw-head"><div><h3 class="vsw-title">Virtual Screening &amp; Multi-Ligand Queue</h3><div class="vsw-sub">Strictly sequential execution (1 ligand at a time) using the receptor, pocket/box, and ligand library from the Input panel.</div></div><div class="vsw-row"><input type="text" id="vswCampaignName" value="VSW Campaign" maxlength="120" aria-label="Campaign name"><select id="vswModeSelect" aria-label="Screening workflow mode"><option value="vsw_funnel">Glide-Style 3-Tier Funnel (HTVS &#8594; SP &#8594; XP)</option><option value="batch">Multi-Ligand Batch Queue (1-Tier)</option></select><button type="button" id="vswSetupToggleBtn" aria-expanded="true" title="Collapse or expand VSW setup parameters">Hide Setup</button><button type="button" id="vswLaunchBtn" class="primary">Launch Campaign</button></div></div><div id="vswPrefilterCard"><label class="vsw-row" style="font-size:12px;font-weight:600;color:#334155"><input type="checkbox" id="vswPrefilterEnabled" checked> Stage 0 RDKit Triage (Lipinski Ro5, TPSA &amp; PAINS pre-filter)</label><div id="vswPrefilterInputs" class="vsw-pf-grid"><label class="vsw-pf-field">Max MW (Da)<input type="number" id="vswMaxMw" value="500" min="100" max="2000" step="10"></label><label class="vsw-pf-field">Max cLogP<input type="number" id="vswMaxClogp" value="5.0" min="-2" max="15" step="0.5"></label><label class="vsw-pf-field">Max TPSA (&#197;&#178;)<input type="number" id="vswMaxTpsa" value="140" min="20" max="500" step="5"></label><label class="vsw-pf-field">Max Ro5 Violations<input type="number" id="vswMaxRo5" value="1" min="0" max="4" step="1"></label><label class="vsw-pf-field" style="justify-content:center"><span style="display:flex;align-items:center;gap:6px;margin-top:14px"><input type="checkbox" id="vswExcludePains" checked> Exclude PAINS</span></label></div></div><div id="vswTiersGrid" class="vsw-tiers"><div class="vsw-tier-box" data-vsw-tier="1"><div class="vsw-tier-top"><span>Tier 1 &#183; Fast Screen (HTVS)</span><input type="checkbox" id="vswT1Enabled" checked aria-label="Enable Tier 1"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT1Engine"><option value="vina">AutoDock Vina</option><option value="gnina">GNINA</option></select></label><label>Exhaustiveness<input type="number" id="vswT1Exh" value="4" min="1" max="64"></label><label>Modes<input type="number" id="vswT1Modes" value="3" min="1" max="20"></label><label>Keep Top %<input type="number" id="vswT1KeepPct" value="50" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="2"><div class="vsw-tier-top"><span>Tier 2 &#183; Standard Dock (SP)</span><input type="checkbox" id="vswT2Enabled" checked aria-label="Enable Tier 2"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT2Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT2Exh" value="8" min="1" max="64"></label><label>CNN Scoring<select id="vswT2Cnn"><option value="rescore">rescore</option><option value="refinement">refinement</option><option value="none">none</option></select></label><label>Keep Top %<input type="number" id="vswT2KeepPct" value="25" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="3"><div class="vsw-tier-top"><span>Tier 3 &#183; Precision (XP)</span><input type="checkbox" id="vswT3Enabled" checked aria-label="Enable Tier 3"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT3Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT3Exh" value="16" min="1" max="64"></label><label>CNN Scoring<select id="vswT3Cnn"><option value="refinement">refinement</option><option value="rescore">rescore</option><option value="none">none</option></select></label><label>Keep Top N<input type="number" id="vswT3TopN" value="10" min="1" max="500"></label></div></div></div></div><div id="vswMonitorCard" class="vsw-card"><div class="vsw-head"><div class="vsw-row"><h3 class="vsw-title">Campaign Monitor</h3><select id="vswCampaignSelect" aria-label="Select screening campaign"><option value="">No campaigns yet</option></select><span id="vswStatusBadge" class="vsw-badge">idle</span></div><div class="vsw-row"><button type="button" id="vswRefreshBtn">Refresh</button><button type="button" id="vswPauseBtn" disabled>Pause</button><button type="button" id="vswResumeBtn" disabled>Resume</button><button type="button" id="vswCancelBtn" disabled>Cancel</button><button type="button" id="vswExportBtn" disabled>Export Hits (.sdf)</button></div></div><div id="vswFunnelBars" class="vsw-funnel"><div class="vsw-sub">Launch a multi-ligand batch or 3-tier VSW campaign to track funnel progression and ranked hits here.</div></div><div class="vsw-table-wrap"><table id="vswHitsTable" class="vsw-table"><thead><tr><th>#</th><th>Ligand</th><th>Triage</th><th>Stage</th><th>Status</th><th>Tier 1</th><th>Tier 2</th><th>Tier 3</th><th>CNN</th><th>MW / cLogP</th></tr></thead><tbody id="vswHitsBody"><tr><td colspan="10" class="muted">No screening campaign selected.</td></tr></tbody></table></div></div></div></div></section></div></main></div><div class="status hidden" role="status" id="toast"></div><dialog id="modal" class="dialog" aria-labelledby="modalTitle"><header class="studio-dialog-head"><h2 id="modalTitle"></h2><button id="closeModal" type="button" aria-label="Close dialog" title="Close dialog"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="modalBody"></div></dialog><aside id="engineMonitorDock" hidden aria-label="GNINA Live Monitoring"></aside><dialog id="strucoraPdbDialog" aria-labelledby="strucoraPdbDialogTitle"><header class="studio-dialog-head"><h2 id="strucoraPdbDialogTitle">Strucora · Get PDB & Structural Validation</h2><div class="review-preview-heading-actions"><button type="button" id="strucoraPdbMax" class="review-preview-icon" aria-label="Maximize Strucora window" title="Maximize / Restore"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button type="button" id="strucoraPdbClose" class="review-preview-icon" aria-label="Close Strucora window" title="Close"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></header><iframe id="strucoraPdbFrame" title="Strucora Get PDB workspace"></iframe></dialog><dialog id="reviewStructureDialog" aria-labelledby="reviewStructureTitle"><header class="studio-dialog-head"><h2 id="reviewStructureTitle"></h2><div class="review-preview-heading-actions"><button type="button" id="reviewStructureMax" class="review-preview-icon" aria-label="Maximize preview" title="Maximize preview"></button><button type="button" id="reviewStructureClose" class="review-preview-icon" aria-label="Close preview" title="Close preview"></button></div></header><div id="reviewStructureBody"></div></dialog>
+</div></div><div id="calibrationPane" class="panelbody hidden"><div class="scr-subtabs" role="tablist" aria-label="Calibration modes" style="margin-bottom:8px"><button type="button" class="cal-subtab scr-subtab is-active" data-cal-tab="redock" role="tab" aria-selected="true">Re-Docking Auto-Calibrate</button><button type="button" class="cal-subtab scr-subtab" data-cal-tab="enrichment" role="tab" aria-selected="false">Enrichment &amp; Correlation (ROC / EF1%)</button></div><div id="calRedockWrap"><div class="cal-pane-head"><div><strong>Protocol Validation & Smart Auto-Calibrate</strong><div class="vsw-sub">Validate docking parameters against a co-crystallized reference ligand before screening.</div></div></div><div id="redockBenchCard" style="padding:10px 12px;border-radius:8px;border:1px solid var(--border,rgba(0,0,0,.12));margin-bottom:8px;display:flex;flex-direction:column;gap:8px"><div class="rankmeta" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="margin-right:2px">Re-Docking Bench</strong><span id="redockGateBadge" class="tag" style="font-size:11px">Unvalidated</span><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px">Cutoff <select id="redockCutoffSelect" aria-label="RMSD acceptance cutoff" style="padding:3px 6px;font-size:12px"><option value="2.0" selected>≤ 2.0 Å (Strict)</option><option value="2.5">≤ 2.5 Å (Accepted)</option></select></label><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="Strip crystal coordinates to canonical SMILES and embed a fresh RDKit ETKDGv3 + MMFF94 conformer"><input type="checkbox" id="redockUnbiasedCheck" checked> Unbiased 3D (ETKDGv3)</label><button type="button" id="redockBenchRunBtn" title="Evaluate currently loaded docked poses against the reference crystal ligand">Evaluate Loaded Poses</button><button type="button" id="redockCalManualBtn" title="Run a single controlled re-docking calibration rung with current parameters">Single-Rung Calibrate</button><button type="button" id="redockCalAutoBtn" class="primary" title="Run bounded 4-rung diagnosis-driven Auto-Calibration (Baseline -> Re-Rank / Deep Search -> CNN Refinement -> Expanded Pocket)">Auto-Calibrate (4-Rung)</button><button type="button" id="redockBenchCsvBtn">Export Bench CSV</button></div><div id="redockBenchSummary" class="muted" style="font-size:12px"></div><div id="redockCalWrap" hidden style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border,rgba(0,0,0,.1));padding-top:8px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><span id="redockCalStatus" style="font-size:12px;font-weight:600"></span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="redockLockApplyBtn" class="primary" hidden>Lock & Apply Validated Protocol</button><button type="button" id="redockOverrideBtn" hidden>Manual Override (Proceed Anyway)</button><button type="button" id="redockCalCsvBtn" hidden>Export Audit CSV</button><button type="button" id="redockCalJsonBtn" hidden>Export Audit JSON</button><button type="button" id="redockCalPmlBtn" hidden title="Download a 300 DPI publication PyMOL overlay script (.pml)">Export PyMOL (.pml)</button></div></div><div id="redockCalNotes" class="muted" style="font-size:11px" hidden></div><div class="tablewrap" style="max-height:220px"><table id="redockCalTable" style="font-size:12px"><thead><tr><th>Rung</th><th>Protocol</th><th>Top-1 RMSD</th><th>Best-of-N</th><th>Clashes</th><th>Chirality</th><th>Strain / Buried</th><th>PLIF Recov.</th><th>Diagnosis</th><th>Verdict</th></tr></thead><tbody id="redockCalTbody"></tbody></table></div><div id="redockCalDiags" hidden style="font-size:12px;padding:8px 10px;border-radius:6px;background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3)"></div></div></div></div><div id="calEnrichmentWrap" hidden style="display:flex;flex-direction:column;gap:10px"><div class="vsw-card"><div class="vsw-head"><div><h3 class="vsw-title">Active/Decoy Enrichment &amp; Affinity Correlation</h3><div class="vsw-sub">Upload a 2-column CSV (<code>ligand,label</code> with 1=active/0=decoy, or <code>ligand,exp_affinity</code>) to evaluate loaded Results scores via ROC-AUC, PR-AUC, EF1/5/10%, BEDROC, and Spearman/Pearson.</div></div></div><div class="vsw-row" style="margin-bottom:8px"><label class="filepick" style="margin:0;padding:6px 10px;font-size:12px">Upload Labels CSV<input type="file" id="enrCsvInput" accept=".csv,text/csv"></label><button type="button" id="enrSampleCsvBtn" title="Download a 2-column template CSV (ligand,label)">Sample CSV</button><select id="enrMetricSelect" aria-label="Score metric"><option value="CNNscore">CNNscore (higher is better)</option><option value="CNNaffinity">CNNaffinity (higher is better)</option><option value="CNN_VS">CNN_VS (CNNscore × CNNaffinity, higher is better)</option><option value="Affinity (kcal/mol)">Affinity kcal/mol (lower is better)</option><option value="LE (kcal/mol/HA)">LE kcal/mol/HA (higher is better)</option></select><button type="button" id="enrRunBtn" class="primary">Compute Enrichment</button><button type="button" id="enrExportSvgBtn" hidden>Export SVG</button></div><div id="enrStatus" class="muted" style="font-size:12px">Upload a CSV matching ligand names in your Results table, then click Compute Enrichment.</div><div id="enrMetricsGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div><div id="enrPlotWrap" style="margin-top:8px"></div></div></div></div><div id="resultsPane" class="panelbody hidden"><div class="toolbar"><input id="resultSearch" type="search" placeholder="Search results…"><button id="columnsBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></svg> Columns</button><button id="csvBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button type="button" id="descriptorsBtn" hidden title="Compute RDKit physicochemical descriptors (MW, cLogP, TPSA, QED, Ro5), Ligand Efficiency, and PAINS alerts">Descriptors</button><button type="button" id="refRmsdBtn" hidden title="Compute symmetry-corrected in-place Ref RMSD (Å) for all docked poses against the loaded reference ligand">Ref RMSD</button><button type="button" id="triageToggleBtn" aria-expanded="false" title="Filter docked poses by score, PAINS, Ro5, or top pose per compound, and export filtered hits">Filters</button><button type="button" id="plotToggleBtn" hidden aria-expanded="false" title="Show or hide publication plots (Score Landscape, Consensus Funnel, Engine Parity)">Plot</button><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import CSV<input id="csvImport" type="file" accept=".csv,text/csv"></label></div><div class="rankmeta"><label for="rankMetric">Highlight top pose by</label><select id="rankMetric"><option value="CNNscore">CNNscore ↑</option><option value="CNN_VS">CNN_VS ↑</option><option value="CNNaffinity">CNNaffinity ↑</option><option value="Energy">Empirical affinity ↓</option><option value="Consensus">Consensus rank ↓</option></select><span id="resultsViewSeg" class="res-view-seg" role="group" aria-label="Results table grouping" hidden><button type="button" id="resViewCompoundsBtn" class="is-active">Compounds</button><button type="button" id="resViewAllPosesBtn">All Poses</button></span><span class="ranklegend">Green = top · Grey = unscored</span><span class="engine-info-wrap"><button type="button" id="resultNoticeBtn" class="engine-info-btn" aria-label="Results table notes" aria-expanded="false" aria-controls="resultNotice">!</button><div class="engine-info-pop result-notice-pop" role="tooltip"><div id="resultNotice" class="notice">Import a results CSV or load the clearly labeled UI demo. For linked viewer highlights, include File and Record (1-based record number) columns.</div></div></span></div><div id="cols" class="cols hidden"></div><div id="consensusRecommendCard" class="consensus-card is-compact" hidden role="region" aria-label="Recommended Top Pose"></div><div id="resultsTriageBar" class="results-triage-bar" hidden><div class="triage-fields"><label class="triage-field"><span>CNNscore ≥</span><input type="number" id="triageMinCnnScore" step="0.05" placeholder="any"></label><label class="triage-field"><span>CNNaffinity ≥</span><input type="number" id="triageMinCnnAff" step="0.1" placeholder="any"></label><label class="triage-field"><span>Energy ≤</span><input type="number" id="triageMaxEnergy" step="0.5" placeholder="any"></label><label class="triage-field"><span>Ro5 ≤</span><input type="number" id="triageMaxRo5" min="0" max="4" step="1" placeholder="any"></label><label class="triage-field"><span>PAINS</span><select id="triagePains"><option value="all">All</option><option value="clean">Clean only</option></select></label><label class="triage-field" id="triageEngineWrap" hidden><span>Engine</span><select id="triageEngine"><option value="all">All</option><option value="gnina">GNINA</option><option value="vina">Vina</option></select></label><label class="triage-check"><input type="checkbox" id="triageTopOnly"><span>Top pose / compound</span></label></div><div class="triage-actions"><span id="triageCount" class="triage-count"></span><button type="button" id="triageResetBtn">Reset</button><button type="button" id="exportFilteredCsvBtn" title="Export currently filtered rows as CSV">Filtered CSV</button><button type="button" id="exportFilteredSdfBtn" title="Export currently filtered docked poses as a multi-record SDF">Filtered SDF</button></div></div><div id="rmsdSummaryStrip" class="rankmeta" hidden style="gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03));margin-bottom:6px"></div><div id="resultsScatterWrap" class="results-scatter-wrap" hidden></div><div class="tablewrap"><table id="resultsTable"></table></div></div><div id="configPane" class="panelbody hidden"><div class="toolbar"><input id="configSearch" type="search" placeholder="Search configuration…"><button id="configCsv"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> CSV</button><button id="configJson"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> JSON</button><button type="button" id="copyMethodsBtn" title="Copy manuscript-ready Methods & Reproducibility paragraph">Copy Methods</button><button type="button" id="exportProvenanceBtn" title="Download machine-readable FAIR provenance manifest (provenance.json)">Provenance JSON</button></div><div class="notice">Recorded settings only; not a validated or executed run configuration.</div><div class="tablewrap"><table id="configTable"></table></div></div><div id="filesPane" class="panelbody hidden"><div class="toolbar"><input id="fileSearch" type="search" placeholder="Search files…"><label class="filepick" style="margin:0;white-space:nowrap;padding:8px"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import logs<input id="extraFiles" type="file" accept=".txt,.log,.csv,.json" multiple></label><button id="exportBtn"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Export project</button></div><div class="notice">Download individual files or export the entire project as a JSON backup (including uploaded text files).</div><div class="tablewrap"><table id="filesTable"></table></div></div><div id="screeningPane" class="panelbody hidden"><div class="vsw-wrap"><div class="scr-subtabs" role="tablist" aria-label="Screening modes"><button type="button" class="scr-subtab is-active" data-scr-tab="vsw" role="tab" aria-selected="true">VSW Funnel & Batch Queue</button><button type="button" class="scr-subtab" data-scr-tab="matrix" role="tab" aria-selected="false">Selectivity Matrix (M × N)</button><span class="viz-spacer"></span><button type="button" id="screeningGatePill" class="scr-gate-pill is-unvalidated" title="Open Calibration tab">Target: Unvalidated · Calibrate</button></div><div class="vsw-card" id="matrixPanel" hidden style="margin-bottom:14px"><div class="vsw-head"><div><h3 class="vsw-title">Multi-Protein × Multi-Ligand Matrix Docking</h3><div class="vsw-sub">Cross-target docking queue with selectivity heatmap, live progress monitor, and CSV export.</div></div><div class="vsw-row"><input type="text" id="matrixNameInput" value="Selectivity Matrix" maxlength="120" aria-label="Matrix name"><button type="button" id="matrixRunBtn" class="primary">Run Matrix</button><button type="button" id="matrixRefreshBtn">Refresh</button><button type="button" id="matrixExportCsvBtn">Export CSV</button></div></div><div id="matrixSelectors" class="vsw-row" style="gap:12px;flex-wrap:wrap;margin-bottom:8px"><div id="matrixRecList" style="min-width:220px"></div><div id="matrixLigList" style="min-width:220px"></div></div><div id="matrixStatusBar" class="rankmeta" style="margin-bottom:8px"></div><div id="matrixHeatmapWrap" class="tablewrap"></div></div><div class="vsw-card" id="vswConfigCard"><div class="vsw-head"><div><h3 class="vsw-title">Virtual Screening &amp; Multi-Ligand Queue</h3><div class="vsw-sub">Strictly sequential execution (1 ligand at a time) using the receptor, pocket/box, and ligand library from the Input panel.</div></div><div class="vsw-row"><input type="text" id="vswCampaignName" value="VSW Campaign" maxlength="120" aria-label="Campaign name"><select id="vswModeSelect" aria-label="Screening workflow mode"><option value="vsw_funnel">Glide-Style 3-Tier Funnel (HTVS &#8594; SP &#8594; XP)</option><option value="batch">Multi-Ligand Batch Queue (1-Tier)</option></select><button type="button" id="vswSetupToggleBtn" aria-expanded="true" title="Collapse or expand VSW setup parameters">Hide Setup</button><button type="button" id="vswLaunchBtn" class="primary">Launch Campaign</button></div></div><div id="vswPrefilterCard"><label class="vsw-row" style="font-size:12px;font-weight:600;color:#334155"><input type="checkbox" id="vswPrefilterEnabled" checked> Stage 0 RDKit Triage (Lipinski Ro5, TPSA &amp; PAINS pre-filter)</label><div id="vswPrefilterInputs" class="vsw-pf-grid"><label class="vsw-pf-field">Max MW (Da)<input type="number" id="vswMaxMw" value="500" min="100" max="2000" step="10"></label><label class="vsw-pf-field">Max cLogP<input type="number" id="vswMaxClogp" value="5.0" min="-2" max="15" step="0.5"></label><label class="vsw-pf-field">Max TPSA (&#197;&#178;)<input type="number" id="vswMaxTpsa" value="140" min="20" max="500" step="5"></label><label class="vsw-pf-field">Max Ro5 Violations<input type="number" id="vswMaxRo5" value="1" min="0" max="4" step="1"></label><label class="vsw-pf-field" style="justify-content:center"><span style="display:flex;align-items:center;gap:6px;margin-top:14px"><input type="checkbox" id="vswExcludePains" checked> Exclude PAINS</span></label></div></div><div id="vswTiersGrid" class="vsw-tiers"><div class="vsw-tier-box" data-vsw-tier="1"><div class="vsw-tier-top"><span>Tier 1 &#183; Fast Screen (HTVS)</span><input type="checkbox" id="vswT1Enabled" checked aria-label="Enable Tier 1"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT1Engine"><option value="vina">AutoDock Vina</option><option value="gnina">GNINA</option></select></label><label>Exhaustiveness<input type="number" id="vswT1Exh" value="4" min="1" max="64"></label><label>Modes<input type="number" id="vswT1Modes" value="3" min="1" max="20"></label><label>Keep Top %<input type="number" id="vswT1KeepPct" value="50" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="2"><div class="vsw-tier-top"><span>Tier 2 &#183; Standard Dock (SP)</span><input type="checkbox" id="vswT2Enabled" checked aria-label="Enable Tier 2"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT2Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT2Exh" value="8" min="1" max="64"></label><label>CNN Scoring<select id="vswT2Cnn"><option value="rescore">rescore</option><option value="refinement">refinement</option><option value="none">none</option></select></label><label>Keep Top %<input type="number" id="vswT2KeepPct" value="25" min="1" max="100"></label></div></div><div class="vsw-tier-box" data-vsw-tier="3"><div class="vsw-tier-top"><span>Tier 3 &#183; Precision (XP)</span><input type="checkbox" id="vswT3Enabled" checked aria-label="Enable Tier 3"></div><div class="vsw-tier-grid"><label>Engine<select id="vswT3Engine"><option value="gnina">GNINA</option><option value="vina">AutoDock Vina</option></select></label><label>Exhaustiveness<input type="number" id="vswT3Exh" value="16" min="1" max="64"></label><label>CNN Scoring<select id="vswT3Cnn"><option value="refinement">refinement</option><option value="rescore">rescore</option><option value="none">none</option></select></label><label>Keep Top N<input type="number" id="vswT3TopN" value="10" min="1" max="500"></label></div></div></div></div><div id="vswMonitorCard" class="vsw-card"><div class="vsw-head"><div class="vsw-row"><h3 class="vsw-title">Campaign Monitor</h3><select id="vswCampaignSelect" aria-label="Select screening campaign"><option value="">No campaigns yet</option></select><span id="vswStatusBadge" class="vsw-badge">idle</span></div><div class="vsw-row"><button type="button" id="vswRefreshBtn">Refresh</button><button type="button" id="vswPauseBtn" disabled>Pause</button><button type="button" id="vswResumeBtn" disabled>Resume</button><button type="button" id="vswCancelBtn" disabled>Cancel</button><button type="button" id="vswExportBtn" disabled>Export Hits (.sdf)</button></div></div><div id="vswFunnelBars" class="vsw-funnel"><div class="vsw-sub">Launch a multi-ligand batch or 3-tier VSW campaign to track funnel progression and ranked hits here.</div></div><div class="vsw-table-wrap"><table id="vswHitsTable" class="vsw-table"><thead><tr><th>#</th><th>Ligand</th><th>Triage</th><th>Stage</th><th>Status</th><th>Tier 1</th><th>Tier 2</th><th>Tier 3</th><th>CNN</th><th>MW / cLogP</th></tr></thead><tbody id="vswHitsBody"><tr><td colspan="10" class="muted">No screening campaign selected.</td></tr></tbody></table></div></div></div></div></section></div></main></div><div class="status hidden" role="status" id="toast"></div><dialog id="modal" class="dialog" aria-labelledby="modalTitle"><header class="studio-dialog-head"><h2 id="modalTitle"></h2><button id="closeModal" type="button" aria-label="Close dialog" title="Close dialog"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="modalBody"></div></dialog><aside id="engineMonitorDock" hidden aria-label="GNINA Live Monitoring"></aside><dialog id="strucoraPdbDialog" aria-labelledby="strucoraPdbDialogTitle"><header class="studio-dialog-head"><h2 id="strucoraPdbDialogTitle">Strucora · Get PDB & Structural Validation</h2><div class="review-preview-heading-actions"><button type="button" id="strucoraPdbMax" class="review-preview-icon" aria-label="Maximize Strucora window" title="Maximize / Restore"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button type="button" id="strucoraPdbClose" class="review-preview-icon" aria-label="Close Strucora window" title="Close"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></header><iframe id="strucoraPdbFrame" title="Strucora Get PDB workspace"></iframe></dialog><dialog id="reviewStructureDialog" aria-labelledby="reviewStructureTitle"><header class="studio-dialog-head"><h2 id="reviewStructureTitle"></h2><div class="review-preview-heading-actions"><button type="button" id="reviewStructureMax" class="review-preview-icon" aria-label="Maximize preview" title="Maximize preview"></button><button type="button" id="reviewStructureClose" class="review-preview-icon" aria-label="Close preview" title="Close preview"></button></div></header><div id="reviewStructureBody"></div></dialog>
 <aside id="copilotDrawer" class="copilot-drawer" hidden aria-label="Scientific AI Copilot"><div class="copilot-head"><strong>Scientific AI Copilot</strong><div class="copilot-head-acts"><button type="button" id="copilotExpandBtn" aria-pressed="false" title="Expand Copilot width">↔</button><button type="button" id="copilotSettingsBtn" title="Configure LLM provider and API key">Settings</button><button type="button" id="copilotClearBtn" title="Clear conversation">Clear</button><button type="button" id="copilotCloseBtn" aria-label="Close AI Copilot">×</button></div></div><div id="copilotSettingsPane" class="copilot-settings" hidden><label>Provider<select id="copilotProvider"><option value="ollama">Local Ollama (Private · No API Key)</option><option value="openai_compat">OpenAI-Compatible (OpenAI / Groq / LM Studio)</option><option value="gemini">Google Gemini (API Key)</option></select></label><label>Model<input type="text" id="copilotModel" list="copilotModelList" placeholder="Auto-detected or type model name"><datalist id="copilotModelList"></datalist></label><label>Base URL (optional)<input type="text" id="copilotBaseUrl" placeholder="http://127.0.0.1:11434"></label><label>API Key (browser-only, never saved to project)<input type="password" id="copilotApiKey" autocomplete="off" placeholder="Not needed for local Ollama"></label><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><button type="button" id="copilotProbeOllama">Auto-Detect Models</button><span id="copilotStatusHint" style="font-size:11px;color:#64748b">Grounded in active results</span></div></div><div id="copilotGroundingBar" class="copilot-grounding-bar"></div><div class="copilot-chips"><button type="button" class="copilot-chip" data-copilot-prompt="Interpret the Recommended Top Pose, its Confidence Tier, and whether the binding mode is well supported.">Interpret Top Pose</button><button type="button" class="copilot-chip" data-copilot-prompt="Compare GNINA and AutoDock Vina agreement on this target using the loaded scores and cross-engine RMSD.">GNINA vs. Vina</button><button type="button" class="copilot-chip" data-copilot-prompt="Summarize the key ProLIF protein-ligand interactions and what they imply for ligand optimization.">ProLIF Contacts</button><button type="button" class="copilot-chip" data-copilot-prompt="Draft a Q1-journal-ready Methods & Results section (e.g., JCIM / J. Med. Chem. style) with: (1) Computational Protocol & Reproducibility (software, scoring, box, QC, FAIR provenance), (2) Table 1 comparing top poses (Affinity, LE, CNNscore, CNNaffinity, Ref RMSD, Clashes, Strain, Buried SASA), (3) Table 2 summarizing residue-level ProLIF interactions and AtomDockExplain energy contributions, and (4) a concise discussion of binding mode support, validation caveats (Ref RMSD, strain, single-engine Tier 2), and recommended next steps.">Draft Methods</button></div><div id="copilotLog" class="copilot-log" role="log" aria-live="polite"></div><form id="copilotForm" class="copilot-form"><textarea id="copilotInput" rows="2" placeholder="Ask about your docked poses, consensus RMSD, or ProLIF contacts…"></textarea><button type="submit" id="copilotSendBtn" class="primary">Send</button></form></aside>
 <script>
 'use strict';
@@ -1960,11 +1993,150 @@ function normHeader(v){return String(v).toLowerCase().replace(/[^a-z0-9]/g,'')}
 function valueBy(row,aliases){const keys=Object.keys(row),found=aliases.flatMap(a=>keys.filter(k=>normHeader(k)===a));return found.length?row[found[0]]:undefined}
 function parseLibrary(text){const rows=csvParse(text,true);if(!rows.length)throw Error('No compound rows found');if(rows.length>20000)throw Error('CSV exceeds 20,000 record preview limit');const keys=Object.keys(rows[0]),names=keys.filter(k=>['molname','moleculename','compoundname','name','id','compoundid','molid','moleculeid'].includes(normHeader(k))),sm=keys.filter(k=>normHeader(k)==='smiles');if(names.length!==1||sm.length!==1)throw Error('Expected exactly one name/ID column and one SMILES column');return rows.map((r,i)=>{const name=String(r[names[0]]??'').trim(),smiles=String(r[sm[0]]??'').trim();if(!name||!smiles)throw Error('Data record '+(i+1)+': missing name or SMILES');return {Name:name,SMILES:smiles}})}
 function renderLibrary(){const lib=p.library||[],box=$('libraryPreview');box.replaceChildren();const duplicates=lib.length-new Set(lib.map(r=>r.Name)).size;$('librarySummary').textContent=lib.length?lib.length+' compound records · '+duplicates+' repeated name(s) · not chemically validated':'No compound CSV imported.';if(lib.length){const table=el('table');renderTable(table,['Name','SMILES'],lib.slice(0,30));box.append(table);if(lib.length>30)box.append(el('small','First 30 shown; export includes all records.'))}$('libraryExport').disabled=!lib.length;$('libraryClear').disabled=!lib.length;if(typeof syncReviewPanelEyes==='function')syncReviewPanelEyes()}
-const rankAliases={CNNscore:['cnnscore'],CNNaffinity:['cnnaffinity'],Energy:['affinitykcalmol','minimizedaffinity','affinity','energy','vinaaffinity'],Consensus:['consensus_rank','consensusrank','consensus']};
-function _pickEngineTopPose(entries){const byEng=new Map();for(const [r] of entries){const engRaw=String(valueBy(r,['engine','docking_engine'])??'').trim().toLowerCase();const fn=String(valueBy(r,['file','filename','posefile'])??'').toLowerCase();const eng=engRaw||(fn.includes('vina')?'vina':'gnina');if(!byEng.has(eng))byEng.set(eng,[]);byEng.get(eng).push(r);}const tops=new Set();for(const [eng,list] of byEng.entries()){const num=(row,aliases)=>{const v=String(valueBy(row,aliases)??'').trim();const n=v?Number(v):NaN;return Number.isFinite(n)?n:NaN;};const hasCnn=eng!=='vina'&&list.some(r=>{const c=num(r,rankAliases.CNNscore);return Number.isFinite(c)&&c>=0&&c<=1;});let bestRow=list[0];for(const r of list.slice(1)){if(hasCnn){const ca=num(r,rankAliases.CNNscore),cb=num(bestRow,rankAliases.CNNscore);if(Number.isFinite(ca)&&(!Number.isFinite(cb)||ca>cb)){bestRow=r;continue;}if(ca===cb){const aa=num(r,rankAliases.CNNaffinity),ab=num(bestRow,rankAliases.CNNaffinity);if(Number.isFinite(aa)&&(!Number.isFinite(ab)||aa>ab)){bestRow=r;continue;}}}else{const ea=num(r,rankAliases.Energy),eb=num(bestRow,rankAliases.Energy);if(Number.isFinite(ea)&&(!Number.isFinite(eb)||ea<eb)){bestRow=r;continue;}}}if(bestRow)tops.add(bestRow);}return tops;}function rankResults(rows,metric){const result=new Map(),groups=new Map();for(const r of rows){const group=String(valueBy(r,['lignumber','lig','ligid','ligandnumber','ligandid','compoundid','molid','moleculeid','molname','moleculename','compoundname','name'])??'').trim(),raw=String(valueBy(r,rankAliases[metric]||[])??'').trim(),score=raw?Number(raw):NaN;const valid=group&&Number.isFinite(score)&&(metric!=='CNNscore'||score>=0&&score<=1);if(!valid){result.set(r,'missing');continue}if(!groups.has(group))groups.set(group,[]);groups.get(group).push([r,score])}for(const entries of groups.values()){const best=entries.reduce((v,e)=>(metric==='Energy'||metric==='Consensus')?Math.min(v,e[1]):Math.max(v,e[1]),entries[0][1]);if(metric==='Consensus'){const tied=entries.filter(([,s])=>s===best);const tops=tied.length>1?_pickEngineTopPose(tied):new Set(tied.map(([r])=>r));for(const [r] of entries)result.set(r,tops.has(r)?'top':'other');}else{for(const [r,score] of entries)result.set(r,score===best?'top':'other');}}return result}
+const rankAliases={CNNscore:['cnnscore'],CNN_VS:['cnnvs','cnn_vs'],CNNaffinity:['cnnaffinity'],Energy:['affinitykcalmol','minimizedaffinity','affinity','energy','vinaaffinity'],Consensus:['consensus_rank','consensusrank','consensus']};
+function _pickEngineTopPose(entries){const byEng=new Map();for(const [r] of entries){const engRaw=String(valueBy(r,['engine','docking_engine'])??'').trim().toLowerCase();const fn=String(valueBy(r,['file','filename','posefile'])??'').toLowerCase();const eng=engRaw||(fn.includes('vina')?'vina':'gnina');if(!byEng.has(eng))byEng.set(eng,[]);byEng.get(eng).push(r);}const tops=new Set();for(const [eng,list] of byEng.entries()){const num=(row,aliases)=>{const v=String(valueBy(row,aliases)??'').trim();const n=v?Number(v):NaN;return Number.isFinite(n)?n:NaN;};const hasCnn=eng!=='vina'&&list.some(r=>{const c=num(r,rankAliases.CNNscore);return Number.isFinite(c)&&c>=0&&c<=1;});let bestRow=list[0];for(const r of list.slice(1)){if(hasCnn){const ca=num(r,rankAliases.CNNscore),cb=num(bestRow,rankAliases.CNNscore);if(Number.isFinite(ca)&&(!Number.isFinite(cb)||ca>cb)){bestRow=r;continue;}if(ca===cb){const aa=num(r,rankAliases.CNNaffinity),ab=num(bestRow,rankAliases.CNNaffinity);if(Number.isFinite(aa)&&(!Number.isFinite(ab)||aa>ab)){bestRow=r;continue;}}}else{const ea=num(r,rankAliases.Energy),eb=num(bestRow,rankAliases.Energy);if(Number.isFinite(ea)&&(!Number.isFinite(eb)||ea<eb)){bestRow=r;continue;}}}if(bestRow)tops.add(bestRow);}return tops;}function rankResults(rows,metric){const result=new Map(),groups=new Map();for(const r of rows){const group=String(valueBy(r,['lignumber','lig','ligid','ligandnumber','ligandid','compoundid','molid','moleculeid','molname','moleculename','compoundname','name'])??'').trim(),raw=String(valueBy(r,rankAliases[metric]||[])??'').trim();let score=raw?Number(raw):NaN;if(metric==='CNN_VS'&&!Number.isFinite(score)){const _cs=Number(valueBy(r,rankAliases.CNNscore)),_ca=Number(valueBy(r,rankAliases.CNNaffinity));if(Number.isFinite(_cs)&&Number.isFinite(_ca))score=_cs*_ca;}const valid=group&&Number.isFinite(score)&&(metric!=='CNNscore'||score>=0&&score<=1);if(!valid){result.set(r,'missing');continue}if(!groups.has(group))groups.set(group,[]);groups.get(group).push([r,score])}for(const entries of groups.values()){const best=entries.reduce((v,e)=>(metric==='Energy'||metric==='Consensus')?Math.min(v,e[1]):Math.max(v,e[1]),entries[0][1]);if(metric==='Consensus'){const tied=entries.filter(([,s])=>s===best);const tops=tied.length>1?_pickEngineTopPose(tied):new Set(tied.map(([r])=>r));for(const [r] of entries)result.set(r,tops.has(r)?'top':'other');}else{for(const [r,score] of entries)result.set(r,score===best?'top':'other');}}return result}
 function linkedRank(f,i,ranks){if(p.files.filter(x=>x.name===f.name&&['ligands','reference','output'].includes(x.role)).length!==1)return '';const matches=p.rows.filter(r=>String(valueBy(r,['file','filename','posefile'])??'')===f.name&&String(valueBy(r,['record','recordindex','recordnumber'])??'').trim()===String(i+1));return matches.length===1?ranks.get(matches[0])||'':''}
 function keysOf(rows){return [...new Set(rows.flatMap(Object.keys))]}
-function renderTable(table,keys,rows,sortable=false){const owner=p;table.replaceChildren();const head=el('thead'),tr=el('tr');if(table.id==='resultsTable')tr.append(el('th','Pose rank'));for(const k of keys){const th=el('th');if(sortable)th.append(button(k+(sort.key===k?(sort.dir===1?' ↑':' ↓'):' ↕'),()=>{if(p!==owner)return;sort={key:k,dir:sort.key===k?-sort.dir:1};renderResults()}));else th.textContent=k;tr.append(th)}head.append(tr);table.append(head);const body=el('tbody'),ranks=table.id==='resultsTable'?rankResults(p.rows,p.rankMetric):null;for(const r of rows){const tr=el('tr');if(ranks){const state=ranks.get(r)||'missing';tr.className=state==='top'?'rankTop':state==='other'?'rankOther':'rankMissing';tr.append(el('td',state==='top'?'Top pose':state==='other'?'Other':'Unranked','ranklabel'))}for(const k of keys){const value=r[k]??'';tr.append(el('td',String(value),value!==''&&Number.isFinite(Number(value))?'num':''))}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','No records to display.','muted');td.colSpan=Math.max(1,keys.length)+(table.id==='resultsTable'?1:0);tr.append(td);body.append(tr)}table.append(body)}
+const resultsGroupState={mode:'auto',expanded:new Set(),projectId:null};
+function _rowCompoundKey(r){
+ return String(valueBy(r,['lignumber','lig','ligid','ligandnumber','ligandid','compoundid','molid','moleculeid','molname','moleculename','compoundname','name'])??'').trim()||'Unnamed';
+}
+function _rowMetricScore(r,metric){
+ const raw=String(valueBy(r,rankAliases[metric]||[])??'').trim();
+ if(raw!==''&&Number.isFinite(Number(raw)))return Number(raw);
+ if(metric==='CNN_VS'){
+  const cs=Number(valueBy(r,rankAliases.CNNscore)),ca=Number(valueBy(r,rankAliases.CNNaffinity));
+  if(Number.isFinite(cs)&&Number.isFinite(ca))return cs*ca;
+ }
+ return NaN;
+}
+function _renderScoredCell(k,value){
+ const s=String(value??'');
+ const isNum=s!==''&&Number.isFinite(Number(s));
+ const td=el('td','',isNum?'num':'');
+ if(/^cnnscore$/i.test(k)&&isNum){
+  const n=Number(s),cls=n>=0.7?'is-high':n>=0.5?'is-mid':'is-low';
+  td.append(el('span',n.toFixed(3),'score-pill '+cls));
+ }else if(/^pains$/i.test(k)&&s){
+  const cls=/clean/i.test(s)?'is-high':'is-mid';
+  td.append(el('span',s,'score-pill '+cls));
+ }else{
+  td.textContent=s;
+ }
+ return td;
+}
+function renderTable(table,keys,rows,sortable=false){
+ const owner=p;table.replaceChildren();
+ const isRes=table.id==='resultsTable';
+ if(isRes&&resultsGroupState.projectId!==owner?.id){
+  resultsGroupState.projectId=owner?.id||null;
+  resultsGroupState.mode='auto';
+  resultsGroupState.expanded.clear();
+ }
+ let uniqueCount=0,useGrouped=false;
+ const grouped=[];
+ if(isRes){
+  const gMap=new Map();
+  for(const r of rows){
+   const g=_rowCompoundKey(r);
+   if(!gMap.has(g))gMap.set(g,[]);
+   gMap.get(g).push(r);
+  }
+  uniqueCount=gMap.size;
+  const seg=$('resultsViewSeg'),bC=$('resViewCompoundsBtn'),bA=$('resViewAllPosesBtn');
+  if(seg){
+   seg.hidden=uniqueCount<=1;
+   useGrouped=uniqueCount>1&&(resultsGroupState.mode==='compounds'||resultsGroupState.mode==='auto');
+   if(bC){
+    bC.textContent='Compounds ('+uniqueCount+')';
+    bC.classList.toggle('is-active',useGrouped);
+    bC.onclick=()=>{resultsGroupState.mode='compounds';renderResults(false);};
+   }
+   if(bA){
+    bA.textContent='All Poses ('+rows.length+')';
+    bA.classList.toggle('is-active',!useGrouped);
+    bA.onclick=()=>{resultsGroupState.mode='poses';renderResults(false);};
+   }
+  }
+  const rmsdStrip=$('rmsdSummaryStrip');
+  if(rmsdStrip&&uniqueCount>1)rmsdStrip.hidden=true;
+  if(useGrouped){
+   const m=owner?.rankMetric||'CNNscore';
+   const lowerBetter=(m==='Energy'||m==='Consensus');
+   for(const [name,list] of gMap.entries()){
+    list.sort((a,b)=>{
+     const sa=_rowMetricScore(a,m),sb=_rowMetricScore(b,m);
+     if(!Number.isFinite(sa)&&!Number.isFinite(sb))return 0;
+     if(!Number.isFinite(sa))return 1;
+     if(!Number.isFinite(sb))return -1;
+     return lowerBetter?(sa-sb):(sb-sa);
+    });
+    grouped.push({name,best:list[0],poses:list,score:_rowMetricScore(list[0],m)});
+   }
+   if(!sort.key){
+    grouped.sort((a,b)=>{
+     if(!Number.isFinite(a.score)&&!Number.isFinite(b.score))return a.name.localeCompare(b.name);
+     if(!Number.isFinite(a.score))return 1;
+     if(!Number.isFinite(b.score))return -1;
+     return lowerBetter?(a.score-b.score):(b.score-a.score);
+    });
+   }
+  }
+ }
+ const head=el('thead'),tr=el('tr');
+ if(isRes)tr.append(el('th',useGrouped?'Rank / Poses':'Pose rank'));
+ for(const k of keys){
+  const th=el('th');
+  if(sortable)th.append(button(k+(sort.key===k?(sort.dir===1?' ↑':' ↓'):' ↕'),()=>{if(p!==owner)return;sort={key:k,dir:sort.key===k?-sort.dir:1};renderResults()}));
+  else th.textContent=k;
+  tr.append(th);
+ }
+ head.append(tr);table.append(head);
+ const body=el('tbody');
+ if(isRes&&useGrouped){
+  grouped.forEach((grp,idx)=>{
+   const r=grp.best,isExp=resultsGroupState.expanded.has(grp.name);
+   const rowEl=el('tr');rowEl.className='rankTop';
+   const tdRank=el('td','','ranklabel');
+   const wrap=el('span','','res-rank-cell');
+   wrap.append(el('span','#'+(idx+1),'res-rank-badge'+(idx<3?' is-top3':'')));
+   if(grp.poses.length>1){
+    const eb=el('button',(isExp?'▾ ':'▸ ')+grp.poses.length,'res-exp-btn');
+    eb.type='button';eb.title=isExp?'Collapse poses':'Expand all '+grp.poses.length+' poses';
+    eb.onclick=(ev)=>{ev.stopPropagation();if(isExp)resultsGroupState.expanded.delete(grp.name);else resultsGroupState.expanded.add(grp.name);renderResults(false);};
+    wrap.append(eb);
+   }
+   tdRank.append(wrap);rowEl.append(tdRank);
+   for(const k of keys)rowEl.append(_renderScoredCell(k,r[k]??''));
+   body.append(rowEl);
+   if(isExp){
+    grp.poses.slice(1).forEach((sub,si)=>{
+     const subTr=el('tr');subTr.className='rankOther res-subpose-row';
+     subTr.append(el('td','↳ Pose '+(si+2),'ranklabel'));
+     for(const k of keys)subTr.append(_renderScoredCell(k,sub[k]??''));
+     body.append(subTr);
+    });
+   }
+  });
+ }else{
+  const ranks=isRes?rankResults(p.rows,p.rankMetric):null;
+  for(const r of rows){
+   const rowEl=el('tr');
+   if(ranks){
+    const state=ranks.get(r)||'missing';
+    rowEl.className=state==='top'?'rankTop':state==='other'?'rankOther':'rankMissing';
+    rowEl.append(el('td',state==='top'?'Top pose':state==='other'?'Other':'Unranked','ranklabel'));
+   }
+   for(const k of keys)rowEl.append(isRes?_renderScoredCell(k,r[k]??''):el('td',String(r[k]??''),(r[k]??'')!==''&&Number.isFinite(Number(r[k]))?'num':''));
+   body.append(rowEl);
+  }
+ }
+ if(!rows.length){
+  const emptyTr=el('tr'),td=el('td','No records to display.','muted');
+  td.colSpan=Math.max(1,keys.length)+(isRes?1:0);emptyTr.append(td);body.append(emptyTr);
+ }
+ table.append(body);
+}
 function filteredResults(){let list=p.rows.filter(r=>Object.values(r).join(' ').toLowerCase().includes($('resultSearch').value.toLowerCase()));if(typeof applyTriageFilters==='function')list=applyTriageFilters(list,p);if(typeof syncTriageSummary==='function')syncTriageSummary(list.length,p.rows.length);if(sort.key){const k=sort.key;list.sort((a,b)=>{const x=a[k]??'',y=b[k]??'';return sort.dir*(x!==''&&y!==''&&Number.isFinite(Number(x))&&Number.isFinite(Number(y))?Number(x)-Number(y):String(x).localeCompare(String(y),undefined,{numeric:true}))})}return list}
 
 let consensusReqSeq=0, lastConsensusSig='', lastConsensusData=null;
@@ -2847,7 +3019,10 @@ function _updateLiveMonitorPill(){
  const _engId=String(job?.spec?.engine||job?.engine||'gnina').toLowerCase();
  const _baseEngLbl=_engId==='vina'?'Vina':_engId.toUpperCase();
  const _engLbl=(typeof engineBatchState!=='undefined'&&engineBatchState?.active&&engineBatchState.engines?.length>1)?('Step '+(engineBatchState.index+1)+'/'+engineBatchState.engines.length+' · '+_baseEngLbl):_baseEngLbl;
- const suffix=(st==='running'||st==='queued')?(' · '+pct+'%'):(' · '+meta.label);
+ const _tel=job?.telemetry;
+ const _etaFmt=(s)=>{if(!Number.isFinite(s)||s<=0)return '—';if(s<60)return Math.round(s)+'s';return (s/60).toFixed(1)+'m';};
+ const _mlSuffix=(_tel&&_tel.ligands_total>1)?(' · '+_tel.ligands_done+'/'+_tel.ligands_total+' ('+pct+'%)'+(st==='running'&&_tel.eta_seconds>0?' · ETA '+_etaFmt(_tel.eta_seconds):'')):(' · '+pct+'%');
+ const suffix=(st==='running'||st==='queued')?_mlSuffix:(' · '+meta.label+(_tel&&_tel.ligands_total>1?' · '+_tel.ligands_done+'/'+_tel.ligands_total:''));
  btn.innerHTML=(st==='running'?'<span class="mon-pulse-dot" aria-hidden="true"></span>':_monSvg(meta.icon))+'<span>'+_engLbl+' · Live Monitoring'+suffix+'</span>';
  btn.setAttribute('aria-label',_engLbl+' Live Monitoring — '+meta.label+(pct!=null?' '+pct+'%':''));
  btn.onclick=()=>{engineMonitorState.open=true;engineMonitorState.minimized=false;renderEngineJobModal(engineMonitorState.job,engineMonitorState.logText,engineMonitorState.progressPct);};
@@ -2958,6 +3133,23 @@ function renderEngineJobModal(job,logText='',progressPct=null){
  const barFill=el('div');barFill.className='mon-progress-fill';
  barFill.style.width=pct+'%';barFill.style.background=meta.color;
  barWrap.append(barFill);bodyWrap.append(barWrap);
+ const tel=job?.telemetry;
+ if(tel&&tel.ligands_total>1){
+  const fmtEta=(s)=>{if(st==='succeeded')return 'Done';if(!Number.isFinite(s)||s<=0)return 'Calculating…';if(s<60)return Math.round(s)+' s';if(s<3600)return (s/60).toFixed(1)+' min';return (s/3600).toFixed(1)+' hr';};
+  const kpi=el('div');kpi.className='mon-kpi-grid';
+  const tiles=[
+   ['Ligands Done',`${tel.ligands_done} / ${tel.ligands_total}`,`${tel.poses_written||0} poses written`,true],
+   ['Remaining',`${tel.ligands_remaining}`,tel.ligands_remaining===0?'Batch complete':'in queue',false],
+   ['Speed',tel.sec_per_ligand?`${tel.sec_per_ligand} s/lig`:'—','avg throughput',false],
+   ['Est. Remaining',fmtEta(tel.eta_seconds),`Elapsed ${_fmtElapsed(job)}`,false],
+  ];
+  for(const [lbl,val,sub,acc] of tiles){
+   const c=el('div');c.className='mon-kpi-card'+(acc?' is-accent':'');
+   c.append(el('span',lbl,'mon-kpi-lbl'),el('strong',val,'mon-kpi-val'),el('span',sub,'mon-kpi-sub'));
+   kpi.append(c);
+  }
+  bodyWrap.append(kpi);
+ }
 
  const chips=el('div');chips.className='mon-chips';
  for(const key of ['queued','running','succeeded','failed','paused','cancelled']){
@@ -2987,7 +3179,23 @@ function renderEngineJobModal(job,logText='',progressPct=null){
   bodyWrap.append(el('p',unverifiedAssociationMessage(),'mon-alert is-muted'));
  }
 
- if(scores.length){
+ if(tel&&tel.ligands_total>1&&Array.isArray(tel.top_ligands)&&tel.top_ligands.length){
+  const thd=el('div','','mon-top-head');
+  thd.append(el('span',`Top Compounds So Far (ranked by CNNscore · ${tel.ligands_done}/${tel.ligands_total} done)`));
+  bodyWrap.append(thd);
+  const sWrap=el('div');sWrap.className='mon-scores-wrap';
+  const tbl=el('table');tbl.className='mon-scores';
+  const thead=el('thead'),hr=el('tr');
+  for(const h of ['#','Ligand','CNNscore','CNNaffinity','CNN_VS','Affinity'])hr.append(el('th',h));
+  thead.append(hr);const tbody=el('tbody');
+  tel.top_ligands.forEach((r,idx)=>{
+   const tr=el('tr');if(idx===0)tr.className='is-top';
+   const fmt=(v,d)=>Number.isFinite(v)?v.toFixed(d):'—';
+   for(const v of ['#'+(idx+1),r.name,fmt(r.cnn_score,3),fmt(r.cnn_affinity,2),fmt(r.cnn_vs,2),fmt(r.affinity,2)])tr.append(el('td',v));
+   tbody.append(tr);
+  });
+  tbl.append(thead,tbody);sWrap.append(tbl);bodyWrap.append(sWrap);
+ }else if(scores.length){
   const sWrap=el('div');sWrap.className='mon-scores-wrap';
   const tbl=el('table');tbl.className='mon-scores';
   const thead=el('thead'),hr=el('tr');
@@ -5166,216 +5374,647 @@ function buildEngineParityModel(rows){
   subtitle:stats.join(' · '),
  };
 }
-function buildPublicationPlotSvg(model,opts={}){
- const pts=Array.isArray(model?.points)?model.points:[];
- const mode=model?.mode||'landscape';
- const W=opts.width||960,H=opts.height||230;
- const padL=62,padR=24,padT=30,padB=40;
- const plotW=W-padL-padR,plotH=H-padT-padB;
- let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
- for(const pt of pts){
-  if(pt.x<minX)minX=pt.x;if(pt.x>maxX)maxX=pt.x;
-  if(pt.y<minY)minY=pt.y;if(pt.y>maxY)maxY=pt.y;
+const _DF_FONT = 'DejaVu Sans, Arial, Helvetica, sans-serif';
+const _OI = {
+ green: '#009E73',
+ blue: '#0072B2',
+ orange: '#E69F00',
+ purple: '#CC79A7',
+ vermilion: '#D55E00',
+ sky: '#56B4E9',
+ slate: '#64748B',
+ ink: '#1E293B',
+ axis: '#334155',
+ muted: '#94A3B8',
+};
+
+function _niceTicks(min, max, count = 5) {
+ if (!Number.isFinite(min) || !Number.isFinite(max)) return { ticks: [0, 0.5, 1], min: 0, max: 1, step: 0.5 };
+ if (min === max) { min -= 0.5; max += 0.5; }
+ const span = max - min;
+ const rawStep = span / Math.max(1, count - 1);
+ const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+ const norm = rawStep / mag;
+ const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+ const step = niceNorm * mag;
+ const start = Math.floor(min / step) * step;
+ const end = Math.ceil(max / step) * step;
+ const ticks = [];
+ for (let v = start; v <= end + step * 1e-6; v += step) {
+  ticks.push(Math.abs(v) < step * 1e-9 ? 0 : Number(v.toPrecision(10)));
  }
- if(mode==='funnel'){minX=Math.min(0,minX);maxX=Math.max(2.5,maxX);}
- if(mode==='parity'){
-  const lo=Math.min(minX,minY),hi=Math.max(maxX,maxY);
-  minX=lo;minY=lo;maxX=hi;maxY=hi;
+ return { ticks, min: ticks[0], max: ticks[ticks.length - 1], step };
+}
+
+function _domainForKey(key, lo, hi) {
+ if (/^cnnscore$/i.test(String(key || ''))) {
+  if (lo >= -0.02 && hi <= 1.02) return { ticks: [0, 0.25, 0.5, 0.75, 1], min: 0, max: 1, step: 0.25 };
  }
- if(minX===maxX){minX-=0.5;maxX+=0.5;}
- if(minY===maxY){minY-=0.5;maxY+=0.5;}
- const dx=(maxX-minX)*0.08,dy=(maxY-minY)*0.1;
- minX=mode==='funnel'?Math.max(0,minX-dx*0.3):(minX-dx);
- maxX+=dx;minY-=dy;maxY+=dy;
- const sx=v=>padL+((v-minX)/(maxX-minX))*plotW;
- const sy=v=>padT+plotH-((v-minY)/(maxY-minY))*plotH;
- const out=[
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`,
-  `<rect width="${W}" height="${H}" fill="#ffffff"/>`,
-  `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="#f8fafc" stroke="#cbd5e1"/>`,
+ if (/^qed$/i.test(String(key || '')) && lo >= 0 && hi <= 1) {
+  return { ticks: [0, 0.25, 0.5, 0.75, 1], min: 0, max: 1, step: 0.25 };
+ }
+ return _niceTicks(lo, hi, 5);
+}
+
+function _fmtTick(v, step) {
+ if (step >= 1 && Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
+ let dec = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
+ if (dec === 1 && Math.abs(step * 10 - Math.round(step * 10)) > 1e-6) dec = 2;
+ return v.toFixed(dec);
+}
+
+function _hexPath(cx, cy, r) {
+ const pts = [];
+ for (let k = 0; k < 6; k++) {
+  const a = (Math.PI / 3) * k;
+  pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+ }
+ return `M${pts.join('L')}Z`;
+}
+
+function _densityColor(t) {
+ // Calm editorial blue-slate ramp so Okabe-Ito green top hits pop clearly
+ const stops = ['#eef2f6', '#cbd5e1', '#94a3b8', '#64748b', '#334155'];
+ const idx = Math.max(0, Math.min(stops.length - 1, Math.floor(t * (stops.length - 1) + 0.001)));
+ return stops[idx];
+}
+
+function _rowValByKey(row, key) {
+ if (!row) return NaN;
+ if (key === 'CNN_VS') {
+  const v = Number(row.CNN_VS);
+  if (Number.isFinite(v)) return v;
+  const cs = Number(row.CNNscore), ca = Number(row.CNNaffinity);
+  return (Number.isFinite(cs) && Number.isFinite(ca)) ? cs * ca : NaN;
+ }
+ const raw = row[key];
+ if (raw === '' || raw == null) return NaN;
+ const n = Number(raw);
+ return Number.isFinite(n) ? n : NaN;
+}
+
+function _quadCutoff(key, vals) {
+ const k = String(key || '').toLowerCase();
+ const sorted = vals.slice().sort((a, b) => a - b);
+ const med = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+ if (k === 'cnnscore') return { val: 0.70, higher: true };
+ if (k === 'le (kcal/mol/ha)' || k === 'le') return { val: 0.30, higher: true };
+ if (k === 'lle') return { val: (sorted[sorted.length - 1] >= 5.0 ? 5.0 : med), higher: true };
+ if (k.includes('affinity') && (k.includes('kcal') || k === 'minimizedaffinity' || k === 'affinity')) return { val: -8.0, higher: false };
+ if (k === 'cnnaffinity') return { val: 7.0, higher: true };
+ if (k === 'clogp') return { val: 5.0, higher: false };
+ if (k === 'mw') return { val: 500, higher: false };
+ if (k === 'tpsa') return { val: 140, higher: false };
+ if (k === 'qed') return { val: 0.50, higher: true };
+ return { val: med, higher: true };
+}
+
+function _bestRowPerCompound(rows, metric) {
+ const m = metric || 'CNNscore';
+ const lower = (m === 'Energy' || m === 'Consensus' || /kcal|minimizedaffinity|^affinity$/i.test(m));
+ const gMap = new Map();
+ (Array.isArray(rows) ? rows : []).forEach((r, idx) => {
+  const name = typeof _rowCompoundKey === 'function' ? _rowCompoundKey(r) : String(r?.Name || r?.Ligand || 'Lig_' + idx).trim();
+  const sc = typeof _rowMetricScore === 'function' && (m in (typeof rankAliases === 'object' ? rankAliases : {}))
+   ? _rowMetricScore(r, m)
+   : _rowValByKey(r, m);
+  if (!gMap.has(name)) gMap.set(name, { name, row: r, idx, score: sc });
+  else {
+   const cur = gMap.get(name);
+   const better = Number.isFinite(sc) && (!Number.isFinite(cur.score) || (lower ? sc < cur.score : sc > cur.score));
+   if (better) gMap.set(name, { name, row: r, idx, score: sc });
+  }
+ });
+ return [...gMap.values()];
+}
+
+function _shortLabel(s, maxLen = 18) {
+ const t = String(s || '').trim();
+ return t.length > maxLen ? t.slice(0, maxLen - 1) + '...' : t;
+}
+
+function _openAxesSvg(padL, padT, plotW, plotH, xDom, yDom, xLabel, yLabel, W, H, opts = {}) {
+ const out = [];
+ // Open L-shaped axes (no top/right spines, zero gridlines)
+ out.push(`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="${_OI.axis}" stroke-width="1.2"/>`);
+ out.push(`<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="${_OI.axis}" stroke-width="1.2"/>`);
+ const sx = v => padL + ((v - xDom.min) / ((xDom.max - xDom.min) || 1)) * plotW;
+ const sy = v => padT + plotH - ((v - yDom.min) / ((yDom.max - yDom.min) || 1)) * plotH;
+ for (const tx of xDom.ticks) {
+  const px = sx(tx);
+  if (px < padL - 1 || px > padL + plotW + 1) continue;
+  out.push(`<line x1="${px.toFixed(1)}" y1="${padT + plotH}" x2="${px.toFixed(1)}" y2="${padT + plotH + 4}" stroke="${_OI.axis}" stroke-width="1"/>`);
+  out.push(`<text x="${px.toFixed(1)}" y="${padT + plotH + 17}" text-anchor="middle" font-family="${_DF_FONT}" font-size="10.5" fill="${_OI.slate}">${_escXml(_fmtTick(tx, xDom.step))}</text>`);
+ }
+ for (const ty of yDom.ticks) {
+  const py = sy(ty);
+  if (py < padT - 1 || py > padT + plotH + 1) continue;
+  out.push(`<line x1="${padL - 4}" y1="${py.toFixed(1)}" x2="${padL}" y2="${py.toFixed(1)}" stroke="${_OI.axis}" stroke-width="1"/>`);
+  out.push(`<text x="${padL - 8}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-family="${_DF_FONT}" font-size="10.5" fill="${_OI.slate}">${_escXml(_fmtTick(ty, yDom.step))}</text>`);
+ }
+ out.push(`<text x="${(padL + plotW / 2).toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" font-family="${_DF_FONT}" font-size="11.5" font-weight="700" fill="${_OI.ink}">${_escXml(xLabel)}</text>`);
+ out.push(`<text x="${opts.yTitleX ?? 16}" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 ${opts.yTitleX ?? 16} ${(padT + plotH / 2).toFixed(1)})" font-family="${_DF_FONT}" font-size="11.5" font-weight="700" fill="${_OI.ink}">${_escXml(yLabel)}</text>`);
+ return { svg: out.join(''), sx, sy };
+}
+
+function buildModernCompoundPlotModel(rows, mode, owner, xOverride, yOverride) {
+ const allRows = Array.isArray(rows) ? rows : [];
+ const numSet = new Set();
+ const hasCnnPair = allRows.some(r => Number.isFinite(Number(r?.CNNscore)) && Number.isFinite(Number(r?.CNNaffinity)));
+ if (hasCnnPair) numSet.add('CNN_VS');
+ for (const r of allRows) {
+  for (const [k, v] of Object.entries(r || {})) {
+   if (/^(record|pose\s*#)$/i.test(k.trim())) continue;
+   if (v !== '' && v != null && Number.isFinite(Number(v))) numSet.add(k);
+  }
+ }
+ const numCols = [...numSet];
+ const pickFirst = cands => cands.find(c => numCols.includes(c)) || numCols[0] || '';
+ const rankMetric = owner?.rankMetric || 'CNNscore';
+ const comps = _bestRowPerCompound(allRows, rankMetric);
+
+ if (mode === 'waterfall') {
+  const wfCol = (xOverride && numCols.includes(xOverride)) ? xOverride
+   : (rankMetric === 'Energy' ? pickFirst(['Affinity (kcal/mol)', 'minimizedAffinity']) : pickFirst([rankMetric, 'CNNscore', 'CNN_VS', 'CNNaffinity', 'Affinity (kcal/mol)']));
+  const lower = /kcal|minimizedaffinity|^affinity$/i.test(wfCol);
+  const scored = comps.map(c => ({ ...c, val: _rowValByKey(c.row, wfCol) })).filter(c => Number.isFinite(c.val));
+  scored.sort((a, b) => lower ? (a.val - b.val) : (b.val - a.val));
+  const points = scored.map((c, i) => ({
+   idx: c.idx, x: i + 1, y: c.val, name: c.name,
+   file: c.row?.File || c.name, recNum: c.row?.Record || c.row?.['Pose #'] || '',
+   engine: _inferPlotRowEngine(c.row), isTop: i < Math.max(1, Math.ceil(scored.length * 0.1)), row: c.row,
+  }));
+  return { mode: 'waterfall', xKey: 'Compound Rank', yKey: wfCol, numCols, points, lower, top10: Math.max(1, Math.ceil(points.length * 0.1)) };
+ }
+
+ if (mode === 'quadrant') {
+  const xKey = (xOverride && numCols.includes(xOverride)) ? xOverride : pickFirst(['CNNscore', 'Affinity (kcal/mol)', 'minimizedAffinity']);
+  const yKey = (yOverride && numCols.includes(yOverride)) ? yOverride : pickFirst(['LE (kcal/mol/HA)', 'CNNaffinity', 'LE', 'LLE', 'CNN_VS']);
+  const points = comps.map(c => ({
+   idx: c.idx, x: _rowValByKey(c.row, xKey), y: _rowValByKey(c.row, yKey), name: c.name,
+   file: c.row?.File || c.name, recNum: c.row?.Record || c.row?.['Pose #'] || '',
+   engine: _inferPlotRowEngine(c.row), isTop: false, row: c.row,
+  })).filter(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+  const cx = _quadCutoff(xKey, points.map(p => p.x));
+  const cy = _quadCutoff(yKey, points.map(p => p.y));
+  points.forEach(pt => {
+   const okX = cx.higher ? pt.x >= cx.val : pt.x <= cx.val;
+   const okY = cy.higher ? pt.y >= cy.val : pt.y <= cy.val;
+   pt.inHitZone = okX && okY;
+   pt.isTop = pt.inHitZone;
+  });
+  return { mode: 'quadrant', xKey, yKey, numCols, points, cx, cy };
+ }
+
+ // bubble
+ const hasClogp = numCols.includes('cLogP');
+ const xKey = (xOverride && numCols.includes(xOverride)) ? xOverride : pickFirst(['cLogP', 'MW', 'CNNscore', 'Affinity (kcal/mol)']);
+ const yKey = (yOverride && numCols.includes(yOverride)) ? yOverride : pickFirst(['Affinity (kcal/mol)', 'CNN_VS', 'CNNaffinity', 'LE (kcal/mol/HA)', 'CNNscore']);
+ const sizeKey = pickFirst(['QED', 'TPSA', 'MW']);
+ const points = comps.map(c => {
+  const sv = sizeKey ? _rowValByKey(c.row, sizeKey) : NaN;
+  const painsStr = String(c.row?.PAINS || '');
+  return {
+   idx: c.idx, x: _rowValByKey(c.row, xKey), y: _rowValByKey(c.row, yKey), sizeVal: sv, name: c.name,
+   painsAlert: /alert/i.test(painsStr),
+   file: c.row?.File || c.name, recNum: c.row?.Record || c.row?.['Pose #'] || '',
+   engine: _inferPlotRowEngine(c.row), isTop: !/alert/i.test(painsStr), row: c.row,
+  };
+ }).filter(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+ return { mode: 'bubble', xKey, yKey, sizeKey, numCols, points, hasDescriptors: hasClogp };
+}
+
+function buildPublicationPlotSvg(model, opts = {}) {
+ const pts = Array.isArray(model?.points) ? model.points : [];
+ const mode = model?.mode || 'landscape';
+ const W = opts.width || 840, H = opts.height || 440;
+ const showMarginals = (mode === 'landscape' && pts.length >= 12 && W >= 520 && H >= 280);
+ const marg = showMarginals ? 42 : 0;
+ const padL = 68, padR = 26 + (showMarginals ? marg + 8 : 0), padT = 36 + (showMarginals ? marg + 6 : 0), padB = 46;
+ const plotW = Math.max(120, W - padL - padR), plotH = Math.max(100, H - padT - padB);
+
+ if (!pts.length) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#ffffff"/><text x="${W/2}" y="${H/2}" text-anchor="middle" font-family="${_DF_FONT}" font-size="12" fill="${_OI.slate}">No data points available for this plot.</text></svg>`;
+ }
+
+ let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+ for (const pt of pts) {
+  if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
+  if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y;
+ }
+ if (mode === 'funnel') { minX = Math.min(0, minX); maxX = Math.max(2.5, maxX); }
+ if (mode === 'parity') { const lo = Math.min(minX, minY), hi = Math.max(maxX, maxY); minX = lo; minY = lo; maxX = hi; maxY = hi; }
+ if (mode === 'waterfall') { minX = 0; maxX = Math.max(2, pts.length + 1); }
+
+ const xDom = mode === 'waterfall'
+  ? _niceTicks(0, Math.max(5, pts.length), 6)
+  : _domainForKey(model.xKey, minX, maxX);
+ const yDom = _domainForKey(model.yKey, minY, maxY);
+
+ const out = [
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#fff">`,
+  `<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`,
  ];
- if(mode==='funnel'&&minX<2.0){
-  const x2=Math.min(padL+plotW,sx(2.0));
-  const w2=Math.max(0,x2-padL);
-  out.push(`<rect x="${padL}" y="${padT}" width="${w2.toFixed(1)}" height="${plotH}" fill="#dcfce7" fill-opacity="0.45"/>`);
-  out.push(`<line x1="${x2.toFixed(1)}" y1="${padT}" x2="${x2.toFixed(1)}" y2="${padT+plotH}" stroke="#16a34a" stroke-width="1.3" stroke-dasharray="4,3"/>`);
-  out.push(`<text x="${(padL+6).toFixed(1)}" y="${padT+13}" font-family="system-ui,-apple-system,sans-serif" font-size="10" font-weight="700" fill="#15803d">Consensus ≤ 2.0 Å</text>`);
+
+ const { svg: axesSvg, sx, sy } = _openAxesSvg(padL, padT, plotW, plotH, xDom, yDom, model.xKey || '', model.yKey || '', W, H);
+
+ // Top title / legend strip (never overlaps curves or points)
+ const legItems = [];
+ if (mode === 'funnel') {
+  legItems.push({ lbl: 'Tier 1', color: _OI.green, shape: 'circle' }, { lbl: 'Tier 2', color: _OI.orange, shape: 'circle' }, { lbl: 'Tier 3', color: _OI.vermilion, shape: 'circle' });
+ } else if (mode === 'parity') {
+  legItems.push({ lbl: 'Top Rank Pair', color: _OI.green, shape: 'circle' }, { lbl: 'Matched Pose Pair', color: _OI.blue, shape: 'circle' });
+ } else if (mode === 'quadrant') {
+  const nHit = pts.filter(p => p.inHitZone).length;
+  legItems.push({ lbl: `Priority Hit Zone (n=${nHit})`, color: _OI.green, shape: 'circle' }, { lbl: 'Other Compounds', color: _OI.blue, shape: 'circle' });
+ } else if (mode === 'waterfall') {
+  legItems.push({ lbl: 'Top 10%', color: _OI.green, shape: 'circle' }, { lbl: 'Remaining', color: _OI.muted, shape: 'circle' });
+ } else if (mode === 'bubble') {
+  legItems.push({ lbl: `Clean (size = ${model.sizeKey || 'const'})`, color: _OI.blue, shape: 'circle' }, { lbl: 'PAINS Alert', color: _OI.vermilion, shape: 'ring' });
+ } else {
+  const engines = new Set(pts.map(p => p.engine || _inferPlotRowEngine(p.row)));
+  if (pts.length >= 25) legItems.push({ lbl: 'Pose Density', color: '#64748b', shape: 'hex' });
+  if (engines.has('vina')) legItems.push({ lbl: 'AutoDock Vina', color: _OI.vermilion, shape: 'diamond' });
+  if (engines.has('gnina')) legItems.push({ lbl: 'Top Pose (GNINA)', color: _OI.green, shape: 'circle' });
+  else legItems.push({ lbl: 'Top Pose', color: _OI.green, shape: 'circle' });
  }
- if(mode==='parity'){
-  const p0=Math.max(minX,minY),p1=Math.min(maxX,maxY);
-  out.push(`<line x1="${sx(p0).toFixed(1)}" y1="${sy(p0).toFixed(1)}" x2="${sx(p1).toFixed(1)}" y2="${sy(p1).toFixed(1)}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5,4"/>`);
-  out.push(`<text x="${(padL+plotW-6).toFixed(1)}" y="${padT+14}" text-anchor="end" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#475569">y = x parity${model.subtitle?(' · '+_escXml(model.subtitle)):''}</text>`);
+ let lx = padL;
+ for (const item of legItems) {
+  if (item.shape === 'diamond') out.push(`<polygon points="${lx+4},14 ${lx+8},18 ${lx+4},22 ${lx},18" fill="${item.color}"/>`);
+  else if (item.shape === 'hex') out.push(`<path d="${_hexPath(lx + 4, 18, 4.5)}" fill="${item.color}" fill-opacity="0.8"/>`);
+  else if (item.shape === 'ring') out.push(`<circle cx="${lx+4}" cy="18" r="4" fill="#ffffff" stroke="${item.color}" stroke-width="2"/>`);
+  else out.push(`<circle cx="${lx+4}" cy="18" r="4" fill="${item.color}"/>`);
+  out.push(`<text x="${lx+12}" y="21.5" font-family="${_DF_FONT}" font-size="10.5" font-weight="600" fill="${_OI.axis}">${_escXml(item.lbl)}</text>`);
+  lx += 20 + item.lbl.length * 6.3;
  }
- for(let i=0;i<=4;i++){
-  const fx=minX+(maxX-minX)*(i/4),fy=minY+(maxY-minY)*(i/4);
-  const gx=sx(fx).toFixed(1),gy=sy(fy).toFixed(1);
-  if(i>0&&i<4){
-   out.push(`<line x1="${gx}" y1="${padT}" x2="${gx}" y2="${padT+plotH}" stroke="#e2e8f0" stroke-dasharray="3,3"/>`);
-   out.push(`<line x1="${padL}" y1="${gy}" x2="${padL+plotW}" y2="${gy}" stroke="#e2e8f0" stroke-dasharray="3,3"/>`);
+
+ // Clip box for plot interior
+ const clipId = 'dfClip_' + Math.abs(Math.round(W * 13 + H * 7 + pts.length));
+ out.push(`<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>`);
+
+ // Mode-specific guides & shaded zones
+ if (mode === 'funnel' && xDom.min < 2.0) {
+  const x2 = Math.min(padL + plotW, sx(2.0));
+  out.push(`<rect x="${padL}" y="${padT}" width="${Math.max(0, x2 - padL).toFixed(1)}" height="${plotH}" fill="#ecfdf5" fill-opacity="0.7"/>`);
+  out.push(`<line x1="${x2.toFixed(1)}" y1="${padT}" x2="${x2.toFixed(1)}" y2="${padT + plotH}" stroke="${_OI.green}" stroke-width="1.3" stroke-dasharray="4,3"/>`);
+  out.push(`<text x="${(padL + 8).toFixed(1)}" y="${padT + 15}" font-family="${_DF_FONT}" font-size="10" font-weight="700" fill="#047857">Consensus &#8804; 2.0 &#197;</text>`);
+ }
+ if (mode === 'parity') {
+  const p0 = Math.max(xDom.min, yDom.min), p1 = Math.min(xDom.max, yDom.max);
+  out.push(`<line x1="${sx(p0).toFixed(1)}" y1="${sy(p0).toFixed(1)}" x2="${sx(p1).toFixed(1)}" y2="${sy(p1).toFixed(1)}" stroke="${_OI.slate}" stroke-width="1.2" stroke-dasharray="5,4"/>`);
+  if (model.subtitle) out.push(`<text x="${(padL + plotW - 6).toFixed(1)}" y="${padT + 14}" text-anchor="end" font-family="${_DF_FONT}" font-size="10" font-weight="600" fill="${_OI.axis}">${_escXml(model.subtitle)}</text>`);
+ }
+ if (mode === 'quadrant' && model.cx && model.cy) {
+  const cxPx = Math.max(padL, Math.min(padL + plotW, sx(model.cx.val)));
+  const cyPx = Math.max(padT, Math.min(padT + plotH, sy(model.cy.val)));
+  const zx = model.cx.higher ? cxPx : padL;
+  const zw = model.cx.higher ? (padL + plotW - cxPx) : (cxPx - padL);
+  const zy = model.cy.higher ? padT : cyPx;
+  const zh = model.cy.higher ? (cyPx - padT) : (padT + plotH - cyPx);
+  out.push(`<rect x="${zx.toFixed(1)}" y="${zy.toFixed(1)}" width="${Math.max(0, zw).toFixed(1)}" height="${Math.max(0, zh).toFixed(1)}" fill="#ecfdf5" fill-opacity="0.78"/>`);
+  out.push(`<line x1="${cxPx.toFixed(1)}" y1="${padT}" x2="${cxPx.toFixed(1)}" y2="${padT + plotH}" stroke="${_OI.green}" stroke-width="1.1" stroke-dasharray="4,3"/>`);
+  out.push(`<line x1="${padL}" y1="${cyPx.toFixed(1)}" x2="${padL + plotW}" y2="${cyPx.toFixed(1)}" stroke="${_OI.green}" stroke-width="1.1" stroke-dasharray="4,3"/>`);
+  out.push(`<text x="${(zx + 7).toFixed(1)}" y="${(zy + 14).toFixed(1)}" font-family="${_DF_FONT}" font-size="10" font-weight="700" fill="#047857">Top Hit Zone</text>`);
+ }
+ if (mode === 'bubble' && /clogp/i.test(model.xKey || '') && xDom.min < 5 && xDom.max > 5) {
+  const x5 = sx(5);
+  out.push(`<line x1="${x5.toFixed(1)}" y1="${padT}" x2="${x5.toFixed(1)}" y2="${padT + plotH}" stroke="${_OI.orange}" stroke-width="1.1" stroke-dasharray="4,3"/>`);
+  out.push(`<text x="${(x5 + 4).toFixed(1)}" y="${padT + 13}" font-family="${_DF_FONT}" font-size="9.5" font-weight="600" fill="#b45309">Ro5 cLogP = 5</text>`);
+ }
+
+ // Marginal Histograms (for Score Landscape)
+ if (showMarginals) {
+  const nBins = 22;
+  const xAll = new Array(nBins).fill(0), xTop = new Array(nBins).fill(0);
+  const yAll = new Array(nBins).fill(0), yTop = new Array(nBins).fill(0);
+  const dx = (xDom.max - xDom.min) || 1, dy = (yDom.max - yDom.min) || 1;
+  for (const pt of pts) {
+   const bx = Math.max(0, Math.min(nBins - 1, Math.floor(((pt.x - xDom.min) / dx) * nBins)));
+   const by = Math.max(0, Math.min(nBins - 1, Math.floor(((pt.y - yDom.min) / dy) * nBins)));
+   xAll[bx]++; yAll[by]++;
+   if (pt.isTop) { xTop[bx]++; yTop[by]++; }
   }
-  out.push(`<text x="${gx}" y="${padT+plotH+15}" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#64748b">${_escXml(fx.toFixed(2))}</text>`);
-  out.push(`<text x="${padL-7}" y="${Number(gy)+3.5}" text-anchor="end" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#64748b">${_escXml(fy.toFixed(2))}</text>`);
- }
- out.push(`<text x="${(padL+plotW/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="11" font-weight="700" fill="#334155">${_escXml(model.xKey)}</text>`);
- out.push(`<text x="15" y="${(padT+plotH/2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 15 ${(padT+plotH/2).toFixed(1)})" font-family="system-ui,-apple-system,sans-serif" font-size="11" font-weight="700" fill="#334155">${_escXml(model.yKey)}</text>`);
- // Legend bar in top margin
- const legendItems=mode==='funnel'
-  ? [{lbl:'Tier 1 (High)',color:'#16a34a',shape:'circle'},{lbl:'Tier 2 (Mod)',color:'#d97706',shape:'circle'},{lbl:'Tier 3 (Low)',color:'#dc2626',shape:'circle'}]
-  : mode==='parity'
-  ? [{lbl:'Top Rank Pair',color:'#16a34a',shape:'circle'},{lbl:'Matched Pose Pair',color:'#2563eb',shape:'circle'}]
-  : [{lbl:'GNINA',color:'#9a5b25',shape:'circle'},{lbl:'AutoDock Vina',color:'#0d9488',shape:'diamond'},{lbl:'Top Pose',color:'#16a34a',shape:'ring'}];
- let lx=padL;
- for(const item of legendItems){
-  if(item.shape==='diamond'){
-   out.push(`<polygon points="${lx+4},12 ${lx+8},16 ${lx+4},20 ${lx},16" fill="${item.color}"/>`);
-  }else if(item.shape==='ring'){
-   out.push(`<circle cx="${lx+4}" cy="16" r="4" fill="#ffffff" stroke="${item.color}" stroke-width="2"/>`);
-  }else{
-   out.push(`<circle cx="${lx+4}" cy="16" r="4" fill="${item.color}"/>`);
-  }
-  out.push(`<text x="${lx+12}" y="19.5" font-family="system-ui,-apple-system,sans-serif" font-size="10.5" font-weight="600" fill="#334155">${_escXml(item.lbl)}</text>`);
-  lx+=18+item.lbl.length*6.4;
- }
- // Plot points
- for(const pt of pts){
-  const cx=sx(pt.x),cy=sy(pt.y);
-  const eng=pt.engine||_inferPlotRowEngine(pt.row);
-  let fill='#9a5b25';
-  if(mode==='funnel')fill=pt.tier===1?'#16a34a':(pt.tier===2?'#d97706':'#dc2626');
-  else if(mode==='parity')fill=pt.isTop?'#16a34a':'#2563eb';
-  else fill=eng==='vina'?'#0d9488':'#9a5b25';
-  const stroke=pt.isTop?'#16a34a':'#ffffff';
-  const sw=pt.isTop?'2.2':'1.1';
-  if(mode==='landscape'&&eng==='vina'){
-   const r=pt.isTop?5.8:4.8;
-   out.push(`<polygon class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" points="${cx.toFixed(1)},${(cy-r).toFixed(1)} ${(cx+r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy+r).toFixed(1)} ${(cx-r).toFixed(1)},${cy.toFixed(1)}" fill="${fill}" fill-opacity="0.9" stroke="${stroke}" stroke-width="${sw}" style="cursor:pointer"/>`);
-  }else{
-   const r=pt.isTop?5.5:4.3;
-   out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="0.88" stroke="${stroke}" stroke-width="${sw}" style="cursor:pointer"/>`);
+  const mxA = Math.max(1, ...xAll), myA = Math.max(1, ...yAll);
+  const mxT = Math.max(1, ...xTop), myT = Math.max(1, ...yTop);
+  const bw = plotW / nBins, bh = plotH / nBins;
+  for (let i = 0; i < nBins; i++) {
+   const h1 = (xAll[i] / mxA) * (marg - 4);
+   const h2 = (xTop[i] / mxT) * (marg - 10);
+   if (h1 > 0.5) out.push(`<rect x="${(padL + i * bw + 0.8).toFixed(1)}" y="${(padT - 6 - h1).toFixed(1)}" width="${Math.max(1, bw - 1.6).toFixed(1)}" height="${h1.toFixed(1)}" rx="1" fill="#cbd5e1"/>`);
+   if (h2 > 0.5) out.push(`<rect x="${(padL + i * bw + 1.4).toFixed(1)}" y="${(padT - 6 - h2).toFixed(1)}" width="${Math.max(1, bw - 2.8).toFixed(1)}" height="${h2.toFixed(1)}" rx="1" fill="${_OI.green}" fill-opacity="0.68"/>`);
+   const w1 = (yAll[i] / myA) * (marg - 4);
+   const w2 = (yTop[i] / myT) * (marg - 10);
+   const py = padT + plotH - (i + 1) * bh;
+   if (w1 > 0.5) out.push(`<rect x="${(padL + plotW + 6).toFixed(1)}" y="${(py + 0.8).toFixed(1)}" width="${w1.toFixed(1)}" height="${Math.max(1, bh - 1.6).toFixed(1)}" rx="1" fill="#cbd5e1"/>`);
+   if (w2 > 0.5) out.push(`<rect x="${(padL + plotW + 6).toFixed(1)}" y="${(py + 1.4).toFixed(1)}" width="${w2.toFixed(1)}" height="${Math.max(1, bh - 2.8).toFixed(1)}" rx="1" fill="${_OI.green}" fill-opacity="0.68"/>`);
   }
  }
+
+ out.push(`<g clip-path="url(#${clipId})">`);
+
+ if (mode === 'landscape') {
+  const bgPts = pts.filter(p => !p.isTop);
+  const topPts = pts.filter(p => p.isTop);
+  if (pts.length >= 25 && bgPts.length >= 10) {
+   const hr = 11.5, sxStep = 1.5 * hr, syStep = Math.sqrt(3) * hr;
+   const bins = new Map();
+   for (const pt of bgPts) {
+    const px = sx(pt.x) - padL, py = sy(pt.y) - padT;
+    const col = Math.round(px / sxStep);
+    const yOff = (Math.abs(col) % 2 === 1) ? syStep / 2 : 0;
+    const row = Math.round((py - yOff) / syStep);
+    const key = col + ',' + row;
+    bins.set(key, (bins.get(key) || 0) + 1);
+   }
+   const maxC = Math.max(1, ...bins.values());
+   for (const [k, cnt] of bins.entries()) {
+    const [col, row] = k.split(',').map(Number);
+    const yOff = (Math.abs(col) % 2 === 1) ? syStep / 2 : 0;
+    const cx = padL + col * sxStep, cy = padT + row * syStep + yOff;
+    const t = Math.pow(cnt / maxC, 0.72);
+    out.push(`<path d="${_hexPath(cx, cy, hr - 0.5)}" fill="${_densityColor(t)}" fill-opacity="0.72" stroke="#ffffff" stroke-width="0.6"><title>${cnt} poses</title></path>`);
+   }
+  } else {
+   for (const pt of bgPts) {
+    const cx = sx(pt.x), cy = sy(pt.y);
+    const eng = pt.engine || _inferPlotRowEngine(pt.row);
+    const fill = eng === 'vina' ? _OI.vermilion : _OI.muted;
+    out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="${fill}" fill-opacity="0.52" stroke="#fff" stroke-width="0.6" style="cursor:pointer"><title>${_escXml(String(pt.file || ''))}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}</title></circle>`);
+   }
+  }
+  for (const pt of topPts) {
+   const cx = sx(pt.x), cy = sy(pt.y);
+   const eng = pt.engine || _inferPlotRowEngine(pt.row);
+   const nm = pt.row?.Name || pt.file || '';
+   if (eng === 'vina') {
+    const r = 5.4;
+    out.push(`<polygon class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" points="${cx.toFixed(1)},${(cy-r).toFixed(1)} ${(cx+r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy+r).toFixed(1)} ${(cx-r).toFixed(1)},${cy.toFixed(1)}" fill="${_OI.vermilion}" stroke="#ffffff" stroke-width="1.3" style="cursor:pointer"><title>${_escXml(String(nm))}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}</title></polygon>`);
+   } else {
+    out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.8" fill="${_OI.green}" fill-opacity="0.92" stroke="#ffffff" stroke-width="1.3" style="cursor:pointer"><title>${_escXml(String(nm))}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}</title></circle>`);
+   }
+  }
+ } else if (mode === 'waterfall') {
+  const baseVal = model.lower ? yDom.max : yDom.min;
+  const baseY = sy(baseVal);
+  if (model.top10 && model.top10 < pts.length) {
+   const xCut = sx(model.top10 + 0.5);
+   out.push(`<line x1="${xCut.toFixed(1)}" y1="${padT}" x2="${xCut.toFixed(1)}" y2="${padT + plotH}" stroke="${_OI.green}" stroke-width="1.1" stroke-dasharray="4,3"/>`);
+   out.push(`<text x="${(xCut + 6).toFixed(1)}" y="${padT + 15}" font-family="${_DF_FONT}" font-size="10" font-weight="700" fill="#047857" paint-order="stroke" stroke="#ffffff" stroke-width="3">Top 10% (n=${model.top10})</text>`);
+  }
+  if (/^cnnscore$/i.test(model.yKey || '') && yDom.min < 0.7 && yDom.max > 0.7) {
+   const y70 = sy(0.7);
+   out.push(`<line x1="${padL}" y1="${y70.toFixed(1)}" x2="${padL + plotW}" y2="${y70.toFixed(1)}" stroke="${_OI.slate}" stroke-width="0.9" stroke-dasharray="3,3"/>`);
+  }
+  pts.forEach((pt, i) => {
+   const cx = sx(pt.x), cy = sy(pt.y);
+   const col = pt.isTop ? _OI.green : (i < pts.length * 0.3 ? _OI.blue : _OI.muted);
+   out.push(`<line x1="${cx.toFixed(1)}" y1="${baseY.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${col}" stroke-opacity="0.5" stroke-width="${pt.isTop ? '2' : '1.2'}"/>`);
+   out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${pt.isTop ? '4.8' : '3.2'}" fill="${col}" stroke="#ffffff" stroke-width="0.9" style="cursor:pointer"><title>#${pt.x} ${_escXml(pt.name)}: ${pt.y.toFixed(3)}</title></circle>`);
+  });
+  const topList = pts.slice(0, Math.min(5, pts.length));
+  if (topList.length) {
+   const boxW = 216, boxH = 22 + topList.length * 15;
+   const bx = padL + plotW - boxW - 6;
+   const by = model.lower ? (padT + plotH - boxH - 8) : (padT + 8);
+   out.push(`<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${boxW}" height="${boxH}" rx="6" fill="#ffffff" fill-opacity="0.94" stroke="#cbd5e1" stroke-width="1"/>`);
+   out.push(`<text x="${(bx + 10).toFixed(1)}" y="${(by + 14).toFixed(1)}" font-family="${_DF_FONT}" font-size="9.5" font-weight="700" fill="#047857">Top ${topList.length} Ranked Compounds</text>`);
+   topList.forEach((pt, idx) => {
+    const ry = by + 29 + idx * 15;
+    out.push(`<text x="${(bx + 10).toFixed(1)}" y="${ry.toFixed(1)}" font-family="${_DF_FONT}" font-size="9" font-weight="600" fill="${_OI.ink}">#${idx + 1} ${_escXml(_shortLabel(pt.name, 20))}</text>`);
+    out.push(`<text x="${(bx + boxW - 10).toFixed(1)}" y="${ry.toFixed(1)}" text-anchor="end" font-family="${_DF_FONT}" font-size="9" font-weight="700" fill="${_OI.green}">${pt.y.toFixed(3)}</text>`);
+   });
+  }
+ } else if (mode === 'quadrant') {
+  const hitPts = pts.filter(p => p.inHitZone).slice(0, 5);
+  for (const pt of pts) {
+   const cx = sx(pt.x), cy = sy(pt.y);
+   const fill = pt.inHitZone ? _OI.green : _OI.blue;
+   out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${pt.inHitZone ? '5.2' : '3.8'}" fill="${fill}" fill-opacity="${pt.inHitZone ? '0.92' : '0.58'}" stroke="#ffffff" stroke-width="1.1" style="cursor:pointer"><title>${_escXml(pt.name)}: ${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}</title></circle>`);
+  }
+  const placedY = [];
+  hitPts.slice().sort((a, b) => sy(a.y) - sy(b.y)).forEach((pt) => {
+   const cx = sx(pt.x);
+   let ly = Math.max(padT + 22, sy(pt.y) - 7);
+   for (const py of placedY) { if (Math.abs(ly - py) < 13) ly = py + 13; }
+   ly = Math.min(padT + plotH - 6, ly);
+   placedY.push(ly);
+   const anchor = cx > padL + plotW - 115 ? 'end' : 'start';
+   const tx = anchor === 'end' ? cx - 7 : cx + 7;
+   out.push(`<text x="${tx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="${_DF_FONT}" font-size="9" font-weight="600" fill="${_OI.ink}" paint-order="stroke" stroke="#ffffff" stroke-width="3">${_escXml(_shortLabel(pt.name, 18))}</text>`);
+  });
+ } else if (mode === 'bubble') {
+  const sVals = pts.map(p => p.sizeVal).filter(Number.isFinite);
+  const sMin = sVals.length ? Math.min(...sVals) : 0, sMax = sVals.length ? Math.max(...sVals) : 1;
+  const sSpan = (sMax - sMin) || 1;
+  for (const pt of pts) {
+   const cx = sx(pt.x), cy = sy(pt.y);
+   const r = Number.isFinite(pt.sizeVal) ? (4.2 + ((pt.sizeVal - sMin) / sSpan) * 7.8) : 5.2;
+   const fill = pt.painsAlert ? _OI.vermilion : _OI.blue;
+   out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" fill-opacity="${pt.painsAlert ? '0.32' : '0.62'}" stroke="${pt.painsAlert ? _OI.vermilion : '#ffffff'}" stroke-width="${pt.painsAlert ? '1.8' : '1.1'}" style="cursor:pointer"><title>${_escXml(pt.name)}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}${Number.isFinite(pt.sizeVal) ? ' | ' + model.sizeKey + '=' + pt.sizeVal.toFixed(2) : ''}${pt.painsAlert ? ' (PAINS Alert)' : ''}</title></circle>`);
+  }
+ } else {
+  // funnel / parity
+  for (const pt of pts) {
+   const cx = sx(pt.x), cy = sy(pt.y);
+   const fill = mode === 'funnel'
+    ? (pt.tier === 1 ? _OI.green : (pt.tier === 2 ? _OI.orange : _OI.vermilion))
+    : (pt.isTop ? _OI.green : _OI.blue);
+   out.push(`<circle class="rs-pt" data-pt-idx="${_escXml(String(pt.idx))}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${pt.isTop ? '5.4' : '4.2'}" fill="${fill}" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.2" style="cursor:pointer"><title>${_escXml(String(pt.file || ''))}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}</title></circle>`);
+  }
+ }
+
+ out.push('</g>');
+ out.push(axesSvg);
  out.push('</svg>');
  return out.join('');
 }
-function exportSvgAsPng300Dpi(svgText,fileName,width=860,height=380){
- const scale=3; // 3x rasterization (~300 DPI at 8.6 x 3.8 in)
- const blob=new Blob([svgText],{type:'image/svg+xml;charset=utf-8'});
- const url=URL.createObjectURL(blob);
- const img=new Image();
- img.onload=()=>{
-  try{
-   const c=document.createElement('canvas');
-   c.width=width*scale;c.height=height*scale;
-   const ctx=c.getContext('2d');
-   ctx.fillStyle='#ffffff';
-   ctx.fillRect(0,0,c.width,c.height);
-   ctx.scale(scale,scale);
-   ctx.drawImage(img,0,0,width,height);
-   c.toBlob(png=>{
+
+function exportSvgAsPng600Dpi(svgText, fileName, width = 720, height = 440) {
+ const scale = 6; // 4320 px wide = exact 600 DPI at 7.2 in journal double-column width
+ const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+ const url = URL.createObjectURL(blob);
+ const img = new Image();
+ img.onload = () => {
+  try {
+   const c = document.createElement('canvas');
+   c.width = width * scale; c.height = height * scale;
+   const ctx = c.getContext('2d');
+   ctx.fillStyle = '#ffffff';
+   ctx.fillRect(0, 0, c.width, c.height);
+   ctx.scale(scale, scale);
+   ctx.drawImage(img, 0, 0, width, height);
+   c.toBlob(png => {
     URL.revokeObjectURL(url);
-    if(png)_triggerBlobDownload(png,fileName);
-   },'image/png');
-  }catch{URL.revokeObjectURL(url);}
+    if (png) _triggerBlobDownload(png, fileName);
+   }, 'image/png');
+  } catch { URL.revokeObjectURL(url); }
  };
- img.onerror=()=>URL.revokeObjectURL(url);
- img.src=url;
+ img.onerror = () => URL.revokeObjectURL(url);
+ img.src = url;
+}
+function exportSvgAsPng300Dpi(svgText, fileName, width = 720, height = 440) {
+ return exportSvgAsPng600Dpi(svgText, fileName, width, height);
 }
 
-function renderResultsScatter(owner,rows){
- const wrap=typeof $==='function'?$('resultsScatterWrap'):null;
- if(!wrap)return;
- const ranks=typeof rankResults==='function'&&owner?rankResults(owner.rows,owner.rankMetric):null;
- const topSet=new Set();
- if(ranks&&typeof ranks.forEach==='function'){
-  ranks.forEach((v,k)=>{if(v==='top')topSet.add(k);});
- }
- const model=buildResultsScatterModel(rows,{
-  xKey:resultsScatterState.xKey,
-  yKey:resultsScatterState.yKey,
-  isTopFn:(row)=>{
-   if(!ranks)return false;
-   if(typeof ranks.get==='function'){
-    const f=String(row.File||row.file||'').trim(),rec=String(row.Record??row.record??'').trim();
-    if(f&&rec&&ranks.get(f+'|'+rec)==='top')return true;
-    if(ranks.get(row)==='top')return true;
-   }
-   return false;
+function renderResultsScatter(owner, rows) {
+ const wrap = typeof $ === 'function' ? $('resultsScatterWrap') : null;
+ if (!wrap) return;
+ const ranks = typeof rankResults === 'function' && owner ? rankResults(owner.rows, owner.rankMetric) : null;
+ const model = buildResultsScatterModel(rows, {
+  xKey: resultsScatterState.xKey,
+  yKey: resultsScatterState.yKey,
+  isTopFn: (row) => {
+   if (!ranks || typeof ranks.get !== 'function') return false;
+   const f = String(row.File || row.file || '').trim(), rec = String(row.Record ?? row.record ?? '').trim();
+   if (f && rec && ranks.get(f + '|' + rec) === 'top') return true;
+   return ranks.get(row) === 'top';
   },
  });
- const plotMode=resultsScatterState.mode||'landscape';
- const activeModel=plotMode==='funnel'?buildConsensusFunnelModel(typeof lastConsensusData!=='undefined'?lastConsensusData:null,rows):plotMode==='parity'?buildEngineParityModel(rows):{...model,mode:'landscape'};
- _lastScatterArgs={owner,rows};
- const pBtn=typeof $==='function'?$('plotToggleBtn'):null;
- if(plotMode==='landscape'&&model.points.length<2){
-  wrap.hidden=true;wrap.replaceChildren();
-  if(pBtn){pBtn.hidden=true;pBtn.classList.remove('is-open');pBtn.setAttribute('aria-expanded','false');}
+ // Inject virtual CNN_VS numeric option for landscape mode
+ if (model.numCols && !model.numCols.includes('CNN_VS') && rows.some(r => Number.isFinite(Number(r?.CNNscore)) && Number.isFinite(Number(r?.CNNaffinity)))) {
+  model.numCols.push('CNN_VS');
+ }
+ const plotMode = resultsScatterState.mode || 'landscape';
+ let activeModel;
+ if (plotMode === 'funnel') {
+  activeModel = buildConsensusFunnelModel(typeof lastConsensusData !== 'undefined' ? lastConsensusData : null, rows);
+ } else if (plotMode === 'parity') {
+  activeModel = buildEngineParityModel(rows);
+ } else if (plotMode === 'quadrant' || plotMode === 'waterfall' || plotMode === 'bubble') {
+  const xOv = plotMode === 'quadrant' ? resultsScatterState.qxKey : plotMode === 'waterfall' ? resultsScatterState.wfKey : resultsScatterState.bxKey;
+  const yOv = plotMode === 'quadrant' ? resultsScatterState.qyKey : plotMode === 'bubble' ? resultsScatterState.byKey : null;
+  activeModel = buildModernCompoundPlotModel(rows, plotMode, owner, xOv, yOv);
+ } else {
+  if (resultsScatterState.xKey === 'CNN_VS' || resultsScatterState.yKey === 'CNN_VS') {
+   const pts = rows.map((r, idx) => ({
+    idx,
+    x: _rowValByKey(r, resultsScatterState.xKey || model.xKey),
+    y: _rowValByKey(r, resultsScatterState.yKey || model.yKey),
+    file: r?.File || r?.Name || '',
+    recNum: r?.Record || r?.['Pose #'] || '',
+    engine: _inferPlotRowEngine(r),
+    isTop: Boolean(ranks && ranks.get(r) === 'top'),
+    row: r,
+   })).filter(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+   activeModel = { ...model, mode: 'landscape', xKey: resultsScatterState.xKey || model.xKey, yKey: resultsScatterState.yKey || model.yKey, points: pts };
+  } else {
+   activeModel = { ...model, mode: 'landscape' };
+  }
+ }
+ _lastScatterArgs = { owner, rows };
+ const pBtn = typeof $ === 'function' ? $('plotToggleBtn') : null;
+ if (plotMode === 'landscape' && model.points.length < 2) {
+  wrap.hidden = true; wrap.replaceChildren();
+  if (pBtn) { pBtn.hidden = true; pBtn.classList.remove('is-open'); pBtn.setAttribute('aria-expanded', 'false'); }
   return;
  }
- if(model.points.length>=2){resultsScatterState.xKey=model.xKey;resultsScatterState.yKey=model.yKey;}
- if(pBtn){
-  pBtn.hidden=false;
-  pBtn.classList.toggle('is-open',!resultsScatterState.collapsed);
-  pBtn.setAttribute('aria-expanded',String(!resultsScatterState.collapsed));
+ if (plotMode === 'landscape' && model.points.length >= 2 && !resultsScatterState.xKey) {
+  resultsScatterState.xKey = model.xKey; resultsScatterState.yKey = model.yKey;
  }
- if(resultsScatterState.collapsed){wrap.hidden=true;wrap.replaceChildren();return;}
- wrap.hidden=false;
+ if (pBtn) {
+  pBtn.hidden = false;
+  pBtn.classList.toggle('is-open', !resultsScatterState.collapsed);
+  pBtn.setAttribute('aria-expanded', String(!resultsScatterState.collapsed));
+ }
+ if (resultsScatterState.collapsed) { wrap.hidden = true; wrap.replaceChildren(); return; }
+ wrap.hidden = false;
  wrap.replaceChildren();
 
- const head=el('div');head.className='rs-head';
- const title=el('div');title.className='rs-title';
- const titleLabel=plotMode==='funnel'?('Consensus Funnel ('+activeModel.points.length+' poses)'):plotMode==='parity'?('Multi-Engine Parity ('+activeModel.points.length+' pairs)'):('Score Landscape ('+activeModel.points.length+' poses)');
- title.append(el('span',titleLabel));
- const ctrls=el('div');ctrls.className='rs-controls';
+ const head = el('div'); head.className = 'rs-head';
+ const title = el('div'); title.className = 'rs-title';
+ const titleMap = {
+  landscape: `Score Landscape (${activeModel.points.length} poses)`,
+  quadrant: `Hit Quadrant (${activeModel.points.length} compounds)`,
+  waterfall: `Rank Waterfall (${activeModel.points.length} compounds)`,
+  bubble: `MPO Bubble (${activeModel.points.length} compounds)`,
+  funnel: `Consensus Funnel (${activeModel.points.length} poses)`,
+  parity: `Engine Parity (${activeModel.points.length} pairs)`,
+ };
+ title.append(el('span', titleMap[plotMode] || 'Results Plot'));
+ const ctrls = el('div'); ctrls.className = 'rs-controls';
 
- const modeSel=el('select');modeSel.title='Plot mode';
- for(const [mv,ml] of [['landscape','Plot: Score Landscape'],['funnel','Plot: Consensus Funnel (RMSD)'],['parity','Plot: Engine Parity (GNINA vs Vina)']]){
-  const om=el('option',ml);om.value=mv;if(mv===plotMode)om.selected=true;modeSel.append(om);
+ const modeSel = el('select'); modeSel.title = 'Plot mode';
+ for (const [mv, ml] of [
+  ['landscape', 'Plot: Density Landscape'],
+  ['quadrant', 'Plot: Hit Quadrant'],
+  ['waterfall', 'Plot: Rank Waterfall'],
+  ['bubble', 'Plot: MPO Bubble'],
+  ['funnel', 'Plot: Consensus Funnel (RMSD)'],
+  ['parity', 'Plot: Engine Parity (GNINA vs Vina)'],
+ ]) {
+  const om = el('option', ml); om.value = mv; if (mv === plotMode) om.selected = true; modeSel.append(om);
  }
- modeSel.onchange=()=>{resultsScatterState.mode=modeSel.value;renderResultsScatter(owner,rows);};
+ modeSel.onchange = () => { resultsScatterState.mode = modeSel.value; renderResultsScatter(owner, rows); };
  ctrls.append(modeSel);
 
- if(plotMode==='landscape'){
-  const xSel=el('select');xSel.title='X-axis metric';
-  const ySel=el('select');ySel.title='Y-axis metric';
-  for(const k of model.numCols){
-   const ox=el('option','X: '+k);ox.value=k;if(k===model.xKey)ox.selected=true;xSel.append(ox);
-   const oy=el('option','Y: '+k);oy.value=k;if(k===model.yKey)oy.selected=true;ySel.append(oy);
+ if (plotMode === 'landscape' || plotMode === 'quadrant' || plotMode === 'bubble') {
+  const cols = activeModel.numCols || model.numCols || [];
+  const xSel = el('select'); xSel.title = 'X-axis metric';
+  const ySel = el('select'); ySel.title = 'Y-axis metric';
+  for (const k of cols) {
+   const ox = el('option', 'X: ' + k); ox.value = k; if (k === activeModel.xKey) ox.selected = true; xSel.append(ox);
+   const oy = el('option', 'Y: ' + k); oy.value = k; if (k === activeModel.yKey) oy.selected = true; ySel.append(oy);
   }
-  xSel.onchange=()=>{resultsScatterState.xKey=xSel.value;renderResultsScatter(owner,rows);};
-  ySel.onchange=()=>{resultsScatterState.yKey=ySel.value;renderResultsScatter(owner,rows);};
-  ctrls.append(xSel,ySel);
+  xSel.onchange = () => {
+   if (plotMode === 'quadrant') resultsScatterState.qxKey = xSel.value;
+   else if (plotMode === 'bubble') resultsScatterState.bxKey = xSel.value;
+   else resultsScatterState.xKey = xSel.value;
+   renderResultsScatter(owner, rows);
+  };
+  ySel.onchange = () => {
+   if (plotMode === 'quadrant') resultsScatterState.qyKey = ySel.value;
+   else if (plotMode === 'bubble') resultsScatterState.byKey = ySel.value;
+   else resultsScatterState.yKey = ySel.value;
+   renderResultsScatter(owner, rows);
+  };
+  ctrls.append(xSel, ySel);
+ } else if (plotMode === 'waterfall') {
+  const cols = activeModel.numCols || [];
+  const mSel = el('select'); mSel.title = 'Ranking metric';
+  for (const k of cols) {
+   const om = el('option', 'Metric: ' + k); om.value = k; if (k === activeModel.yKey) om.selected = true; mSel.append(om);
+  }
+  mSel.onchange = () => { resultsScatterState.wfKey = mSel.value; renderResultsScatter(owner, rows); };
+  ctrls.append(mSel);
  }
 
- const svgBtn=el('button','Export SVG');svgBtn.type='button';
- svgBtn.disabled=activeModel.points.length<1;
- svgBtn.onclick=()=>{
-  const svg=buildPublicationPlotSvg(activeModel,{width:860,height:380});
-  const base=safeDownloadName((owner?.name||'gnina_results')+'_'+plotMode+'_plot.svg');
-  _triggerBlobDownload(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),base);
+ const svgBtn = el('button', 'Export SVG'); svgBtn.type = 'button';
+ svgBtn.disabled = activeModel.points.length < 1;
+ svgBtn.onclick = () => {
+  const svg = buildPublicationPlotSvg(activeModel, { width: 720, height: 440 });
+  _triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), safeDownloadName((owner?.name || 'dockforge') + '_' + plotMode + '.svg'));
  };
- const pngBtn=el('button','300-DPI PNG');pngBtn.type='button';
- pngBtn.disabled=activeModel.points.length<1;
- pngBtn.onclick=()=>{
-  const svg=buildPublicationPlotSvg(activeModel,{width:860,height:380});
-  const base=safeDownloadName((owner?.name||'gnina_results')+'_'+plotMode+'_300dpi.png');
-  exportSvgAsPng300Dpi(svg,base,860,380);
+ const pngBtn = el('button', '600-DPI PNG'); pngBtn.type = 'button';
+ pngBtn.disabled = activeModel.points.length < 1;
+ pngBtn.onclick = () => {
+  const svg = buildPublicationPlotSvg(activeModel, { width: 720, height: 440 });
+  exportSvgAsPng600Dpi(svg, safeDownloadName((owner?.name || 'dockforge') + '_' + plotMode + '_600dpi.png'), 720, 440);
  };
- const togBtn=el('button',resultsScatterState.collapsed?'Show Plot':'Hide Plot');togBtn.type='button';
- togBtn.onclick=()=>{resultsScatterState.collapsed=!resultsScatterState.collapsed;renderResultsScatter(owner,rows);};
+ const togBtn = el('button', 'Hide Plot'); togBtn.type = 'button';
+ togBtn.onclick = () => { resultsScatterState.collapsed = true; renderResultsScatter(owner, rows); };
 
- ctrls.append(svgBtn,pngBtn,togBtn);
- head.append(title,ctrls);
+ ctrls.append(svgBtn, pngBtn, togBtn);
+ head.append(title, ctrls);
  wrap.append(head);
- if(resultsScatterState.collapsed)return;
 
- if(activeModel.points.length<1){
-  const emptyMsg=el('div',plotMode==='funnel'?'Run both GNINA and AutoDock Vina (with SDF coordinates) to compute cross-engine 3D RMSD for the Consensus Funnel.':'Run both GNINA and AutoDock Vina on the same compound to view the Multi-Engine Parity scatter.');
-  emptyMsg.style.cssText='padding:14px;font-size:12px;color:#64748b;text-align:center;';
+ if (plotMode === 'bubble' && activeModel.hasDescriptors === false) {
+  const note = el('div', 'Tip: Click Descriptors in the toolbar to unlock cLogP, QED, and PAINS sizing.', 'rs-note-bar');
+  wrap.append(note);
+ }
+ if (plotMode === 'funnel' && activeModel.points.length > 0 && activeModel.points.every(pt => Math.abs(pt.x) < 1e-9)) {
+  const msg = el('div', 'Single-engine run detected (no cross-engine partner RMSD). Enable Multi-docking (GNINA + AutoDock Vina) to plot the Consensus Funnel.');
+  msg.style.cssText = 'padding:14px;font-size:12px;color:#64748b;text-align:center;';
+  wrap.append(msg);
+  return;
+ }
+ if (activeModel.points.length < 1) {
+  const emptyMsg = el('div', plotMode === 'funnel' ? 'Run both GNINA and AutoDock Vina (with SDF coordinates) to view cross-engine RMSD convergence.' : plotMode === 'parity' ? 'Run both GNINA and AutoDock Vina on the same compound to view Multi-Engine Parity.' : 'Not enough numeric values for this plot mode.');
+  emptyMsg.style.cssText = 'padding:14px;font-size:12px;color:#64748b;text-align:center;';
   wrap.append(emptyMsg);
   return;
  }
- const stage=el('div');stage.className='rs-stage';
- stage.innerHTML=buildPublicationPlotSvg(activeModel,{width:960,height:230});
+ const stage = el('div'); stage.className = 'rs-stage';
+ stage.innerHTML = buildPublicationPlotSvg(activeModel, { width: 920, height: 340 });
  const tip=el('div');tip.className='rs-tip';tip.hidden=true;
  stage.append(tip);
  const byIdx=new Map(activeModel.points.map(pt=>[String(pt.idx),pt]));
@@ -5553,8 +6192,9 @@ function applyDescriptorsToResults(owner,descByFileId){
  const addedCols=['MW','cLogP','TPSA','HBD','HBA','RotBonds','QED','Ro5','LE','LLE','PAINS'];
  let updated=0,painsRows=0;
  for(const row of (owner.rows||[])){
+  const nm=String(row.Name||row.Ligand||'').trim().toLowerCase();
   const f=_matchRowToDescriptorFile(row,files);
-  const d=f?descByFileId[f.id]:null;
+  const d=(nm&&descByFileId['name::'+nm]?.ok)?descByFileId['name::'+nm]:(f&&descByFileId[f.id]?.ok?descByFileId[f.id]:null);
   if(!d)continue;
   const energyKey=Object.keys(row).find(k=>/^(energy|affinity|minimizedaffinity|vina)$/i.test(k.trim())||/kcal/i.test(k));
   const cnnAffKey=Object.keys(row).find(k=>/^cnnaffinity$/i.test(k.trim()));
@@ -5567,14 +6207,15 @@ function applyDescriptorsToResults(owner,descByFileId){
   row.RotBonds=d.rot_bonds!=null?String(d.rot_bonds):'';
   row.QED=d.qed!=null?String(d.qed):'';
   row.Ro5=d.ro5_violations!=null?String(d.ro5_violations):'';
-  row.LE=le!=null?String(le):'';
+  if(!('LE (kcal/mol/HA)' in row))row.LE=le!=null?String(le):'';else delete row.LE;
   row.LLE=lle!=null?String(lle):'';
   row.PAINS=d.pains_count>0?`Alert (${d.pains_count})`:'Clean';
   if(d.pains_count>0)painsRows++;
   updated++;
  }
  if(updated>0&&typeof visibleCols!=='undefined'&&typeof visibleCols?.add==='function'){
-  for(const c of addedCols)visibleCols.add(c);
+  const _hasLe=(owner.rows||[]).some(r=>r&&('LE (kcal/mol/HA)' in r));
+  for(const c of addedCols){if(c==='LE'&&_hasLe){visibleCols.delete('LE');continue;}visibleCols.add(c);}
  }
  if(owner.id)descriptorsCacheByProject.set(owner.id,descByFileId);
  return {updated,painsRows};
@@ -5608,21 +6249,43 @@ async function runResultsDescriptors(opts={}){
  const btn=$('descriptorsBtn');
  if(btn&&!silent){btn.disabled=true;btn.textContent='Computing…';}
  try{
-  const payloadLigands=ligFiles.map(f=>{
-   const first=(typeof structureParts==='function'?structureParts(f)[0]:f.data)||f.data;
+  const _molNameFromBlock=(blk,ext)=>{
+   const lines=String(blk||'').split(/\r?\n/);
+   if(ext==='mol2'){
+    const idx=lines.findIndex(l=>l.trim()==='@<TRIPOS>MOLECULE');
+    return (idx>=0&&lines[idx+1]?lines[idx+1].trim():'');
+   }
+   return (lines[0]||'').trim();
+  };
+  const payloadLigands=[];
+  const seenNames=new Set();
+  for(const f of ligFiles){
+   const parts=(typeof structureParts==='function'?structureParts(f):[f.data]).filter(Boolean);
    const ext=(String(f.name||'').split('.').pop()||'sdf').toLowerCase();
-   return {id:f.id,data:first,ext};
-  });
+   if(!parts.length)continue;
+   payloadLigands.push({id:f.id,data:parts[0],ext});
+   for(const blk of parts){
+    const nm=_molNameFromBlock(blk,ext).toLowerCase();
+    if(nm&&!seenNames.has(nm)){
+     seenNames.add(nm);
+     payloadLigands.push({id:'name::'+nm,data:blk,ext});
+    }
+   }
+  }
   const reqPid=p.id;
-  const r=await fetch('/api/v1/qc/descriptors',{
-   method:'POST',
-   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
-   body:JSON.stringify({ligands:payloadLigands}),
-  });
-  const data=await r.json().catch(()=>({}));
-  if(p.id!==reqPid)return;
-  if(!r.ok)throw new Error(data?.detail||('Descriptors failed ('+r.status+')'));
-  const results=data?.results||{};
+  const results={};
+  for(let i=0;i<payloadLigands.length;i+=50){
+   const chunk=payloadLigands.slice(i,i+50);
+   const r=await fetch('/api/v1/qc/descriptors',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+    body:JSON.stringify({ligands:chunk}),
+   });
+   const data=await r.json().catch(()=>({}));
+   if(p.id!==reqPid)return;
+   if(!r.ok)throw new Error(data?.detail||('Descriptors failed ('+r.status+')'));
+   Object.assign(results,data?.results||{});
+  }
   const {updated,painsRows}=applyDescriptorsToResults(p,results);
   if(typeof renderResults==='function')renderResults(true);
   try{
@@ -10571,54 +11234,342 @@ initScreeningControls();
     }
     if($('enrStatus'))$('enrStatus').textContent=`Loaded ${enrMap.size} ligand labels from ${f.name}.`;
   });
-  $('enrRunBtn')?.addEventListener('click',async()=>{
-    const st=$('enrStatus'),grid=$('enrMetricsGrid'),plot=$('enrPlotWrap'),exp=$('enrExportSvgBtn');
-    if(!enrMap.size){if(st)st.textContent='Upload a 2-column CSV (ligand,label) first.';return;}
-    const key=$('enrMetricSelect')?.value||'CNNscore';
-    const higher=(key!=='Affinity (kcal/mol)');
-    const bestByLig=new Map();
-    for(const r of (p?.rows||[])){
-      const nm=String(r.Name||r.Ligand||r['Lig #']||'').trim();
-      const sc=Number(r[key]);
-      if(!nm||!Number.isFinite(sc))continue;
-      const k=nm.toLowerCase();
-      if(!enrMap.has(k))continue;
-      if(!bestByLig.has(k)||(higher?sc>bestByLig.get(k).score:sc<bestByLig.get(k).score))bestByLig.set(k,{name:nm,score:sc,target:enrMap.get(k)});
+  const _enrState = { panelB: 'semilog', series: [], primaryKey: 'CNNscore', mode: 'binary', contData: null };
+  const _METRIC_DEFS = [
+    { key: 'CNNscore', label: 'CNNscore', higher: true, color: '#009E73', dash: '' },
+    { key: 'CNN_VS', label: 'CNN_VS', higher: true, color: '#0072B2', dash: '6,3' },
+    { key: 'CNNaffinity', label: 'CNNaffinity', higher: true, color: '#E69F00', dash: '' },
+    { key: 'LE (kcal/mol/HA)', label: 'LE', higher: true, color: '#CC79A7', dash: '4,2,1.5,2' },
+    { key: 'Affinity (kcal/mol)', label: 'Affinity', higher: false, color: '#D55E00', dash: '2,3' },
+  ];
+
+  // Ensure a 600-DPI PNG export button sits right next to Export SVG
+  const _expSvg = $('enrExportSvgBtn');
+  let _expPng = $('enrExportPngBtn');
+  if (_expSvg && !_expPng && _expSvg.parentElement) {
+    _expPng = document.createElement('button');
+    _expPng.type = 'button';
+    _expPng.id = 'enrExportPngBtn';
+    _expPng.textContent = '600-DPI PNG';
+    _expPng.hidden = true;
+    _expSvg.insertAdjacentElement('afterend', _expPng);
+    _expPng.addEventListener('click', () => {
+      if (lastSvg && typeof exportSvgAsPng600Dpi === 'function') {
+        exportSvgAsPng600Dpi(lastSvg, 'enrichment_benchmark_600dpi.png', 780, 390);
+      }
+    });
+  }
+
+  function _enrValFromRow(r, key) {
+    if (key === 'CNN_VS') {
+      const cs = Number(r.CNNscore), ca = Number(r.CNNaffinity);
+      return (Number.isFinite(cs) && Number.isFinite(ca)) ? cs * ca : NaN;
     }
-    const pairs=[...bestByLig.values()];
-    if(pairs.length<3){if(st)st.textContent=`Only ${pairs.length} ligand(s) matched Results table names for ${key}.`;return;}
-    if(st)st.textContent='Computing enrichment metrics...';
-    const r=await fetch('/api/v1/qc/enrichment',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},body:JSON.stringify({pairs,higher_is_better:higher})});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){if(st)st.textContent=d?.detail||'Enrichment failed.';return;}
-    if(grid){
+    if (key === 'LE (kcal/mol/HA)') {
+      const v = Number(r['LE (kcal/mol/HA)']);
+      return Number.isFinite(v) ? v : Number(r.LE);
+    }
+    if (key === 'Affinity (kcal/mol)') {
+      const v = r['Affinity (kcal/mol)'] ?? r.minimizedAffinity ?? r.Affinity;
+      return v === '' || v == null ? NaN : Number(v);
+    }
+    const v = r[key];
+    return v === '' || v == null ? NaN : Number(v);
+  }
+
+  function _computeBinaryCurves(pairs, higher) {
+    const sorted = pairs.slice().sort((a, b) => higher ? (b.score - a.score) : (a.score - b.score));
+    const P = sorted.filter(x => x.target === 1).length;
+    const N = sorted.length - P;
+    if (!P || !N) return null;
+    let tp = 0, fp = 0, i = 0, prevR = 0, ap = 0;
+    const roc = [[0, 0]], pr = [];
+    while (i < sorted.length) {
+      const sc = sorted[i].score;
+      while (i < sorted.length && sorted[i].score === sc) {
+        if (sorted[i].target === 1) tp++; else fp++;
+        i++;
+      }
+      const fpr = fp / N, tpr = tp / P, prec = tp / (tp + fp);
+      roc.push([fpr, tpr]);
+      pr.push([tpr, prec]);
+      ap += (tpr - prevR) * prec;
+      prevR = tpr;
+    }
+    if (roc[roc.length - 1][0] !== 1 || roc[roc.length - 1][1] !== 1) roc.push([1, 1]);
+    let auc = 0;
+    for (let k = 1; k < roc.length; k++) {
+      auc += (roc[k][0] - roc[k - 1][0]) * (roc[k][1] + roc[k - 1][1]) * 0.5;
+    }
+    return { roc, pr: [[0, pr.length ? pr[0][1] : 1], ...pr], auc, ap, baseline: P / (P + N), P, N };
+  }
+
+  function _kdeCurve(vals, grid) {
+    const n = vals.length;
+    if (!n) return grid.map(() => 0);
+    const mean = vals.reduce((a, b) => a + b, 0) / n;
+    const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1)) || 0.1;
+    const s = vals.slice().sort((a, b) => a - b);
+    const q1 = s[Math.floor(n * 0.25)], q3 = s[Math.floor(n * 0.75)];
+    const iqr = (q3 - q1) / 1.34;
+    const bw = Math.max((grid[grid.length - 1] - grid[0]) / 24, 0.9 * Math.min(sd, iqr > 0 ? iqr : sd) * Math.pow(n, -0.2));
+    return grid.map(gx => {
+      let sum = 0;
+      for (const v of vals) {
+        const z = (gx - v) / bw;
+        sum += Math.exp(-0.5 * z * z);
+      }
+      return sum / (n * bw * Math.sqrt(2 * Math.PI));
+    });
+  }
+
+  function _buildEnrDashboardSvg(W = 780, H = 390) {
+    const ff = 'DejaVu Sans, Arial, Helvetica, sans-serif';
+    if (_enrState.mode === 'continuous' && _enrState.contData) {
+      const d = _enrState.contData;
+      const padL = 62, padR = 26, padT = 36, padB = 46;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const xs = d.points.map(pt => pt.score), ys = d.points.map(pt => pt.target);
+      const xDom = _domainForKey(_enrState.primaryKey, Math.min(...xs), Math.max(...xs));
+      const yDom = _niceTicks(Math.min(...ys), Math.max(...ys), 5);
+      const { svg: ax, sx, sy } = _openAxesSvg(padL, padT, pw, ph, xDom, yDom, _enrState.primaryKey, 'Experimental Value', W, H);
+      // OLS line
+      const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+      let num = 0, den = 0;
+      for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+      const slope = den > 0 ? num / den : 0, icp = my - slope * mx;
+      const lx0 = xDom.min, lx1 = xDom.max;
+      const dots = d.points.map(pt => `<circle cx="${sx(pt.score).toFixed(1)}" cy="${sy(pt.target).toFixed(1)}" r="4.2" fill="#0072B2" fill-opacity="0.78" stroke="#fff" stroke-width="0.9"><title>${_escXml(String(pt.name || ''))}: ${pt.score} vs ${pt.target}</title></circle>`).join('');
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#ffffff"/><text x="${padL}" y="22" font-family="${ff}" font-size="12" font-weight="700" fill="#0f172a">Affinity Correlation (${d.n_total} ligands)</text><text x="${W - padR}" y="22" text-anchor="end" font-family="${ff}" font-size="11" font-weight="700" fill="#0072B2">Spearman rho = ${d.spearman_rho ?? '--'} | R^2 = ${d.r_squared ?? '--'}</text><line x1="${sx(lx0).toFixed(1)}" y1="${sy(icp + slope * lx0).toFixed(1)}" x2="${sx(lx1).toFixed(1)}" y2="${sy(icp + slope * lx1).toFixed(1)}" stroke="#D55E00" stroke-width="1.6" stroke-dasharray="5,3"/>${dots}${ax}</svg>`;
+    }
+
+    // Binary 2-panel dashboard (Panel A: Multi-Metric ROC | Panel B: Semi-Log ROC / PR Curve / Raincloud)
+    const series = _enrState.series;
+    if (!series.length) return '';
+    const prim = series.find(s => s.key === _enrState.primaryKey) || series[0];
+    const gap = 46;
+    const legH = 68;
+    const pw = Math.floor((W - 60 - 24 - gap) / 2);
+    const pT = 38, ph = H - pT - 44 - legH;
+    const ax0 = 56, bx0 = ax0 + pw + gap;
+    const out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`,
+      `<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`,
+    ];
+
+    // Panel A: Multi-Metric Linear ROC
+    out.push(`<text x="${ax0}" y="20" font-family="${ff}" font-size="12.5" font-weight="700" fill="#0f172a">A  Multi-Metric ROC Curve</text>`);
+    out.push(`<line x1="${ax0}" y1="${pT}" x2="${ax0}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+    out.push(`<line x1="${ax0}" y1="${pT + ph}" x2="${ax0 + pw}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+    out.push(`<line x1="${ax0}" y1="${pT + ph}" x2="${ax0 + pw}" y2="${pT}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,3"/>`);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const tx = ax0 + t * pw, ty = pT + ph - t * ph;
+      out.push(`<line x1="${tx.toFixed(1)}" y1="${pT + ph}" x2="${tx.toFixed(1)}" y2="${pT + ph + 4}" stroke="#334155" stroke-width="1"/>`);
+      out.push(`<text x="${tx.toFixed(1)}" y="${pT + ph + 16}" text-anchor="middle" font-family="${ff}" font-size="9.5" fill="#64748b">${t.toFixed(2)}</text>`);
+      out.push(`<line x1="${ax0 - 4}" y1="${ty.toFixed(1)}" x2="${ax0}" y2="${ty.toFixed(1)}" stroke="#334155" stroke-width="1"/>`);
+      out.push(`<text x="${ax0 - 7}" y="${(ty + 3).toFixed(1)}" text-anchor="end" font-family="${ff}" font-size="9.5" fill="#64748b">${t.toFixed(2)}</text>`);
+    }
+    // Translucent AUC fill for primary curve
+    const primPts = prim.curves.roc.map(([x, y]) => `${(ax0 + x * pw).toFixed(1)},${(pT + ph - y * ph).toFixed(1)}`).join(' ');
+    out.push(`<polygon points="${ax0},${pT + ph} ${primPts} ${ax0 + pw},${pT + ph}" fill="${prim.color}" fill-opacity="0.11"/>`);
+    for (const s of series) {
+      const isP = s.key === prim.key;
+      const pts = s.curves.roc.map(([x, y]) => `${(ax0 + x * pw).toFixed(1)},${(pT + ph - y * ph).toFixed(1)}`).join(' ');
+      out.push(`<polyline fill="none" stroke="${s.color}" stroke-width="${isP ? '2.4' : '1.5'}" stroke-opacity="${isP ? '1' : '0.8'}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${pts}"/>`);
+    }
+    out.push(`<text x="${(ax0 + pw / 2).toFixed(1)}" y="${pT + ph + 33}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b">False Positive Rate</text>`);
+    out.push(`<text x="14" y="${(pT + ph / 2).toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b" transform="rotate(-90 14 ${(pT + ph / 2).toFixed(1)})">True Positive Rate</text>`);
+
+    // Panel B: Semi-Log ROC | Precision-Recall | Actives vs Decoys Raincloud
+    if (_enrState.panelB === 'semilog') {
+      out.push(`<text x="${bx0}" y="20" font-family="${ff}" font-size="12.5" font-weight="700" fill="#0f172a">B  Early Enrichment (Semi-Log ROC)</text>`);
+      out.push(`<line x1="${bx0}" y1="${pT}" x2="${bx0}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      out.push(`<line x1="${bx0}" y1="${pT + ph}" x2="${bx0 + pw}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      const mapLx = f => bx0 + ((Math.log10(Math.max(0.01, f)) + 2) / 2) * pw;
+      const randPts = [];
+      for (let k = 0; k <= 40; k++) {
+        const f = Math.pow(10, -2 + 2 * (k / 40));
+        randPts.push(`${mapLx(f).toFixed(1)},${(pT + ph - f * ph).toFixed(1)}`);
+      }
+      out.push(`<polyline fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,3" points="${randPts.join(' ')}"/>`);
+      for (const f of [0.01, 0.05, 0.1, 0.5, 1.0]) {
+        const tx = mapLx(f);
+        out.push(`<line x1="${tx.toFixed(1)}" y1="${pT + ph}" x2="${tx.toFixed(1)}" y2="${pT + ph + 4}" stroke="#334155" stroke-width="1"/>`);
+        out.push(`<text x="${tx.toFixed(1)}" y="${pT + ph + 16}" text-anchor="middle" font-family="${ff}" font-size="9.5" fill="#64748b">${f === 0.01 ? '1%' : f === 0.05 ? '5%' : f === 0.1 ? '10%' : f === 0.5 ? '50%' : '100%'}</text>`);
+      }
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const ty = pT + ph - t * ph;
+        out.push(`<line x1="${bx0 - 4}" y1="${ty.toFixed(1)}" x2="${bx0}" y2="${ty.toFixed(1)}" stroke="#334155" stroke-width="1"/>`);
+        out.push(`<text x="${bx0 - 7}" y="${(ty + 3).toFixed(1)}" text-anchor="end" font-family="${ff}" font-size="9.5" fill="#64748b">${t.toFixed(2)}</text>`);
+      }
+      for (const s of series) {
+        const isP = s.key === prim.key;
+        const pts = s.curves.roc.map(([x, y]) => `${mapLx(x).toFixed(1)},${(pT + ph - y * ph).toFixed(1)}`).join(' ');
+        out.push(`<polyline fill="none" stroke="${s.color}" stroke-width="${isP ? '2.4' : '1.5'}" stroke-opacity="${isP ? '1' : '0.8'}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${pts}"/>`);
+      }
+      out.push(`<text x="${(bx0 + pw / 2).toFixed(1)}" y="${pT + ph + 33}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b">False Positive Rate (log scale)</text>`);
+    } else if (_enrState.panelB === 'pr') {
+      out.push(`<text x="${bx0}" y="20" font-family="${ff}" font-size="12.5" font-weight="700" fill="#0f172a">B  Precision-Recall Curve</text>`);
+      out.push(`<line x1="${bx0}" y1="${pT}" x2="${bx0}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      out.push(`<line x1="${bx0}" y1="${pT + ph}" x2="${bx0 + pw}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      const by = pT + ph - prim.curves.baseline * ph;
+      out.push(`<line x1="${bx0}" y1="${by.toFixed(1)}" x2="${bx0 + pw}" y2="${by.toFixed(1)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,3"/>`);
+      out.push(`<text x="${bx0 + 6}" y="${(by - 5).toFixed(1)}" text-anchor="start" font-family="${ff}" font-size="8.5" font-weight="600" fill="#475569" paint-order="stroke" stroke="#ffffff" stroke-width="3">Random (${prim.curves.baseline.toFixed(2)})</text>`);
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const tx = bx0 + t * pw, ty = pT + ph - t * ph;
+        out.push(`<line x1="${tx.toFixed(1)}" y1="${pT + ph}" x2="${tx.toFixed(1)}" y2="${pT + ph + 4}" stroke="#334155" stroke-width="1"/>`);
+        out.push(`<text x="${tx.toFixed(1)}" y="${pT + ph + 16}" text-anchor="middle" font-family="${ff}" font-size="9.5" fill="#64748b">${t.toFixed(2)}</text>`);
+        out.push(`<line x1="${bx0 - 4}" y1="${ty.toFixed(1)}" x2="${bx0}" y2="${ty.toFixed(1)}" stroke="#334155" stroke-width="1"/>`);
+        out.push(`<text x="${bx0 - 7}" y="${(ty + 3).toFixed(1)}" text-anchor="end" font-family="${ff}" font-size="9.5" fill="#64748b">${t.toFixed(2)}</text>`);
+      }
+      for (const s of series) {
+        const isP = s.key === prim.key;
+        const pts = s.curves.pr.map(([r, p]) => `${(bx0 + r * pw).toFixed(1)},${(pT + ph - p * ph).toFixed(1)}`).join(' ');
+        out.push(`<polyline fill="none" stroke="${s.color}" stroke-width="${isP ? '2.4' : '1.5'}" stroke-opacity="${isP ? '1' : '0.8'}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${pts}"/>`);
+      }
+      out.push(`<text x="${(bx0 + pw / 2).toFixed(1)}" y="${pT + ph + 33}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b">Recall (TPR)</text>`);
+      out.push(`<text x="${bx0 - 34}" y="${(pT + ph / 2).toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b" transform="rotate(-90 ${bx0 - 34} ${(pT + ph / 2).toFixed(1)})">Precision</text>`);
+    } else {
+      // Raincloud (Half-Violin KDE + IQR + Deterministic Strip) for Primary Metric
+      const actVals = prim.pairs.filter(x => x.target === 1).map(x => x.score);
+      const decVals = prim.pairs.filter(x => x.target === 0).map(x => x.score);
+      const allV = actVals.concat(decVals);
+      const yDom = _domainForKey(prim.key, Math.min(...allV), Math.max(...allV));
+      const sy = v => pT + ph - ((v - yDom.min) / ((yDom.max - yDom.min) || 1)) * ph;
+      out.push(`<text x="${bx0}" y="20" font-family="${ff}" font-size="12.5" font-weight="700" fill="#0f172a">B  ${_escXml(prim.label)}: Actives vs Decoys</text>`);
+      out.push(`<line x1="${bx0}" y1="${pT}" x2="${bx0}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      out.push(`<line x1="${bx0}" y1="${pT + ph}" x2="${bx0 + pw}" y2="${pT + ph}" stroke="#334155" stroke-width="1.2"/>`);
+      for (const ty of yDom.ticks) {
+        const py = sy(ty);
+        out.push(`<line x1="${bx0 - 4}" y1="${py.toFixed(1)}" x2="${bx0}" y2="${py.toFixed(1)}" stroke="#334155" stroke-width="1"/>`);
+        out.push(`<text x="${bx0 - 7}" y="${(py + 3).toFixed(1)}" text-anchor="end" font-family="${ff}" font-size="9.5" fill="#64748b">${_escXml(_fmtTick(ty, yDom.step))}</text>`);
+      }
+      const grid = Array.from({ length: 36 }, (_, k) => yDom.min + (yDom.max - yDom.min) * (k / 35));
+      const groups = [
+        { lbl: `Actives (n=${actVals.length})`, vals: actVals, cx: bx0 + pw * 0.30, col: '#009E73' },
+        { lbl: `Decoys (n=${decVals.length})`, vals: decVals, cx: bx0 + pw * 0.72, col: '#64748B' },
+      ];
+      const maxH = pw * 0.17;
+      for (const g of groups) {
+        if (!g.vals.length) continue;
+        const dens = _kdeCurve(g.vals, grid);
+        const md = Math.max(1e-9, ...dens);
+        const pathPts = grid.map((gv, i) => `${(g.cx + (dens[i] / md) * maxH).toFixed(1)},${sy(gv).toFixed(1)}`);
+        pathPts.push(`${g.cx.toFixed(1)},${sy(grid[grid.length - 1]).toFixed(1)}`, `${g.cx.toFixed(1)},${sy(grid[0]).toFixed(1)}`);
+        out.push(`<polygon points="${pathPts.join(' ')}" fill="${g.col}" fill-opacity="0.28" stroke="${g.col}" stroke-width="1.4"/>`);
+        const s = g.vals.slice().sort((a, b) => a - b);
+        const med = s[Math.floor(s.length / 2)], q1 = s[Math.floor(s.length * 0.25)], q3 = s[Math.floor(s.length * 0.75)];
+        out.push(`<rect x="${(g.cx - 4).toFixed(1)}" y="${sy(q3).toFixed(1)}" width="8" height="${Math.max(1.5, sy(q1) - sy(q3)).toFixed(1)}" rx="2" fill="${g.col}" fill-opacity="0.65"/>`);
+        out.push(`<line x1="${(g.cx - 7).toFixed(1)}" y1="${sy(med).toFixed(1)}" x2="${(g.cx + 7).toFixed(1)}" y2="${sy(med).toFixed(1)}" stroke="#0f172a" stroke-width="2"/>`);
+        g.vals.forEach((v, idx) => {
+          const j = Math.sin(idx * 12.9898 + 78.233) * 43758.5453;
+          const u = j - Math.floor(j);
+          const px = g.cx - 10 - u * (pw * 0.14);
+          out.push(`<circle cx="${px.toFixed(1)}" cy="${sy(v).toFixed(1)}" r="2.7" fill="${g.col}" fill-opacity="0.72" stroke="#fff" stroke-width="0.5"/>`);
+        });
+        out.push(`<text x="${g.cx.toFixed(1)}" y="${pT + ph + 16}" text-anchor="middle" font-family="${ff}" font-size="10" font-weight="600" fill="#1e293b">${g.lbl}</text>`);
+      }
+      out.push(`<text x="${(bx0 + pw / 2).toFixed(1)}" y="${pT + ph + 33}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b">Class (median bar + IQR + points)</text>`);
+      out.push(`<text x="${bx0 - 34}" y="${(pT + ph / 2).toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="10.5" font-weight="700" fill="#1e293b" transform="rotate(-90 ${bx0 - 34} ${(pT + ph / 2).toFixed(1)})">${_escXml(prim.label)}</text>`);
+    }
+
+    // Dedicated Non-Overlapping Bottom Legend Strip across full figure width
+    const ly0 = H - legH + 14;
+    out.push(`<line x1="${ax0}" y1="${ly0 - 12}" x2="${W - 24}" y2="${ly0 - 12}" stroke="#e2e8f0" stroke-width="1"/>`);
+    const colW = Math.floor((W - 80) / Math.min(3, series.length));
+    series.forEach((s, idx) => {
+      const col = idx % 3, row = Math.floor(idx / 3);
+      const lx = ax0 + col * colW, ly = ly0 + 4 + row * 22;
+      const isP = s.key === prim.key;
+      out.push(`<line x1="${lx}" y1="${ly}" x2="${lx + 22}" y2="${ly}" stroke="${s.color}" stroke-width="${isP ? '2.6' : '1.8'}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`);
+      out.push(`<text x="${lx + 28}" y="${ly + 3.5}" font-family="${ff}" font-size="10" font-weight="${isP ? '700' : '500'}" fill="${isP ? '#0f172a' : '#475569'}">${_escXml(s.label)} (AUC ${s.curves.auc.toFixed(3)} | AP ${s.curves.ap.toFixed(2)})</text>`);
+    });
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  function _renderEnrPlotArea() {
+    const plot = $('enrPlotWrap'), exp = $('enrExportSvgBtn'), expP = $('enrExportPngBtn');
+    if (!plot) return;
+    plot.replaceChildren();
+    if (_enrState.mode === 'binary' && _enrState.series.length) {
+      const bar = el('div', '', 'enr-dash-bar');
+      bar.append(el('span', 'Panel B view:', 'muted'));
+      const seg = el('div', '', 'enr-panel-seg');
+      for (const [id, lbl] of [['semilog', 'Semi-Log ROC'], ['pr', 'Precision-Recall'], ['raincloud', 'Actives vs Decoys']]) {
+        const b = el('button', lbl, _enrState.panelB === id ? 'is-active' : '');
+        b.type = 'button';
+        b.onclick = () => { _enrState.panelB = id; _renderEnrPlotArea(); };
+        seg.append(b);
+      }
+      bar.append(seg);
+      plot.append(bar);
+    }
+    const stage = el('div', '', 'enr-svg-stage');
+    lastSvg = _buildEnrDashboardSvg(780, 390);
+    stage.innerHTML = lastSvg;
+    plot.append(stage);
+    if (exp) exp.hidden = !lastSvg;
+    if (expP) expP.hidden = !lastSvg;
+  }
+
+  $('enrRunBtn')?.addEventListener('click', async () => {
+    const st = $('enrStatus'), grid = $('enrMetricsGrid'), plot = $('enrPlotWrap'), exp = $('enrExportSvgBtn');
+    if (!enrMap.size) { if (st) st.textContent = 'Upload a 2-column CSV (ligand,label) first.'; return; }
+    const key = $('enrMetricSelect')?.value || 'CNNscore';
+    const higher = (key !== 'Affinity (kcal/mol)');
+    const _pairsFor = (mk, hi) => {
+      const bestByLig = new Map();
+      for (const r of (p?.rows || [])) {
+        const nm = String(r.Name || r.Ligand || r['Lig #'] || '').trim();
+        const sc = _enrValFromRow(r, mk);
+        if (!nm || !Number.isFinite(sc)) continue;
+        const k = nm.toLowerCase();
+        if (!enrMap.has(k)) continue;
+        if (!bestByLig.has(k) || (hi ? sc > bestByLig.get(k).score : sc < bestByLig.get(k).score)) {
+          bestByLig.set(k, { name: nm, score: sc, target: enrMap.get(k) });
+        }
+      }
+      return [...bestByLig.values()];
+    };
+    const pairs = _pairsFor(key, higher);
+    if (pairs.length < 3) { if (st) st.textContent = `Only ${pairs.length} ligand(s) matched Results table names for ${key}.`; return; }
+    if (st) st.textContent = 'Computing enrichment metrics...';
+    const r = await fetch('/api/v1/qc/enrichment', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' }, body: JSON.stringify({ pairs, higher_is_better: higher }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { if (st) st.textContent = d?.detail || 'Enrichment failed.'; return; }
+    if (grid) {
       grid.replaceChildren();
-      const pills=d.mode==='binary'
-        ?[['ROC-AUC',d.roc_auc+(d.roc_auc_ci95?` (${d.roc_auc_ci95[0]}–${d.roc_auc_ci95[1]})`:'')],['PR-AUC',d.pr_auc],['EF1%',d.ef_1pct],['EF5%',d.ef_5pct],['EF10%',d.ef_10pct],['BEDROC (α=20)',d.bedroc],['Actives/Decoys',`${d.n_actives}/${d.n_decoys}`]]
-        :[['Spearman ρ',d.spearman_rho+(d.spearman_ci95?` (${d.spearman_ci95[0]}–${d.spearman_ci95[1]})`:'')],['Pearson r',d.pearson_r],['R²',d.r_squared],['N matched',d.n_total]];
-      for(const [k,v] of pills){const sp=el('span',`${k}: ${v??'—'}`);sp.className='consensus-pill';grid.append(sp);}
+      const pills = d.mode === 'binary'
+        ? [['ROC-AUC', d.roc_auc + (d.roc_auc_ci95 ? ` (${d.roc_auc_ci95[0]}-${d.roc_auc_ci95[1]})` : '')], ['PR-AUC', d.pr_auc], ['EF1%', d.ef_1pct], ['EF5%', d.ef_5pct], ['EF10%', d.ef_10pct], ['BEDROC (alpha=20)', d.bedroc], ['Actives/Decoys', `${d.n_actives}/${d.n_decoys}`]]
+        : [['Spearman rho', d.spearman_rho + (d.spearman_ci95 ? ` (${d.spearman_ci95[0]}-${d.spearman_ci95[1]})` : '')], ['Pearson r', d.pearson_r], ['R^2', d.r_squared], ['N matched', d.n_total]];
+      for (const [k, v] of pills) { const sp = el('span', `${k}: ${v ?? '--'}`); sp.className = 'consensus-pill'; grid.append(sp); }
     }
-    if(plot&&d.mode==='binary'&&Array.isArray(d.roc_curve)){
-      const W=340,H=240,P=34,pw=W-2*P,ph=H-2*P;
-      const pts=d.roc_curve.map(([x,y])=>`${(P+x*pw).toFixed(1)},${(H-P-y*ph).toFixed(1)}`).join(' ');
-      lastSvg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="background:#fff;border:1px solid #e2e8f0;border-radius:8px"><line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${P}" stroke="#cbd5e1" stroke-dasharray="4 3"/><polyline fill="none" stroke="#92591d" stroke-width="2.2" points="${pts}"/><rect x="${P}" y="${P}" width="${pw}" height="${ph}" fill="none" stroke="#94a3b8"/><text x="${W/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="#475569">False Positive Rate</text><text x="12" y="${H/2}" text-anchor="middle" font-size="11" fill="#475569" transform="rotate(-90 12 ${H/2})">True Positive Rate</text><text x="${W-P-6}" y="${P+16}" text-anchor="end" font-size="11" font-weight="700" fill="#92591d">AUC = ${d.roc_auc}</text></svg>`;
-      plot.innerHTML=lastSvg;if(exp)exp.hidden=false;
+    _enrState.primaryKey = key;
+    _enrState.mode = d.mode;
+    if (d.mode === 'binary') {
+      const series = [];
+      for (const md of _METRIC_DEFS) {
+        const mp = _pairsFor(md.key, md.higher);
+        if (mp.length < 3) continue;
+        const curves = _computeBinaryCurves(mp, md.higher);
+        if (!curves) continue;
+        series.push({ ...md, pairs: mp, curves });
+      }
+      _enrState.series = series;
+      _enrState.contData = null;
+      _renderEnrPlotArea();
+    } else if (d.mode === 'continuous' && Array.isArray(d.points) && d.points.length >= 3) {
+      _enrState.contData = d;
+      _enrState.series = [];
+      _renderEnrPlotArea();
+    } else if (plot) {
+      plot.replaceChildren();
+      if (exp) exp.hidden = true;
     }
-    else if(plot&&d.mode==='continuous'&&Array.isArray(d.points)&&d.points.length>=3){
-      const W=340,H=240,P=38,pw=W-2*P,ph=H-2*P;
-      const xs=d.points.map(pt=>pt.score),ys=d.points.map(pt=>pt.target);
-      const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-      const dx=(x1-x0)||1,dy=(y1-y0)||1;
-      const dots=d.points.map(pt=>{
-        const cx=(P+((pt.score-x0)/dx)*pw).toFixed(1),cy=(H-P-((pt.target-y0)/dy)*ph).toFixed(1);
-        return `<circle cx="${cx}" cy="${cy}" r="3.4" fill="#92591d" fill-opacity="0.82"><title>${String(pt.name||'').replace(/[<>&"]/g,'')}: ${pt.score} vs ${pt.target}</title></circle>`;
-      }).join('');
-      lastSvg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="background:#fff;border:1px solid #e2e8f0;border-radius:8px"><rect x="${P}" y="${P}" width="${pw}" height="${ph}" fill="none" stroke="#94a3b8"/>${dots}<text x="${W/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="#475569">${key}</text><text x="12" y="${H/2}" text-anchor="middle" font-size="11" fill="#475569" transform="rotate(-90 12 ${H/2})">Experimental</text><text x="${W-P-6}" y="${P+16}" text-anchor="end" font-size="11" font-weight="700" fill="#92591d">ρ = ${d.spearman_rho??'—'} · R² = ${d.r_squared??'—'}</text></svg>`;
-      plot.innerHTML=lastSvg;if(exp)exp.hidden=false;
-    }
-    if(st)st.textContent=`Computed ${d.mode} validation on ${d.n_total} matched ligands using ${key}.`;
+    if (st) st.textContent = `Computed ${d.mode} validation on ${d.n_total} matched ligands (${_enrState.series.length || 1} metric curves overlaid; primary = ${key}).`;
   });
-  $('enrExportSvgBtn')?.addEventListener('click',()=>{if(lastSvg)download('enrichment_roc.svg',lastSvg,'image/svg+xml');});
+  $('enrExportSvgBtn')?.addEventListener('click', () => { if (lastSvg) download('enrichment_benchmark.svg', lastSvg, 'image/svg+xml'); });
 })();
 
 (function initPhase6Ergonomics(){

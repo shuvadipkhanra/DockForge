@@ -6,6 +6,9 @@ import hashlib
 from backend.engine.redock_provenance import build_fair_provenance_manifest
 import json
 import re
+import time
+import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -65,6 +68,147 @@ def _parse_gnina_progress(stdout_text: str) -> int | None:
         return None
     stars = len(matches[-1])
     return min(100, round(stars * 100 / 51))
+
+_LIG_TOTAL_CACHE: dict[str, int] = {}
+
+
+def _parse_iso_ts(val: str | None) -> float | None:
+    if not val:
+        return None
+    try:
+        s = str(val).strip()
+        if s.endswith('Z'):
+            s = s[:-1] + '+00:00'
+        return datetime.fromisoformat(s).timestamp()
+    except Exception:
+        return None
+
+
+def _count_input_ligands(job_dir: Path) -> int:
+    key = str(job_dir)
+    if key in _LIG_TOTAL_CACHE:
+        return _LIG_TOTAL_CACHE[key]
+    inp_dir = job_dir / 'inputs'
+    count = 0
+    if inp_dir.exists():
+        for p in sorted(inp_dir.iterdir()):
+            if not p.is_file():
+                continue
+            low = p.name.lower()
+            if 'ligand' not in low and low not in ('ligands.sdf', 'ligands.mol2'):
+                continue
+            try:
+                raw = gzip.open(p, 'rt', errors='ignore').read() if low.endswith('.gz') else p.read_text(errors='ignore')
+                if '.mol2' in low:
+                    c = raw.count('@<TRIPOS>MOLECULE')
+                elif '.sdf' in low or '.sd' in low:
+                    c = raw.count('$$$$') or (1 if raw.strip() else 0)
+                else:
+                    c = 1 if raw.strip() else 0
+                count += max(0, c)
+            except Exception:
+                continue
+    if count <= 0:
+        count = 1
+    _LIG_TOTAL_CACHE[key] = count
+    return count
+
+
+def _collect_job_telemetry(job_dir: Path, rec: dict, total_hint: int | None = None) -> dict:
+    total = total_hint if (total_hint is not None and total_hint > 0) else _count_input_ligands(job_dir)
+    out_dir = job_dir / 'output'
+    sdf_path = None
+    for cand in ('docked.sdf.gz', 'docked.sdf'):
+        p = out_dir / cand
+        if p.exists() and p.stat().st_size > 0:
+            sdf_path = p
+            break
+
+    poses = 0
+    per_lig: dict[str, dict] = {}
+    if sdf_path is not None:
+        opener = gzip.open if sdf_path.suffix == '.gz' else open
+        try:
+            with opener(sdf_path, 'rt', errors='ignore') as fh:
+                buf: list[str] = []
+                for line in fh:
+                    if line.strip() == '$$$$':
+                        poses += 1
+                        name = ''
+                        for b in buf:
+                            if b.strip():
+                                name = b.strip()
+                                break
+                        if not name:
+                            name = f'lig_{len(per_lig) + 1}'
+                        block = ''.join(buf)
+                        tags = {k.strip(): v.strip() for k, v in TAG_RE.findall(block)}
+                        def _f(k):
+                            try:
+                                return float(tags[k])
+                            except Exception:
+                                return None
+                        aff = _f('minimizedAffinity')
+                        cs = _f('CNNscore')
+                        ca = _f('CNNaffinity')
+                        cvs = (cs * ca) if (cs is not None and ca is not None) else None
+                        cur = per_lig.get(name)
+                        if cur is None:
+                            per_lig[name] = {'name': name, 'affinity': aff, 'cnn_score': cs, 'cnn_affinity': ca, 'cnn_vs': cvs, 'poses': 1}
+                        else:
+                            cur['poses'] += 1
+                            if cs is not None and (cur['cnn_score'] is None or cs > cur['cnn_score']):
+                                cur['cnn_score'] = cs
+                                if aff is not None: cur['affinity'] = aff
+                                if ca is not None: cur['cnn_affinity'] = ca
+                                if cvs is not None: cur['cnn_vs'] = cvs
+                            elif cur['cnn_score'] is None and aff is not None and (cur['affinity'] is None or aff < cur['affinity']):
+                                cur['affinity'] = aff
+                        buf = []
+                    else:
+                        buf.append(line)
+        except (EOFError, OSError, zlib.error):
+            pass
+
+    done = len(per_lig)
+    if rec.get('status') == 'succeeded' and done > total:
+        total = done
+    rem = max(0, total - done)
+
+    started = _parse_iso_ts(rec.get('started_at'))
+    finished = _parse_iso_ts(rec.get('finished_at'))
+    now_ts = finished if (finished and rec.get('status') in TERMINAL_STATUSES) else time.time()
+    elapsed_s = max(0.0, now_ts - started) if started else 0.0
+    sec_per_lig = round(elapsed_s / done, 2) if done > 0 and elapsed_s > 0 else None
+    eta_s = round(sec_per_lig * rem, 1) if (sec_per_lig is not None and rem > 0 and rec.get('status') not in TERMINAL_STATUSES) else 0.0
+
+    pct = None
+    if total > 1:
+        if rec.get('status') == 'succeeded':
+            pct = 100
+        else:
+            pct = min(99, round(done * 100 / total))
+
+    top_ligs = sorted(
+        per_lig.values(),
+        key=lambda x: (
+            x['cnn_score'] if x['cnn_score'] is not None else -1.0,
+            -(x['affinity'] if x['affinity'] is not None else 999.0),
+        ),
+        reverse=True,
+    )[:8]
+
+    return {
+        'ligands_total': total,
+        'ligands_done': done,
+        'ligands_remaining': rem,
+        'poses_written': poses,
+        'elapsed_seconds': round(elapsed_s, 1),
+        'sec_per_ligand': sec_per_lig,
+        'eta_seconds': eta_s,
+        'progress_pct': pct,
+        'top_ligands': top_ligs,
+    }
 
 
 def _read_log_chunk(job_dir: Path, stream: str, offset: int) -> tuple[bytes, int, bool] | None:
@@ -249,7 +393,9 @@ def get_engine_job(identifier: str, request: Request):
         raise HTTPException(503, STORAGE_DETAIL) from None
     if record is None:
         raise HTTPException(404, 'Engine job not found')
-    return record
+    out = dict(record)
+    out['telemetry'] = _collect_job_telemetry(store._job_dir(identifier), record)
+    return out
 
 
 @router.post('/engine-jobs/{identifier}/cancel')
@@ -337,8 +483,11 @@ async def stream_engine_job(identifier: str, request: Request):
         offsets = {'stdout': 0, 'stderr': 0}
         last_status = None
         last_progress = None
+        last_tel_sig = None
+        last_tel_check = 0.0
         stdout_buf = ''
         job_dir = store._job_dir(identifier)
+        total_ligs = await asyncio.to_thread(_count_input_ligands, job_dir)
 
         def _sse(event_name: str, data: dict) -> str:
             return f'event: {event_name}\ndata: {json.dumps(data, separators=(",", ":"))}\n\n'
@@ -373,20 +522,32 @@ async def stream_engine_job(identifier: str, request: Request):
                         })
                     offsets[stream_name] = next_off
 
+            now_m = time.monotonic()
+            tel = None
+            if (now_m - last_tel_check) >= 1.5 or rec['status'] != last_status or rec['status'] in TERMINAL_STATUSES:
+                last_tel_check = now_m
+                tel = await asyncio.to_thread(_collect_job_telemetry, job_dir, rec, total_ligs)
             progress = _parse_gnina_progress(stdout_buf)
-            if rec['status'] == 'succeeded' and progress is None:
+            if tel and (tel.get('ligands_total') or 0) > 1:
+                progress = 100 if rec['status'] == 'succeeded' else tel.get('progress_pct', progress)
+            elif rec['status'] == 'succeeded' and progress is None:
                 progress = 100
-            if rec['status'] != last_status or progress != last_progress:
+            tel_sig = (tel.get('ligands_done'), tel.get('poses_written')) if tel else last_tel_sig
+            if rec['status'] != last_status or progress != last_progress or tel_sig != last_tel_sig:
                 last_status = rec['status']
                 last_progress = progress
-                yield _sse('status', {
+                last_tel_sig = tel_sig
+                status_payload = {
                     'job_id': identifier,
                     'status': rec['status'],
                     'progress_pct': progress,
                     'started_at': rec.get('started_at'),
                     'finished_at': rec.get('finished_at'),
                     'updated_at': rec.get('updated_at'),
-                })
+                }
+                if tel is not None:
+                    status_payload['telemetry'] = tel
+                yield _sse('status', status_payload)
 
             if rec['status'] in TERMINAL_STATUSES:
                 yield _sse('done', {

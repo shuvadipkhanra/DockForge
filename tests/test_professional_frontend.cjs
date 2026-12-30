@@ -15,7 +15,7 @@ test('both About entry points render the same current development identity and q
  const calls=[];const c={el:make,modal:(title,content)=>calls.push({title,content})};
  vm.createContext(c);vm.runInContext(fragment,c);c.showStudioAbout();
  assert.equal(calls.length,1);assert.equal(calls[0].title,'About DockForge');
- const identity='DockForge · v1.2.1.dev0 · GS25A-07 (development candidate)';
+ const identity='DockForge · v1.3.0 · GS25A-07 (development candidate)';
  for(const box of [calls[0].content,c.studioAboutContent()]){
   const text=box.children.map(n=>n.text).join(' ');assert.ok(text.includes(identity));
   assert.match(text,/Scientific execution, association and scientific validation are not established/);

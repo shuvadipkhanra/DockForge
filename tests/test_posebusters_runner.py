@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import pytest
 from fastapi.testclient import TestClient
 
@@ -25,15 +26,20 @@ def _make_clean_benzene_sdf(
     AllChem.EmbedMolecule(mol, randomSeed=42)
     AllChem.MMFFOptimizeMolecule(mol)
     conf = mol.GetConformer()
+    p0 = conf.GetAtomPosition(0)
     ox, oy, oz = offset
     for i in range(mol.GetNumAtoms()):
-        p = conf.GetAtomPosition(i)
-        conf.SetAtomPosition(i, (p.x + ox, p.y + oy, p.z + oz))
+        pt = conf.GetAtomPosition(i)
+        conf.SetAtomPosition(i, (pt.x - p0.x + ox, pt.y - p0.y + oy, pt.z - p0.z + oz))
     mol.SetProp("_Name", name)
     mol.SetProp("minimizedAffinity", str(affinity))
     mol.SetProp("CNNscore", str(cnn_score))
     mol.SetProp("rmsd", str(rmsd))
-    return Chem.MolToMolBlock(mol) + "$$$$\n"
+    buf = io.StringIO()
+    w = Chem.SDWriter(buf)
+    w.write(mol)
+    w.close()
+    return buf.getvalue()
 
 
 def _make_stretched_bond_sdf() -> str:
@@ -46,7 +52,11 @@ def _make_stretched_bond_sdf() -> str:
     mol.SetProp("_Name", "BAD_BOND")
     mol.SetProp("minimizedAffinity", "-6.0")
     mol.SetProp("CNNscore", "0.35")
-    return Chem.MolToMolBlock(mol) + "$$$$\n"
+    buf = io.StringIO()
+    w = Chem.SDWriter(buf)
+    w.write(mol)
+    w.close()
+    return buf.getvalue()
 
 
 _RECEPTOR_ATOM_AT_ORIGIN = (
@@ -75,9 +85,9 @@ def test_stretched_bond_and_protein_clash_fail_appropriately():
     res = evaluate_sdf_poses(sdf, receptor_pdb=_RECEPTOR_ATOM_AT_ORIGIN, receptor_id="8A2D")
     assert len(res["rows"]) == 2
     assert res["rows"][0]["pb_overall"] == "FAIL"
-    assert res["rows"][0]["bond_lengths"] == "FAIL"
+    assert res["rows"][0]["bond_lengths"] is False
     assert res["rows"][1]["pb_overall"] == "FAIL"
-    assert res["rows"][1]["minimum_distance_to_protein"] == "FAIL"
+    assert res["rows"][1]["non_covalent_steric_clash"] is False
 
 
 def test_posebusters_evaluate_api_endpoint():

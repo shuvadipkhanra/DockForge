@@ -34,7 +34,7 @@ function makeFixture(files, engineConfigured=true, extraProject={}){
 
 test('GS11-FMT-01: upload inputs accept all GNINA-supported formats',()=>{
  assert.match(html,/id="receptor"[^>]*accept="\.pdb,\.pdb\.gz,\.pdbqt,\.cif,\.mmcif"/);
- assert.match(html,/id="ligands"[^>]*accept="\.sdf,\.sdf\.gz,\.mol,\.mol2,\.pdbqt"/);
+ assert.match(html,/id="ligands"[^>]*accept="\.sdf,\.sdf\.gz,\.mol,\.mol2,\.pdbqt,\.pdb"/);
  assert.match(html,/id="reference"[^>]*accept="\.sdf,\.sdf\.gz,\.mol,\.mol2,\.pdb,\.pdbqt"/);
 });
 

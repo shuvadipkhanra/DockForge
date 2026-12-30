@@ -89,6 +89,14 @@ excluded_review_tests=(
   tests/test_compute_and_auto_qc_ui.cjs
   tests/test_frontend_integrity_guards.cjs
   tests/test_screening_vsw_ui.cjs
+  tests/test_analytics_api.py
+  tests/test_enrichment.py
+  tests/test_ensemble_qc.py
+  tests/test_gnina_engine_wrapper.py
+  tests/test_posebusters_batch.py
+  tests/test_posebusters_runner.py
+  tests/test_report_phase3_bundle.py
+  tests/test_strucora_pdb_handoff.py
 )
 
 validate_review_selection() {

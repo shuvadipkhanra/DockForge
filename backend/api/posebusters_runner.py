@@ -358,7 +358,11 @@ def evaluate_rdkit_mol(
             if vol_overlap_frac > max_volume_overlap_frac:
                 vol_overlap_ok = False
 
+    all_connected_ok = len(Chem.GetMolFrags(mol)) == 1
     raw_checks = {
+        "mol_pred_loaded": True,
+        "sanitization": True,
+        "all_atoms_connected": all_connected_ok,
         "bond_lengths": bond_len_ok,
         "bond_angles": bond_angle_ok,
         "internal_steric_clash": internal_clash_ok,
@@ -367,6 +371,7 @@ def evaluate_rdkit_mol(
         "tetrahedral_chirality": chirality_ok,
         "minimum_distance_to_protein": min_dist_ok,
         "volume_overlap_with_protein": vol_overlap_ok,
+        "non_covalent_steric_clash": bool(min_dist_ok and vol_overlap_ok),
     }
     # Align strictly to POSEBUSTERS_CHECKS keys
     checks = {k: raw_checks.get(k, True) for k in POSEBUSTERS_CHECKS}

@@ -25,5 +25,7 @@ Open `[http://127.0.0.1:8000](http://127.0.0.1:8000)`.
 ## Checksum (SHA-256)
     f235931ecdf97c7bb5c9d2cfe10927b77dc7bbc4e86ce24902b79e65dd9b30f6  DockForge-1.3.0-portable.zip
 
+**Current build: GS25A-07 / v1.3.0**
+
 ## License
 MIT License — see `LICENSE` and `THIRD_PARTY_LICENSES.md`.

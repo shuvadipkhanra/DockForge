@@ -35,6 +35,7 @@ from backend.engine.vina import (
     vina_score_only_to_sdf_gz,
 )
 from backend.engine.gpu import GpuUnavailableError, find_gpu
+from backend.core.compute_scheduler import scheduler
 from backend.engine.proc import KILL, TERM, child_env, cmdline_has, process_alive, signal_group, start_ticks
 
 LOGGER = logging.getLogger(__name__)
@@ -805,6 +806,11 @@ class EngineJobStore:
             out.close()
             err.close()
             return self._refuse(con, rec, 'spawn_failed')
+        try:
+            if hasattr(os, 'sched_setaffinity') and getattr(proc, 'pid', None):
+                os.sched_setaffinity(proc.pid, set(scheduler.plan.docking_cores))
+        except (OSError, ValueError, TypeError):
+            pass
         applied = True
         try:
             resource.prlimit(proc.pid, resource.RLIMIT_FSIZE, (MAX_OUTPUT_BYTES, MAX_OUTPUT_BYTES))

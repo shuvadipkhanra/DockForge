@@ -292,13 +292,28 @@ def list_projects():
         return [{'id':i,'name':n,'updated':u,'has_results':bool(r),'demo':bool(d)} for i,n,u,r,d in con.execute('SELECT id,name,updated,has_results,demo FROM projects ORDER BY updated DESC')]
 
 
+from collections import OrderedDict as _OrderedDict
+_PROJECT_CACHE: _OrderedDict[tuple[str, str], dict] = _OrderedDict()
+_PROJECT_CACHE_MAX = 16
+
+
 @router.get('/projects/{identifier}')
 def get_project(identifier: str):
+    pid = project_id(identifier)
     with database() as con:
-        row = con.execute('SELECT payload,digest FROM projects WHERE id=?', (project_id(identifier),)).fetchone()
+        row = con.execute('SELECT payload,digest FROM projects WHERE id=?', (pid,)).fetchone()
     if row is None:
         raise HTTPException(404, 'Project not found')
-    return checked_payload(*row, identifier)
+    key = (pid, str(row[1]))
+    cached = _PROJECT_CACHE.get(key)
+    if cached is not None:
+        _PROJECT_CACHE.move_to_end(key)
+        return cached
+    parsed = checked_payload(*row, identifier)
+    _PROJECT_CACHE[key] = parsed
+    if len(_PROJECT_CACHE) > _PROJECT_CACHE_MAX:
+        _PROJECT_CACHE.popitem(last=False)
+    return parsed
 
 
 @router.put('/projects/{identifier}')

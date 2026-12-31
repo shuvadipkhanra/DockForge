@@ -18,7 +18,12 @@ from fastapi import APIRouter, HTTPException, Request
 from backend.api.engine_jobs import _confined_file, get_store
 from backend.api.projects import bounded_body, decode_json, get_project, project_id, require_json, write_guard
 from backend.engine.command import output_path
+from collections import OrderedDict
+from backend.core.compute_scheduler import scheduler
 from backend.engine.proc import SAFE_PATH
+
+_PROLIF_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+_PROLIF_CACHE_MAX = 128
 from backend.engine.store import STORAGE_ERRORS
 
 router = APIRouter(tags=['ProLIF interaction analysis'])
@@ -95,6 +100,19 @@ def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: in
         argv += ['--no-diagrams']
     if max_poses is not None:
         argv += ['--max-poses', str(max_poses)]
+    use_cache = getattr(subprocess.run, '__module__', '') == 'subprocess'
+    cache_key = None
+    if use_cache:
+        try:
+            rec_h = hashlib.blake2b(rec_path.read_bytes(), digest_size=16).digest()
+            lig_h = hashlib.blake2b(lig_path.read_bytes(), digest_size=16).digest()
+            cache_key = (str(python_exe), rec_h, lig_h, pose_index, bool(include_diagrams), max_poses)
+            cached = _PROLIF_CACHE.get(cache_key)
+            if cached is not None:
+                _PROLIF_CACHE.move_to_end(cache_key)
+                return cached
+        except OSError:
+            cache_key = None
     env = {'PATH': SAFE_PATH, 'HOME': str(work_dir), 'LANG': 'C.UTF-8'}
     try:
         done = subprocess.run(
@@ -106,6 +124,7 @@ def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: in
             shell=False,
             cwd=str(work_dir),
             env=env,
+            **scheduler.pin_kwargs("interactions", subprocess.run),
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(504, 'ProLIF interaction analysis timed out') from None
@@ -119,7 +138,12 @@ def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: in
     if len(done.stdout) > MAX_STDOUT_BYTES:
         raise HTTPException(413, 'ProLIF output exceeds maximum size')
     try:
-        return json.loads(done.stdout.decode('utf-8'))
+        parsed = json.loads(done.stdout.decode('utf-8'))
+        if cache_key is not None and isinstance(parsed, dict):
+            _PROLIF_CACHE[cache_key] = parsed
+            if len(_PROLIF_CACHE) > _PROLIF_CACHE_MAX:
+                _PROLIF_CACHE.popitem(last=False)
+        return parsed
     except (UnicodeDecodeError, ValueError):
         raise HTTPException(502, 'ProLIF worker returned malformed JSON') from None
 

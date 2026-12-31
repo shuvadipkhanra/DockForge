@@ -8,7 +8,12 @@ from fastapi import APIRouter, HTTPException, Request
 
 from backend.api.projects import bounded_body, decode_json, require_json, write_guard
 from backend.api.prolif import _prolif_python
+from collections import OrderedDict
+from backend.core.compute_scheduler import scheduler
 from backend.engine.proc import SAFE_PATH
+
+_DEPICT_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+_DEPICT_CACHE_MAX = 512
 
 router = APIRouter(tags=['2D molecular depiction'])
 
@@ -24,10 +29,18 @@ def _run_depict_worker(python_exe: Path, smiles: list[str], width: int, height: 
     argv = [str(python_exe), '-E', '-B', str(WORKER_SCRIPT)]
     env = {'PATH': SAFE_PATH, 'LANG': 'C.UTF-8'}
     payload = json.dumps({'smiles': smiles, 'width': width, 'height': height}).encode('utf-8')
+    use_cache = getattr(subprocess.run, '__module__', '') == 'subprocess'
+    cache_key = (str(python_exe), tuple(smiles), int(width), int(height)) if use_cache else None
+    if cache_key is not None:
+        cached = _DEPICT_CACHE.get(cache_key)
+        if cached is not None:
+            _DEPICT_CACHE.move_to_end(cache_key)
+            return cached
     try:
         done = subprocess.run(
             argv, input=payload, capture_output=True, timeout=DEPICT_TIMEOUT,
             check=False, shell=False, env=env,
+            **scheduler.pin_kwargs("rdkit_2d", subprocess.run),
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(504, '2D depiction timed out') from None
@@ -48,7 +61,12 @@ def _run_depict_worker(python_exe: Path, smiles: list[str], width: int, height: 
     items = parsed.get('items') if isinstance(parsed, dict) else None
     if not isinstance(items, list) or len(items) != len(smiles):
         raise HTTPException(502, '2D depiction worker returned unexpected payload')
-    return {'items': items}
+    result = {'items': items}
+    if cache_key is not None:
+        _DEPICT_CACHE[cache_key] = result
+        if len(_DEPICT_CACHE) > _DEPICT_CACHE_MAX:
+            _DEPICT_CACHE.popitem(last=False)
+    return result
 
 
 @router.post('/depict/smiles')

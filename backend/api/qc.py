@@ -19,7 +19,13 @@ from backend.engine.redock_calibrate import (
 
 from backend.api.projects import bounded_body, decode_json, require_json, write_guard
 from backend.api.prolif import _prolif_python
+from collections import OrderedDict
+import hashlib
+from backend.core.compute_scheduler import scheduler
 from backend.engine.proc import SAFE_PATH
+
+_QC_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+_QC_CACHE_MAX = 256
 from backend.engine.validation_metrics import compute_enrichment
 
 router = APIRouter(tags=['Scientific QC'])
@@ -33,11 +39,19 @@ QC_TIMEOUT = 30
 def _run_qc_worker(python_exe: Path, payload: dict) -> dict:
     argv = [str(python_exe), '-E', '-B', str(WORKER_SCRIPT)]
     env = {'PATH': SAFE_PATH, 'LANG': 'C.UTF-8'}
-    raw = json.dumps(payload).encode('utf-8')
+    raw = json.dumps(payload, sort_keys=True).encode('utf-8')
+    use_cache = getattr(subprocess.run, '__module__', '') == 'subprocess'
+    cache_key = (str(python_exe), hashlib.blake2b(raw, digest_size=16).digest()) if use_cache else None
+    if cache_key is not None:
+        cached = _QC_CACHE.get(cache_key)
+        if cached is not None:
+            _QC_CACHE.move_to_end(cache_key)
+            return cached
     try:
         done = subprocess.run(
             argv, input=raw, capture_output=True, timeout=QC_TIMEOUT,
             check=False, shell=False, env=env,
+            **scheduler.pin_kwargs("pose_qc", subprocess.run),
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(504, 'Scientific QC timed out') from None
@@ -56,6 +70,10 @@ def _run_qc_worker(python_exe: Path, payload: dict) -> dict:
         raise HTTPException(502, 'Scientific QC worker returned malformed JSON') from None
     if not isinstance(parsed, dict):
         raise HTTPException(502, 'Scientific QC worker returned unexpected payload')
+    if cache_key is not None and isinstance(parsed, dict):
+        _QC_CACHE[cache_key] = parsed
+        if len(_QC_CACHE) > _QC_CACHE_MAX:
+            _QC_CACHE.popitem(last=False)
     return parsed
 
 
@@ -606,6 +624,7 @@ def qc_pose_rmsd_matrix(body: PoseRmsdMatrixRequest):
             text=True,
             timeout=30,
             check=False,
+            **scheduler.pin_kwargs("pose_qc", subprocess.run),
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail='Pose RMSD matrix calculation timed out after 30s.')

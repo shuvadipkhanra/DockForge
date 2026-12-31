@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from backend.core.compute_scheduler import build_compute_plan
 from backend.engine.proc import SAFE_PATH
 
 GPU_QUERY = ('--query-gpu=index,uuid,name,driver_version,memory.total', '--format=csv,noheader,nounits')
@@ -130,10 +131,12 @@ def compute_hardware_profile(
         'ram_available_mib': ram_available_mib,
         'gpu_available': gpu_available,
         'gpus': gpus,
+        'compute_plan': build_compute_plan(range(cpus)).to_dict(),
         'recommended': {
             'gnina_cpu': gnina_cpu,
             'vina_cpu': vina_cpu,
             'gnina_cnn_scoring': 'rescore',
+            'prefer_gpu': gpu_available,
         },
     }
 

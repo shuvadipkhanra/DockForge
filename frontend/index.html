@@ -13337,6 +13337,8 @@ if(document.readyState==='loading'){
           <label class="df-rd-check"><input type="checkbox" id="dfRepCalibration" checked> Calibration &amp; Enrichment</label>
           <label class="df-rd-check"><input type="checkbox" id="dfRepConsensus" checked> Multi-Engine Consensus</label>
           <label class="df-rd-check"><input type="checkbox" id="dfRepScreening" checked> Virtual Screening (VSW)</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepAdmet" checked> ADMET Radar, BOILED-Egg &amp; Table</label>
+          <label class="df-rd-check"><input type="checkbox" id="dfRepKeyContacts" checked> Key-Residue Contact Tagging</label>
           <label class="df-rd-check"><input type="checkbox" id="dfRepConfig" checked> Recorded Configuration</label>
           <label class="df-rd-check"><input type="checkbox" id="dfRepManifest" checked> Project File Manifest</label>
           <label class="df-rd-check"><input type="checkbox" id="dfRepGlossary" checked> Abbreviation Glossary</label>
@@ -13358,6 +13360,20 @@ if(document.readyState==='loading'){
         </div>
         <label class="df-rd-check"><input type="checkbox" id="dfRepCaptions" checked> Show sequential figure captions (Figure 1, 2, …)</label>
         <label class="df-rd-check"><input type="checkbox" id="dfRepPymolRay"> Render 300 DPI PyMOL ray-traced 3D superimpose (when reference ligand is loaded)</label>
+        <div class="df-rd-grid" style="margin-top:8px">
+          <div class="df-rd-field">
+            <label for="dfRepScope">Molecule Scope (Plots, PDF, CSV, SDF)</label>
+            <select id="dfRepScope">
+              <option value="all" selected>All docked molecules</option>
+              <option value="top10">Top 10 compounds</option>
+              <option value="top15">Top 15 compounds</option>
+              <option value="top25">Top 25 compounds</option>
+              <option value="top50">Top 50 compounds</option>
+              <option value="filtered">Current filtered view</option>
+            </select>
+          </div>
+        </div>
+        <label class="df-rd-check"><input type="checkbox" id="dfBundleIncludePdf" checked> Include Branded PDF (<code>report.pdf</code>) in Publication Bundle (.zip)</label>
       </div>
 
       <div class="df-rd-pane" data-rd-pane="privacy" hidden>
@@ -13868,6 +13884,90 @@ if(document.readyState==='loading'){
       if (typeof payload === 'object' && payload && typeof window.dfAttachPhase3ReportPayload === 'function') {
         window.dfAttachPhase3ReportPayload(payload);
       }
+      const _dfScopeVal = String(document.getElementById('dfRepScope')?.value || 'all');
+      const _dfScopeRows = (rawRows, projectRef) => {
+        const list = Array.isArray(rawRows) ? rawRows : [];
+        if (_dfScopeVal === 'all' || !list.length) return list;
+        if (_dfScopeVal === 'filtered') {
+          if (typeof applyTriageFilters === 'function') {
+            try {
+              let fr = applyTriageFilters(list, projectRef);
+              if (typeof window.applyKeyContactFilter === 'function') fr = window.applyKeyContactFilter(fr);
+              if (Array.isArray(fr) && fr.length) return fr;
+            } catch {}
+          }
+          return list;
+        }
+        const mTop = _dfScopeVal.match(/^top(\d+)$/);
+        if (mTop) {
+          const n = Math.max(1, parseInt(mTop[1], 10));
+          const metric = projectRef?.rankMetric || document.getElementById('rankMetric')?.value || 'CNNscore';
+          if (typeof _bestRowPerCompound === 'function') {
+            return _bestRowPerCompound(list, metric).slice(0, n);
+          }
+          return list.slice(0, n);
+        }
+        return list;
+      };
+      const _dfExtractKeyContacts = (scopedRows) => {
+        const counts = {};
+        let tagged = 0;
+        for (const r of (scopedRows || [])) {
+          const raw = r?.KeyContacts ?? r?.key_contacts ?? r?.['Key Contacts'] ?? r?.contacts_tag ?? '';
+          const parts = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\s]+/).filter(Boolean);
+          if (parts.length) {
+            tagged += 1;
+            for (const tok of parts) counts[tok] = (counts[tok] || 0) + 1;
+          }
+        }
+        if (tagged > 0) return { total_poses: scopedRows.length, tagged_poses: tagged, residue_counts: counts };
+        if (window._dfLastKeyContacts && typeof window._dfLastKeyContacts === 'object') return window._dfLastKeyContacts;
+        return null;
+      };
+      const _scopedGenRows = _dfScopeRows(payload.rows, proj);
+      payload.molecule_scope = _dfScopeVal;
+      payload.rows = _scopedGenRows;
+      payload.include_admet = document.getElementById('dfRepAdmet')?.checked !== false;
+      payload.include_key_contacts = document.getElementById('dfRepKeyContacts')?.checked !== false;
+      if (payload.include_admet && typeof window._dfGetAdmetBundleData === 'function') {
+        const _ad = window._dfGetAdmetBundleData() || {};
+        if (_ad.summary) payload.admet_summary = _ad.summary;
+        if (Array.isArray(_ad.rows) && _ad.rows.length) payload.admet_rows = _ad.rows.slice(0, 20);
+        if (_ad.svg && typeof _svgToPng600B64 === 'function') {
+          try { payload.admet_figure_b64 = await _svgToPng600B64(_ad.svg, 1080, 385); } catch {}
+        }
+      }
+      if (payload.include_key_contacts) {
+        const _kc = _dfExtractKeyContacts(_scopedGenRows);
+        if (_kc) payload.key_contacts_summary = _kc;
+      }
+      if (payload.include_plots && _scopedGenRows.length >= 2 && typeof buildPublicationPlotSvg === 'function' && typeof _svgToPng600B64 === 'function') {
+        const _pubFigs = [];
+        try {
+          if (typeof buildResultsScatterModel === 'function') {
+            const bm = buildResultsScatterModel(_scopedGenRows, {});
+            if (bm?.points?.length >= 2) {
+              const svg = buildPublicationPlotSvg({ ...bm, mode: 'landscape' }, { width: 720, height: 440 });
+              _pubFigs.push({ name: '01_density_landscape', caption: 'Docking Score Density Landscape (600 DPI)', png_b64: await _svgToPng600B64(svg, 720, 440) });
+            }
+          }
+          if (typeof buildModernCompoundPlotModel === 'function') {
+            for (const [fn, mode, cap] of [
+              ['02_hit_quadrant', 'quadrant', 'Hit Prioritization Quadrant (600 DPI)'],
+              ['03_rank_waterfall', 'waterfall', 'Compound Rank Waterfall (600 DPI)'],
+              ['04_mpo_bubble', 'bubble', 'Multi-Parameter Optimization Bubble Plot (600 DPI)'],
+            ]) {
+              const mm = buildModernCompoundPlotModel(_scopedGenRows, mode, proj);
+              if (mm?.points?.length >= 2) {
+                const svg = buildPublicationPlotSvg(mm, { width: 720, height: 440 });
+                _pubFigs.push({ name: fn, caption: cap, png_b64: await _svgToPng600B64(svg, 720, 440) });
+              }
+            }
+          }
+        } catch {}
+        if (_pubFigs.length) payload.publication_figures = _pubFigs;
+      }
+      window._dfLastReportPayload = payload;
       const res = await fetch('/api/v1/report/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
@@ -13982,8 +14082,23 @@ if(document.readyState==='loading'){
     };
 
     bndBtn.addEventListener('click', async () => {
-      const rows = Array.isArray(p?.rows) ? p.rows : [];
-      if (!rows.length) { setStatus('No docking results loaded to bundle.', true); return; }
+      const _allRows = Array.isArray(p?.rows) ? p.rows : [];
+      if (!_allRows.length) { setStatus('No docking results loaded to bundle.', true); return; }
+      const _bndScope = String(document.getElementById('dfRepScope')?.value || 'all');
+      let rows = _allRows;
+      if (_bndScope === 'filtered' && typeof applyTriageFilters === 'function') {
+        try {
+          let fr = applyTriageFilters(_allRows, p);
+          if (typeof window.applyKeyContactFilter === 'function') fr = window.applyKeyContactFilter(fr);
+          if (Array.isArray(fr) && fr.length) rows = fr;
+        } catch {}
+      } else {
+        const mTop = _bndScope.match(/^top(\d+)$/);
+        if (mTop) {
+          const n = Math.max(1, parseInt(mTop[1], 10));
+          rows = typeof _bestRowPerCompound === 'function' ? _bestRowPerCompound(_allRows, p?.rankMetric || 'CNNscore').slice(0, n) : _allRows.slice(0, n);
+        }
+      }
       bndBtn.disabled = true; goBtn.disabled = true;
       try {
         setStatus('Rendering 600-DPI publication figures...');
@@ -14045,6 +14160,45 @@ if(document.readyState==='loading'){
           '- `protocol_summary.json` & `structures/top10_hits.sdf` (when docked SDF coordinates are loaded)',
         ].join('\n');
 
+        let reportPdfB64 = '';
+        if (document.getElementById('dfBundleIncludePdf')?.checked !== false) {
+          try {
+            setStatus('Generating branded report.pdf for bundle...');
+            const pdfReq = {
+              format: 'pdf',
+              project_name: p?.name || 'DockForge_Project',
+              rank_metric: p?.rankMetric || 'CNNscore',
+              rows,
+              molecule_scope: _bndScope,
+              include_admet: document.getElementById('dfRepAdmet')?.checked !== false,
+              admet_summary: admetData.summary || null,
+              admet_rows: Array.isArray(admetData.rows) ? admetData.rows.slice(0, 20) : [],
+              admet_figure_b64: figures.find(f => f.name === '05_admet_radar_boiledegg')?.png_b64 || null,
+              include_key_contacts: document.getElementById('dfRepKeyContacts')?.checked !== false,
+              key_contacts_summary: window._dfLastKeyContacts || null,
+              publication_figures: figures.filter(f => f.name !== '05_admet_radar_boiledegg').map(f => ({ name: f.name, caption: f.name.replace(/_/g, ' '), png_b64: f.png_b64 })),
+              report_title: String(document.getElementById('dfRepTitle')?.value || 'Project Report'),
+              theme: document.getElementById('dfRepTheme')?.value || 'dockforge_amber',
+              paper_size: document.getElementById('dfRepPaper')?.value || 'A4',
+              orientation: document.getElementById('dfRepOrient')?.value || 'portrait',
+              include_cover: Boolean(document.getElementById('dfRepCover')?.checked),
+              show_logo: document.getElementById('dfRepShowLogo')?.checked !== false,
+            };
+            const pdfRes = await fetch('/api/v1/report/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
+              body: JSON.stringify(pdfReq),
+            });
+            if (pdfRes.ok) {
+              const ab = await pdfRes.arrayBuffer();
+              const u8 = new Uint8Array(ab);
+              let bin = '';
+              for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+              reportPdfB64 = btoa(bin);
+            }
+          } catch {}
+        }
+
         const res = await fetch('/api/v1/report/bundle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Studio-Request': 'review-project' },
@@ -14056,6 +14210,7 @@ if(document.readyState==='loading'){
               receptor: recName,
               reference: refName,
               rank_metric: p?.rankMetric || 'CNNscore',
+              molecule_scope: _bndScope,
               unique_compounds: nComps,
               total_poses: rows.length,
               validated_protocol: p?.validatedProtocol || null,
@@ -14064,8 +14219,9 @@ if(document.readyState==='loading'){
             },
             results_csv: resultsCsv,
             admet_csv: admetData.csv,
-            top_hits_sdf: _extractTopHitsSdf(rows, p?.files || [], 10),
+            top_hits_sdf: _extractTopHitsSdf(rows, p?.files || [], _bndScope.startsWith('top') ? parseInt(_bndScope.slice(3), 10) : 10),
             figures,
+            report_pdf_b64: reportPdfB64 || undefined,
           }),
         });
         if (!res.ok) throw new Error('Bundle export failed (' + res.status + ')');

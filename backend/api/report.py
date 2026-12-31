@@ -274,6 +274,16 @@ class ReportRequest(BaseModel):
     include_contact: bool = False
     hide_internal_ids: bool = True
 
+    # v1.3.0 Publication PDF upgrades (optional, strictly backward-compatible)
+    molecule_scope: str = Field(default='all', max_length=32)
+    include_admet: bool = True
+    admet_summary: dict[str, Any] | None = None
+    admet_rows: list[dict[str, Any]] = Field(default_factory=list)
+    admet_figure_b64: str | None = None
+    include_key_contacts: bool = True
+    key_contacts_summary: dict[str, Any] | None = None
+    publication_figures: list[dict[str, Any]] = Field(default_factory=list)
+
 
 def _safe_slug(name: str) -> str:
     cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', (name or 'dockforge_report').strip()).strip('._-')
@@ -2073,6 +2083,132 @@ def _build_pdf(
         story.append(KeepTogether([next_sec('Reproducibility and Methods Summary'), meth_box]))
         story.append(Spacer(1, 6))
 
+    # ADMET & Physicochemical Profiling (3-panel Radar/BOILED-Egg/Cohort + Table)
+    def _decode_png_b64(val: Any) -> bytes | None:
+        if not val or not isinstance(val, str):
+            return None
+        raw_s = val.split(',', 1)[1] if ',' in val else val
+        try:
+            b = base64.b64decode(raw_s)
+            return b if len(b) > 16 else None
+        except Exception:
+            return None
+
+    if req.include_admet and (req.admet_summary or req.admet_rows or req.admet_figure_b64):
+        story.append(next_sec('ADMET and Physicochemical Profiling'))
+        if isinstance(req.admet_summary, dict) and req.admet_summary:
+            sm = req.admet_summary
+            kpi_rows = [
+                ['Profiled Compounds', 'High HIA (GI)', 'BBB-Permeant', 'Ro5 + PAINS Clean', 'Molecule Scope'],
+                [
+                    str(sm.get('n_profiled', len(req.admet_rows))),
+                    str(sm.get('n_hia_high', 'NA')),
+                    str(sm.get('n_bbb', 'NA')),
+                    str(sm.get('n_ro5_pains_clean', 'NA')),
+                    str(req.molecule_scope or 'all'),
+                ],
+            ]
+            t_kpi = Table(_fill_blank_cells(kpi_rows), repeatRows=1)
+            t_kpi.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('TEXTCOLOR', (0, 0), (-1, 0), c_hdr_fg),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 7.8),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('GRID', (0, 0), (-1, -1), 0.4, c_border),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_kpi)
+            story.append(Spacer(1, 6))
+
+        admet_png = _decode_png_b64(req.admet_figure_b64)
+        if admet_png:
+            story.append(_rl_image_fit(admet_png, max_w_mm=min(168, content_w_mm), max_h_mm=88))
+            if req.show_captions:
+                story.append(Paragraph(
+                    '<i>ADMET 3-panel summary: physicochemical radar, Daina &amp; Zoete BOILED-Egg (HIA/BBB), and cohort filter pass rates.</i>',
+                    ParagraphStyle('AdmetCap', fontName='Helvetica-Oblique', fontSize=7.5, textColor=c_muted, spaceAfter=6),
+                ))
+
+        if req.admet_rows:
+            ad_tbl = [['Ligand', 'MW', 'cLogP', 'TPSA', 'QED', 'HIA', 'BBB', 'PAINS']]
+            for r in req.admet_rows[:20]:
+                if not isinstance(r, dict):
+                    continue
+                ad_tbl.append([
+                    str(r.get('Ligand') or r.get('ligand') or r.get('name') or 'NA')[:26],
+                    str(r.get('MW') or r.get('mw') or 'NA'),
+                    str(r.get('cLogP') or r.get('clogp') or r.get('LogP') or 'NA'),
+                    str(r.get('TPSA') or r.get('tpsa') or 'NA'),
+                    str(r.get('QED') or r.get('qed') or 'NA'),
+                    str(r.get('HIA') or r.get('hia') or 'NA'),
+                    str(r.get('BBB') or r.get('bbb') or 'NA'),
+                    str(r.get('PAINS') or r.get('pains') or '0'),
+                ])
+            if len(ad_tbl) > 1:
+                t_ad = Table(_fill_blank_cells(ad_tbl), repeatRows=1)
+                t_ad.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), c_hdr_fg),
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, -1), 7.2),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                    ('GRID', (0, 0), (-1, -1), 0.4, c_border),
+                    ('PADDING', (0, 0), (-1, -1), 3.2),
+                ]))
+                story.append(t_ad)
+                story.append(Spacer(1, 6))
+
+    # Key-Residue Contact Tagging Summary (RDKit contact tagging)
+    if req.include_key_contacts and isinstance(req.key_contacts_summary, dict) and req.key_contacts_summary:
+        kc = req.key_contacts_summary
+        res_counts = kc.get('residue_counts') or {}
+        if res_counts or kc.get('tagged_poses'):
+            story.append(next_sec('Key-Residue Contact Tagging Summary'))
+            kc_rows = [['Key Residue', 'Contacted Poses', 'Hit Rate', 'Cutoff / Notes']]
+            total_p = int(kc.get('total_poses') or len(req.rows) or 0)
+            cutoff = kc.get('cutoff_a')
+            cutoff_txt = f'<= {cutoff} A' if cutoff is not None else 'RDKit heavy-atom contact'
+            if isinstance(res_counts, dict) and res_counts:
+                for res_id, cnt in sorted(res_counts.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))[:25]:
+                    pct_s = f'{(100.0 * int(cnt) / total_p):.1f}%' if total_p > 0 else 'NA'
+                    kc_rows.append([str(res_id), str(cnt), pct_s, cutoff_txt])
+            else:
+                kc_rows.append(['Tagged Poses', str(kc.get('tagged_poses', 0)), 'NA', cutoff_txt])
+            t_kc = Table(_fill_blank_cells(kc_rows), repeatRows=1)
+            t_kc.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), c_hdr_bg),
+                ('TEXTCOLOR', (0, 0), (-1, 0), c_hdr_fg),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, c_alt]),
+                ('GRID', (0, 0), (-1, -1), 0.4, c_border),
+                ('PADDING', (0, 0), (-1, -1), 3.5),
+            ]))
+            story.append(t_kc)
+            story.append(Spacer(1, 6))
+
+    # 600-DPI Okabe-Ito Publication Analytics Figures
+    if req.include_plots and req.publication_figures:
+        embedded_pub = []
+        for idx_f, fig in enumerate(req.publication_figures[:8], start=1):
+            if not isinstance(fig, dict):
+                continue
+            png_b = _decode_png_b64(fig.get('png_b64'))
+            if not png_b:
+                continue
+            cap_txt = str(fig.get('caption') or fig.get('name') or f'Publication Figure {idx_f}')
+            embedded_pub.append((png_b, cap_txt))
+        if embedded_pub:
+            story.append(next_sec(f'Publication Analytics Figures (600 DPI · Scope: {req.molecule_scope})'))
+            for png_b, cap_txt in embedded_pub:
+                story.append(_rl_image_fit(png_b, max_w_mm=min(168, content_w_mm), max_h_mm=94))
+                if req.show_captions:
+                    story.append(Paragraph(
+                        f'<i>{xml_escape(cap_txt)}</i>',
+                        ParagraphStyle('PubFigCap', fontName='Helvetica-Oblique', fontSize=7.5, textColor=c_muted, spaceAfter=6),
+                    ))
+
     # Mandatory Validation & Limitations Section (cannot be disabled)
     lim_box = Table(
         [[Paragraph(
@@ -2360,7 +2496,26 @@ async def generate_publication_bundle(request: Request):
     import zipfile as _zf
     from datetime import datetime as _dt, timezone as _tz
 
-    body = await request.json()
+    from fastapi import HTTPException as _HTTPException
+    max_bytes = 60 * 1024 * 1024  # 60 MB cap for 600-DPI PNGs + SDFs + PDF
+    cl = request.headers.get('content-length')
+    if cl is not None:
+        try:
+            if int(cl) > max_bytes:
+                raise _HTTPException(status_code=413, detail='Publication bundle payload exceeds 60 MB limit.')
+        except ValueError as exc:
+            raise _HTTPException(status_code=400, detail='Invalid Content-Length header.') from exc
+    chunks = bytearray()
+    async for chunk in request.stream():
+        chunks.extend(chunk)
+        if len(chunks) > max_bytes:
+            raise _HTTPException(status_code=413, detail='Publication bundle payload exceeds 60 MB limit.')
+    try:
+        body = _json.loads(chunks.decode('utf-8')) if chunks else {}
+    except (UnicodeDecodeError, _json.JSONDecodeError) as exc:
+        raise _HTTPException(status_code=400, detail='Invalid JSON payload.') from exc
+    if not isinstance(body, dict):
+        raise _HTTPException(status_code=422, detail='Publication bundle payload must be a JSON object.')
     raw_name = str(body.get('project_name') or 'DockForge_Project').strip()
     safe_base = _re.sub(r'[^A-Za-z0-9._-]+', '_', raw_name).strip('._') or 'DockForge_Project'
     root = f'{safe_base}_publication_bundle'
@@ -2405,6 +2560,17 @@ async def generate_publication_bundle(request: Request):
                     zf.writestr(f'{root}/figures/{fname}_600dpi.png', _b64.b64decode(png_b64))
                 except Exception:
                     pass
+
+        pdf_b64 = str(body.get('report_pdf_b64') or '').strip()
+        if pdf_b64:
+            if ',' in pdf_b64:
+                pdf_b64 = pdf_b64.split(',', 1)[1]
+            try:
+                pdf_bytes = _b64.b64decode(pdf_b64)
+                if pdf_bytes.startswith(b'%PDF'):
+                    zf.writestr(f'{root}/report.pdf', pdf_bytes)
+            except Exception:
+                pass
 
     zip_bytes = buf.getvalue()
     return Response(

@@ -32,7 +32,33 @@ def depict_batch(smiles_list, width: int, height: int) -> list[dict]:
     return results
 
 
+def _run_daemon() -> int:
+    # Pre-import RDKit once on startup
+    from rdkit import Chem, RDLogger  # noqa: F401
+    from rdkit.Chem.Draw import rdMolDraw2D  # noqa: F401
+    RDLogger.DisableLog('rdApp.*')
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+            items = depict_batch(
+                payload.get('smiles', []),
+                int(payload.get('width', 260)),
+                int(payload.get('height', 180)),
+            )
+            resp = {'ok': True, 'data': {'items': items}}
+        except Exception as exc:
+            resp = {'ok': False, 'error': f'{type(exc).__name__}: {exc}'}
+        sys.stdout.write(json.dumps(resp, separators=(',', ':')) + '\n')
+        sys.stdout.flush()
+    return 0
+
+
 def main() -> int:
+    if '--daemon' in sys.argv:
+        return _run_daemon()
     try:
         payload = json.loads(sys.stdin.read() or '{}')
         items = depict_batch(

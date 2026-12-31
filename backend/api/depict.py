@@ -10,6 +10,7 @@ from backend.api.projects import bounded_body, decode_json, require_json, write_
 from backend.api.prolif import _prolif_python
 from collections import OrderedDict
 from backend.core.compute_scheduler import scheduler
+from backend.core.warm_worker import WarmWorkerError, WarmWorkerTimeout, warm_workers
 from backend.engine.proc import SAFE_PATH
 
 _DEPICT_CACHE: OrderedDict[tuple, dict] = OrderedDict()
@@ -36,6 +37,30 @@ def _run_depict_worker(python_exe: Path, smiles: list[str], width: int, height: 
         if cached is not None:
             _DEPICT_CACHE.move_to_end(cache_key)
             return cached
+        try:
+            parsed = warm_workers.call(
+                "rdkit_2d",
+                python_exe,
+                WORKER_SCRIPT,
+                {'smiles': smiles, 'width': width, 'height': height},
+                env=env,
+                timeout=DEPICT_TIMEOUT,
+                max_bytes=MAX_STDOUT_BYTES,
+            )
+        except WarmWorkerTimeout:
+            raise HTTPException(504, '2D depiction timed out') from None
+        except OSError:
+            raise HTTPException(503, '2D depiction worker could not be started') from None
+        except WarmWorkerError as exc:
+            raise HTTPException(422, f'2D depiction worker error: {exc}') from None
+        items = parsed.get('items') if isinstance(parsed, dict) else None
+        if not isinstance(items, list) or len(items) != len(smiles):
+            raise HTTPException(502, '2D depiction worker returned unexpected payload')
+        result = {'items': items}
+        _DEPICT_CACHE[cache_key] = result
+        if len(_DEPICT_CACHE) > _DEPICT_CACHE_MAX:
+            _DEPICT_CACHE.popitem(last=False)
+        return result
     try:
         done = subprocess.run(
             argv, input=payload, capture_output=True, timeout=DEPICT_TIMEOUT,

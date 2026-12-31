@@ -22,6 +22,7 @@ from backend.api.prolif import _prolif_python
 from collections import OrderedDict
 import hashlib
 from backend.core.compute_scheduler import scheduler
+from backend.core.warm_worker import WarmWorkerError, WarmWorkerTimeout, warm_workers
 from backend.engine.proc import SAFE_PATH
 
 _QC_CACHE: OrderedDict[tuple, dict] = OrderedDict()
@@ -47,6 +48,28 @@ def _run_qc_worker(python_exe: Path, payload: dict) -> dict:
         if cached is not None:
             _QC_CACHE.move_to_end(cache_key)
             return cached
+        try:
+            parsed = warm_workers.call(
+                "pose_qc",
+                python_exe,
+                WORKER_SCRIPT,
+                payload,
+                env=env,
+                timeout=QC_TIMEOUT,
+                max_bytes=16 * 1024 * 1024,
+            )
+        except WarmWorkerTimeout:
+            raise HTTPException(504, 'Scientific QC timed out') from None
+        except OSError:
+            raise HTTPException(503, 'Scientific QC worker could not be started') from None
+        except WarmWorkerError as exc:
+            raise HTTPException(422, f'Scientific QC worker error: {exc}') from None
+        if not isinstance(parsed, dict):
+            raise HTTPException(502, 'Scientific QC worker returned malformed JSON')
+        _QC_CACHE[cache_key] = parsed
+        if len(_QC_CACHE) > _QC_CACHE_MAX:
+            _QC_CACHE.popitem(last=False)
+        return parsed
     try:
         done = subprocess.run(
             argv, input=raw, capture_output=True, timeout=QC_TIMEOUT,

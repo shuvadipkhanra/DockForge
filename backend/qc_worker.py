@@ -1423,7 +1423,81 @@ def _compute_stereochemistry_preservation(pose_mol, ref_mol) -> dict | None:
     }
 
 
-def main() -> int:
+
+def _slice_pdb_text_for_mols(pdb_text: str, mols: list, radius: float = 10.0) -> str:
+    """Fast raw-PDB pocket slice to residues within `radius` A of any heavy atom in `mols`."""
+    if not pdb_text or not mols:
+        return pdb_text
+    lig_pts = []
+    for m in mols:
+        if m is None or not m.GetNumConformers():
+            continue
+        conf = m.GetConformer()
+        for a in m.GetAtoms():
+            if a.GetAtomicNum() > 1:
+                pt = conf.GetAtomPosition(a.GetIdx())
+                lig_pts.append((float(pt.x), float(pt.y), float(pt.z)))
+    if not lig_pts:
+        return pdb_text
+
+    res_map = {}
+    atom_lines = 0
+    for line in pdb_text.splitlines():
+        rec = line[:6]
+        if rec == 'ATOM  ' or rec == 'HETATM':
+            atom_lines += 1
+            if len(line) < 54:
+                continue
+            try:
+                x = float(line[30:38])
+                y = float(line[38:46])
+                z = float(line[46:54])
+            except ValueError:
+                continue
+            key = (line[21:22], line[22:26], line[26:27])
+            entry = res_map.get(key)
+            if entry is None:
+                entry = ([], [])
+                res_map[key] = entry
+            entry[0].append(line)
+            entry[1].append((x, y, z))
+
+    if atom_lines < 600 or not res_map:
+        return pdb_text
+
+    min_x = min(q[0] for q in lig_pts) - radius
+    max_x = max(q[0] for q in lig_pts) + radius
+    min_y = min(q[1] for q in lig_pts) - radius
+    max_y = max(q[1] for q in lig_pts) + radius
+    min_z = min(q[2] for q in lig_pts) - radius
+    max_z = max(q[2] for q in lig_pts) + radius
+    r2 = radius * radius
+
+    kept = []
+    for lines, coords in res_map.values():
+        hit = False
+        for x, y, z in coords:
+            if x < min_x or x > max_x or y < min_y or y > max_y or z < min_z or z > max_z:
+                continue
+            for lx, ly, lz in lig_pts:
+                dx = x - lx
+                dy = y - ly
+                dz = z - lz
+                if dx * dx + dy * dy + dz * dz <= r2:
+                    hit = True
+                    break
+            if hit:
+                break
+        if hit:
+            kept.extend(lines)
+
+    if not kept:
+        return pdb_text
+    kept.append('END')
+    return '\n'.join(kept) + '\n'
+
+
+def _main_once() -> int:
     payload = json.loads(sys.stdin.read())
     mode = payload.get('mode')
     if mode == 'unbiased_conformer':
@@ -1671,6 +1745,8 @@ def main() -> int:
         ref_mol = _load_clean_ref_mol(str(ref_data), payload.get('reference_ext', 'mol2')) if isinstance(ref_data, str) and ref_data.strip() else None
         inp_data = payload.get('input_ligand_data')
         inp_mol = _load_clean_ref_mol(str(inp_data), payload.get('input_ligand_ext', 'sdf')) if isinstance(inp_data, str) and inp_data.strip() else None
+        if rec.strip() and pose_mol is not None:
+            rec = _slice_pdb_text_for_mols(rec, [m for m in (pose_mol, ref_mol) if m is not None], radius=10.0)
         def _safe(fn, default=None):
             try:
                 return fn()
@@ -2161,6 +2237,47 @@ def _compute_key_contacts(receptor_pdb: str, residue_specs_raw: list[str], poses
         'hb_cutoff': hb_cut,
         'results': results,
     }
+
+
+
+
+def _run_daemon() -> int:
+    import io
+    try:
+        from rdkit import Chem, RDLogger  # noqa: F401
+        RDLogger.DisableLog('rdApp.*')
+    except Exception:
+        pass
+    real_in = sys.stdin
+    real_out = sys.stdout
+    for line in real_in:
+        line = line.strip()
+        if not line:
+            continue
+        buf = io.StringIO()
+        sys.stdin = io.StringIO(line)
+        sys.stdout = buf
+        try:
+            rc = _main_once()
+            raw = buf.getvalue().strip()
+            if rc != 0:
+                resp = {'ok': False, 'error': raw or f'QC worker exited with code {rc}'}
+            else:
+                resp = {'ok': True, 'data': json.loads(raw)}
+        except Exception as exc:
+            resp = {'ok': False, 'error': f'{type(exc).__name__}: {exc}'}
+        finally:
+            sys.stdin = real_in
+            sys.stdout = real_out
+        real_out.write(json.dumps(resp, separators=(',', ':')) + '\n')
+        real_out.flush()
+    return 0
+
+
+def main() -> int:
+    if '--daemon' in sys.argv:
+        return _run_daemon()
+    return _main_once()
 
 
 if __name__ == '__main__':

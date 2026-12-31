@@ -44,6 +44,7 @@ PKG_MGR="conda"; command -v mamba >/dev/null 2>&1 && PKG_MGR="mamba"
 
 python -m pip install --upgrade pandamap meeko
 python -m pip install --upgrade posebusters atomdockexplain 2>/dev/null || true
+python -m pip install --upgrade posebusters atomdockexplain 2>/dev/null || true
 [ -f "$REPO_DIR/requirements.txt" ] && python -m pip install -r "$REPO_DIR/requirements.txt"
 
 echo "==> [3/5] Ensuring GNINA (static v1.3.3) & AutoDock Vina (v1.2.7)..."

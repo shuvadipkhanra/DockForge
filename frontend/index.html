@@ -4921,6 +4921,8 @@ let scientificModeActive=false;
 let lastProlifData=null;
 let prolifReqSeq=0;
 const prolifCache=new Map();
+let prolifCutoffAngstrom=4.0;
+const prolifPrefetchInFlight=new Set();
 
 async function checkProlifStatus(){
  try{
@@ -7728,7 +7730,18 @@ function renderProlifResult(result){
   modeSeg.append(rdkitModeBtn,ligNetModeBtn);
   const barSpacer=el('span');barSpacer.style.flex='1';
   const dataBtn=el('button','View Data Table');dataBtn.type='button';dataBtn.id='prolifOpenTable';dataBtn.onclick=()=>activateInteractionsView();
-  bar.append(modeSeg,barSpacer,dataBtn);wrap.append(bar);
+  const cutWrap=el('label');cutWrap.style.cssText='display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#475569;font-weight:600;margin-left:6px;padding:2px 8px 2px 10px;border-radius:999px;border:1px solid #d9e2ec;background:#f8fafc;';
+  const cutLbl=el('span','Cutoff');cutLbl.style.cssText='letter-spacing:0.01em;color:#64748b;';
+  const cutSel=el('select');cutSel.id='prolifCutoffSelect';cutSel.title='Residue interaction distance cutoff (default: 4.0 Å)';
+  cutSel.style.cssText='font-size:11.5px;font-weight:600;padding:2px 4px;border:none;background:transparent;color:#1e293b;cursor:pointer;outline:none;';
+  for(const [val,lbl] of [['3.5','3.5 Å'],['4.0','4.0 Å (Default)'],['4.5','4.5 Å'],['5.0','5.0 Å'],['6.0','6.0 Å'],['all','All Contacts']]){
+   const opt=el('option',lbl);opt.value=val;
+   if((val==='all'&&prolifCutoffAngstrom==null)||(val!=='all'&&prolifCutoffAngstrom!=null&&Math.abs(Number(val)-Number(prolifCutoffAngstrom))<0.01))opt.selected=true;
+   cutSel.append(opt);
+  }
+  cutSel.onchange=()=>{prolifCutoffAngstrom=cutSel.value==='all'?null:parseFloat(cutSel.value);void runProlifAnalysis({force:true,silent:true});};
+  cutWrap.append(cutLbl,cutSel);
+  bar.append(modeSeg,cutWrap,barSpacer,dataBtn);wrap.append(bar);
 
   const canInteractive=typeof DOMParser==='function'&&typeof document?.importNode==='function';
   let mounted=false;
@@ -7739,33 +7752,69 @@ function renderProlifResult(result){
     const svgEl=document.importNode(parsed,true);
     svgEl.querySelectorAll('script').forEach(n=>n.remove());
     svgEl.classList.add('prolif-svg');
-    const lineByIdx=new Map();
+    const linesByIdx=new Map();
     svgEl.querySelectorAll('.prolif-line').forEach(l=>{
      const k=l.getAttribute('data-idx');
-     if(k!=null)lineByIdx.set(k,l);
+     if(k!=null){
+      if(!linesByIdx.has(k))linesByIdx.set(k,[]);
+      linesByIdx.get(k).push(l);
+     }
     });
-    const getLine=(c)=>lineByIdx.get(c.getAttribute('data-idx'))||c.querySelector('.prolif-line');
+    const getLines=(c)=>{
+     const arr=linesByIdx.get(c.getAttribute('data-idx'));
+     if(arr&&arr.length)return arr;
+     const single=c.querySelector('.prolif-line');
+     return single?[single]:[];
+    };
     const contacts=[...svgEl.querySelectorAll('.prolif-contact')];
     const origPos=new Map();
     const typeCounts=new Map(),typeColors=new Map();
     for(const c of contacts){
-     const t=c.getAttribute('data-type')||'Other';
-     typeCounts.set(t,(typeCounts.get(t)||0)+1);
-     const ln=getLine(c);
-     const col=ln?.getAttribute('stroke')||c.querySelector('.prolif-badge rect')?.getAttribute('stroke')||'#546e7a';
-     if(!typeColors.has(t))typeColors.set(t,col);
-     origPos.set(c,{bx:parseFloat(c.getAttribute('data-bx')||'0'),by:parseFloat(c.getAttribute('data-by')||'0'),bw:parseFloat(c.getAttribute('data-bw')||'100')});
+     const lns=getLines(c);
+     const bx=parseFloat(c.getAttribute('data-bx')||'0');
+     const by=parseFloat(c.getAttribute('data-by')||'0');
+     const bw=parseFloat(c.getAttribute('data-bw')||'100');
+     const bh=parseFloat(c.getAttribute('data-bh')||'36');
+     origPos.set(c,{bx,by,bw,bh,lines:lns.map(l=>({el:l,x2:parseFloat(l.getAttribute('x2')||String(bx)),y2:parseFloat(l.getAttribute('y2')||String(by)),ox:parseFloat(l.getAttribute('data-ox')||'0'),oy:parseFloat(l.getAttribute('data-oy')||'0')}))});
+     if(lns.length){
+      for(const ln of lns){
+       const t=ln.getAttribute('data-type')||c.getAttribute('data-type')||'Other';
+       typeCounts.set(t,(typeCounts.get(t)||0)+1);
+       const col=ln.getAttribute('stroke')||c.querySelector('.prolif-badge rect')?.getAttribute('stroke')||'#546e7a';
+       if(!typeColors.has(t))typeColors.set(t,col);
+      }
+     }else{
+      const t=c.getAttribute('data-type')||'Other';
+      typeCounts.set(t,(typeCounts.get(t)||0)+1);
+      const col=c.querySelector('.prolif-badge rect')?.getAttribute('stroke')||'#546e7a';
+      if(!typeColors.has(t))typeColors.set(t,col);
+     }
     }
     const hiddenTypes=new Set();
     const toolbar=el('div');toolbar.className='prolif-toolbar';toolbar.style.flex='none';
     const chipBtns=new Map();
     const applyFilters=()=>{
      for(const c of contacts){
-      const hide=hiddenTypes.has(c.getAttribute('data-type')||'Other');
-      const ln=getLine(c);
-      c.style.display=hide?'none':'';
-      if(hide)c.setAttribute('data-hidden','1');else c.removeAttribute('data-hidden');
-      if(ln){ln.style.display=hide?'none':'';if(hide)ln.setAttribute('data-hidden','1');else ln.removeAttribute('data-hidden');}
+      const typesStr=c.getAttribute('data-types')||c.getAttribute('data-type')||'Other';
+      const ctypes=typesStr.split(',').filter(Boolean);
+      const hideCard=ctypes.length>0&&ctypes.every(t=>hiddenTypes.has(t));
+      c.style.display=hideCard?'none':'';
+      if(hideCard)c.setAttribute('data-hidden','1');else c.removeAttribute('data-hidden');
+      c.querySelectorAll('.prolif-row').forEach(rw=>{
+       const rt=rw.getAttribute('data-type')||'Other';
+       rw.style.opacity=hiddenTypes.has(rt)?'0.25':'';
+      });
+      for(const ln of getLines(c)){
+       const lt=ln.getAttribute('data-type')||c.getAttribute('data-type')||'Other';
+       const hideLn=hideCard||hiddenTypes.has(lt);
+       ln.style.display=hideLn?'none':'';
+       if(hideLn)ln.setAttribute('data-hidden','1');else ln.removeAttribute('data-hidden');
+       const lid=ln.getAttribute('data-line-id');
+       if(lid){
+        const dl=svgEl.querySelector('.prolif-dist-lbl[data-line-id="'+lid+'"]');
+        if(dl)dl.style.display=hideLn?'none':'';
+       }
+      }
      }
      svgEl.querySelectorAll('[data-legend-type]').forEach(g=>{
       const hide=hiddenTypes.has(g.getAttribute('data-legend-type'));
@@ -7796,12 +7845,15 @@ function renderProlifResult(result){
     const applyView=()=>{pz.style.transform='translate('+panX.toFixed(1)+'px,'+panY.toFixed(1)+'px) scale('+zoom.toFixed(2)+')';zRead.textContent=Math.round(zoom*100)+'%';};
     zOut.onclick=()=>{zoom=Math.max(0.5,zoom/1.2);applyView();};
     zIn.onclick=()=>{zoom=Math.min(3,zoom*1.2);applyView();};
+    const vbParts=String(svgEl.getAttribute('viewBox')||'0 0 880 660').trim().split(/[\s,]+/).map(Number);
+    const vbX=Number.isFinite(vbParts[0])?vbParts[0]:0,vbY=Number.isFinite(vbParts[1])?vbParts[1]:0;
+    const vbW=Number.isFinite(vbParts[2])&&vbParts[2]>0?vbParts[2]:880,vbH=Number.isFinite(vbParts[3])&&vbParts[3]>0?vbParts[3]:660;
     resetBtn.onclick=()=>{
      zoom=1;panX=0;panY=0;applyView();hiddenTypes.clear();applyFilters();setFocusedProlifResidue(null);
      for(const [c,o] of origPos){
-      const b=c.querySelector('.prolif-badge'),l=getLine(c);
+      const b=c.querySelector('.prolif-badge');
       if(b)b.setAttribute('transform','translate('+o.bx+','+o.by+')');
-      if(l){l.setAttribute('x2',String(o.bx));l.setAttribute('y2',String(o.by));}
+      for(const ln of o.lines){ln.el.setAttribute('x2',String(ln.x2));ln.el.setAttribute('y2',String(ln.y2));}
       c.setAttribute('data-bx',String(o.bx));c.setAttribute('data-by',String(o.by));
      }
     };
@@ -7810,10 +7862,10 @@ function renderProlifResult(result){
     const toSvgPt=(ev)=>{const ctm=svgEl.getScreenCTM();if(!ctm)return null;const pt=svgEl.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;return pt.matrixTransform(ctm.inverse());};
     let drag=null;
     for(const c of contacts){
-     const res=c.getAttribute('data-residue')||'',tp=c.getAttribute('data-type')||'',ds=c.getAttribute('data-distance')||'';
-     const cLine=getLine(c);
-     c.addEventListener('pointerenter',()=>{svgEl.classList.add('has-hover');c.classList.add('is-hot');cLine?.classList.add('is-hot');info.textContent=res+' · '+tp+(ds?' · '+ds+' Å':'');});
-     c.addEventListener('pointerleave',()=>{svgEl.classList.remove('has-hover');c.classList.remove('is-hot');cLine?.classList.remove('is-hot');info.textContent=defaultHint;});
+     const res=c.getAttribute('data-residue')||'',tp=c.getAttribute('data-type')||'',tps=c.getAttribute('data-types')||tp,ds=c.getAttribute('data-distance')||'';
+     const cLines=getLines(c);
+     c.addEventListener('pointerenter',()=>{svgEl.classList.add('has-hover');c.classList.add('is-hot');cLines.forEach(l=>l.classList.add('is-hot'));info.textContent=res+' · '+tps.replace(/,/g,', ')+(ds?' · '+ds+' Å':'');});
+     c.addEventListener('pointerleave',()=>{svgEl.classList.remove('has-hover');c.classList.remove('is-hot');cLines.forEach(l=>l.classList.remove('is-hot'));info.textContent=defaultHint;});
      c.style.cursor='pointer';
      c.addEventListener('click',e=>{e.stopPropagation();if(!res)return;setFocusedProlifResidue(parseResidueSpec(res,{type:tp,idx:c.getAttribute('data-idx')}));});
      const badge=c.querySelector('.prolif-badge');
@@ -7821,7 +7873,8 @@ function renderProlifResult(result){
       badge.addEventListener('pointerdown',e=>{
        e.preventDefault();e.stopPropagation();const pt=toSvgPt(e);if(!pt)return;
        const curX=parseFloat(c.getAttribute('data-bx')||'0'),curY=parseFloat(c.getAttribute('data-by')||'0');
-       drag={mode:'badge',c,badge,line:cLine,bw:origPos.get(c)?.bw||100,dx:curX-pt.x,dy:curY-pt.y};
+       const meta=origPos.get(c);
+       drag={mode:'badge',c,badge,lines:meta?.lines||[],bw:meta?.bw||100,bh:meta?.bh||36,dx:curX-pt.x,dy:curY-pt.y};
        badge.setPointerCapture?.(e.pointerId);
       });
      }
@@ -7835,10 +7888,30 @@ function renderProlifResult(result){
      if(!drag)return;
      if(drag.mode==='pan'){panX=drag.ox+(e.clientX-drag.sx);panY=drag.oy+(e.clientY-drag.sy);applyView();return;}
      const pt=toSvgPt(e);if(!pt)return;
-     const nx=Math.max(drag.bw/2+8,Math.min(800-drag.bw/2-8,pt.x+drag.dx));
-     const ny=Math.max(66,Math.min(560,pt.y+drag.dy));
+     const nx=Math.max(vbX+drag.bw/2+8,Math.min(vbX+vbW-drag.bw/2-8,pt.x+drag.dx));
+     const ny=Math.max(vbY+56+drag.bh/2,Math.min(vbY+vbH-28-drag.bh/2,pt.y+drag.dy));
      drag.badge.setAttribute('transform','translate('+nx.toFixed(1)+','+ny.toFixed(1)+')');
-     if(drag.line){drag.line.setAttribute('x2',nx.toFixed(1));drag.line.setAttribute('y2',ny.toFixed(1));}
+     for(const ln of drag.lines){
+      const x1=parseFloat(ln.el.getAttribute('x1')||'0'),y1=parseFloat(ln.el.getAttribute('y1')||'0');
+      const rPad=parseFloat(ln.el.getAttribute('data-r')||'0');
+      let tx=nx+ln.ox,ty=ny+ln.oy;
+      if(rPad>0){
+       const dx=nx-x1,dy=ny-y1,d=Math.hypot(dx,dy)||1;
+       const fan=parseFloat(ln.el.getAttribute('data-fan')||'0');
+       tx=nx-(dx/d)*rPad+(-dy/d)*fan;
+       ty=ny-(dy/d)*rPad+(dx/d)*fan;
+      }
+      ln.el.setAttribute('x2',tx.toFixed(1));
+      ln.el.setAttribute('y2',ty.toFixed(1));
+      const lid=ln.el.getAttribute('data-line-id');
+      if(lid){
+       const dl=svgEl.querySelector('.prolif-dist-lbl[data-line-id="'+lid+'"]');
+       if(dl){
+        const tm=parseFloat(dl.getAttribute('data-t')||'0.5');
+        dl.setAttribute('transform','translate('+(x1+(tx-x1)*tm).toFixed(1)+','+(y1+(ty-y1)*tm).toFixed(1)+')');
+       }
+      }
+     }
      drag.c.setAttribute('data-bx',nx.toFixed(1));drag.c.setAttribute('data-by',ny.toFixed(1));
     });
     const endDrag=()=>{if(drag?.mode==='pan')stage.classList.remove('is-panning');drag=null;};
@@ -9084,7 +9157,8 @@ async function runProlifAnalysis(opts={}){
  const lig=p.files.find(f=>f.id===pid);
  if(!rec||!lig){if(!opts.silent)toast('Select both a receptor and a ligand/pose before running ProLIF.');return null;}
  const poseIndex=(Number.isInteger(Number(idxStr))?Number(idxStr):0)+1;
- const cacheKey=[p.id,rec.id,lig.id,poseIndex].join('|');
+ const cutKey=(typeof prolifCutoffAngstrom==='number'&&Number.isFinite(prolifCutoffAngstrom))?prolifCutoffAngstrom.toFixed(1):'all';
+ const cacheKey=[p.id,rec.id,lig.id,poseIndex,cutKey].join('|');
  if(typeof workspaceSubsection!=='undefined'&&workspaceSubsection==='pose')void runPoseQcAnalysis({force:Boolean(opts.force)});
  if(!opts.force&&prolifCache.has(cacheKey)){const c=prolifCache.get(cacheKey);renderProlifResult(c);return c;}
  const seq=++prolifReqSeq,reqPid=p.id,btn=$('prolifAnalyzeBtn'),status=$('figureStatus');
@@ -9107,6 +9181,7 @@ async function runProlifAnalysis(opts={}){
     receptor:{name:rec.name,data_base64:bytesToBase64(new TextEncoder().encode(rec.data))},
     ligands:{name:lig.name,data_base64:bytesToBase64(new TextEncoder().encode(lig.data))},
     pose_index:poseIndex,
+    ...(prolifCutoffAngstrom!=null?{cutoff_angstrom:prolifCutoffAngstrom}:{}),
    }),
   });
   const data=await r.json();
@@ -9197,20 +9272,35 @@ function _styleDistanceCells(plugin,refs){
  }catch{}
  return Promise.resolve();
 }
-function _findProlifInteractionRecord(spec){
+function _findProlifInteractionRecords(spec){
  const list=lastProlifData?.poses?.[0]?.interactions;
- if(!Array.isArray(list)||!spec)return null;
- if(spec.type){
-  const exact=list.find(x=>x.residue===spec.label&&x.type===spec.type);
-  if(exact)return exact;
+ if(!Array.isArray(list)||!spec)return [];
+ const matches=list.filter(x=>x&&x.residue===spec.label);
+ if(!matches.length)return [];
+ const seen=new Set(),deduped=[];
+ for(const x of matches){
+  const distKey=typeof x.distance_angstrom==='number'?x.distance_angstrom.toFixed(2):'';
+  const key=(x.type||'')+'|'+distKey;
+  if(seen.has(key))continue;
+  seen.add(key);
+  deduped.push(x);
  }
- return list.find(x=>x.residue===spec.label)||null;
+ deduped.sort((a,b)=>{
+  const pa=(spec.type&&a.type===spec.type)?0:1;
+  const pb=(spec.type&&b.type===spec.type)?0:1;
+  if(pa!==pb)return pa-pb;
+  return (a.distance_angstrom??99)-(b.distance_angstrom??99);
+ });
+ return deduped.slice(0,6);
 }
-function _findContactPair(recStructure,recElements,ligStructure,spec){
+function _findProlifInteractionRecord(spec){
+ return _findProlifInteractionRecords(spec)[0]||null;
+}
+function _findContactPairs(recStructure,recElements,ligStructure,spec){
  const ligUnits=ligStructure?.units;
- if(!Array.isArray(ligUnits)||!ligUnits.length)return null;
- const rec=_findProlifInteractionRecord(spec);
- const targetDist=typeof rec?.distance_angstrom==='number'?rec.distance_angstrom:null;
+ if(!Array.isArray(ligUnits)||!ligUnits.length)return [];
+ const recs=_findProlifInteractionRecords(spec);
+ const targets=recs.length?recs:[null];
  const ligPts=[];
  for(const lu of ligUnits){
   const atoms=lu?.model?.atomicHierarchy?.atoms;
@@ -9223,36 +9313,49 @@ function _findContactPair(recStructure,recElements,ligStructure,spec){
    if(pt)ligPts.push({unit:lu,uIdx:i,isH:sym==='H',x:pt[0],y:pt[1],z:pt[2]});
   }
  }
- if(!ligPts.length)return null;
- let bestScore=Infinity,bestRec=null,bestLig=null;
- for(const el of recElements){
-  const atoms=el.unit?.model?.atomicHierarchy?.atoms;
-  const uElems=el.unit?.elements;
-  if(!uElems)continue;
-  for(const uIdx of el.indices){
-   const a=uElems[uIdx];
-   const sym=atoms?.type_symbol?.value?.(a)||'';
-   const isRecH=sym==='H';
-   const pt=_atomXYZ(el.unit,a);
-   if(!pt)continue;
-   for(const lp of ligPts){
-    const dx=pt[0]-lp.x,dy=pt[1]-lp.y,dz=pt[2]-lp.z;
-    const dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
-    const hPenalty=(isRecH||lp.isH)?0.002:0;
-    const score=(targetDist!=null?Math.abs(dist-targetDist):dist)+hPenalty;
-    if(score<bestScore){bestScore=score;bestRec={unit:el.unit,uIdx};bestLig={unit:lp.unit,uIdx:lp.uIdx};}
-   }
-  }
- }
- if(!bestRec||!bestLig)return null;
+ if(!ligPts.length)return [];
  const p=typeof viewer!=='undefined'?viewer?.plugin:null;
  const sp=p?.helpers?.substructureParent;
  const recStruct=(typeof sp?.get==='function'&&sp.get(recStructure))?recStructure:(recStructure.root||recStructure);
  const ligStruct=(typeof sp?.get==='function'&&sp.get(ligStructure))?ligStructure:(ligStructure.root||ligStructure);
- return{
-  lociA:_makeMolstarLoci(recStruct,[{unit:bestRec.unit,indices:[bestRec.uIdx]}]),
-  lociB:_makeMolstarLoci(ligStruct,[{unit:bestLig.unit,indices:[bestLig.uIdx]}]),
- };
+ const pairs=[],usedKeys=new Set();
+ for(const rec of targets){
+  const targetDist=typeof rec?.distance_angstrom==='number'?rec.distance_angstrom:null;
+  let bestScore=Infinity,bestRec=null,bestLig=null;
+  for(const el of recElements){
+   const atoms=el.unit?.model?.atomicHierarchy?.atoms;
+   const uElems=el.unit?.elements;
+   if(!uElems)continue;
+   for(const uIdx of el.indices){
+    const a=uElems[uIdx];
+    const sym=atoms?.type_symbol?.value?.(a)||'';
+    const isRecH=sym==='H';
+    const pt=_atomXYZ(el.unit,a);
+    if(!pt)continue;
+    for(const lp of ligPts){
+     const dx=pt[0]-lp.x,dy=pt[1]-lp.y,dz=pt[2]-lp.z;
+     const dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+     const hPenalty=(isRecH||lp.isH)?0.002:0;
+     const score=(targetDist!=null?Math.abs(dist-targetDist):dist)+hPenalty;
+     if(score<bestScore){bestScore=score;bestRec={unit:el.unit,uIdx};bestLig={unit:lp.unit,uIdx:lp.uIdx};}
+    }
+   }
+  }
+  if(!bestRec||!bestLig)continue;
+  const pairKey=(bestRec.unit?.id??'')+':'+bestRec.uIdx+'->'+(bestLig.unit?.id??'')+':'+bestLig.uIdx;
+  if(usedKeys.has(pairKey))continue;
+  usedKeys.add(pairKey);
+  pairs.push({
+   type:rec?.type||spec?.type||'',
+   distance:targetDist,
+   lociA:_makeMolstarLoci(recStruct,[{unit:bestRec.unit,indices:[bestRec.uIdx]}]),
+   lociB:_makeMolstarLoci(ligStruct,[{unit:bestLig.unit,indices:[bestLig.uIdx]}]),
+  });
+ }
+ return pairs;
+}
+function _findContactPair(recStructure,recElements,ligStructure,spec){
+ return _findContactPairs(recStructure,recElements,ligStructure,spec)[0]||null;
 }
 function applyMolstarResidueFocus(spec){
  if(!spec)return false;
@@ -9313,17 +9416,18 @@ function applyMolstarResidueFocus(spec){
      plugin.managers?.interactivity?.lociHighlights?.highlightOnly?.({loci});
     }catch{}
     const otherStruct=structs.map(s=>s?.cell?.obj?.data).find(d=>d&&d!==structure);
-    const pair=otherStruct?_findContactPair(structure,elements,otherStruct,spec):null;
+    const pairs=otherStruct?_findContactPairs(structure,elements,otherStruct,spec):[];
     const meas=plugin.managers?.structure?.measurement;
-    if(pair&&typeof meas?.addDistance==='function'){
-     clearMolstarMeasurements().then(()=>{
-      const before=new Set((meas.state?.distances||[]).map(d=>d?.transform?.ref).filter(Boolean));
-      return Promise.resolve(meas.addDistance(pair.lociA,pair.lociB)).then(()=>{
-       const added=[];
+    if(pairs.length&&typeof meas?.addDistance==='function'){
+     clearMolstarMeasurements().then(async()=>{
+      const added=[];
+      for(const pair of pairs){
+       const before=new Set((meas.state?.distances||[]).map(d=>d?.transform?.ref).filter(Boolean));
+       await Promise.resolve(meas.addDistance(pair.lociA,pair.lociB));
        const after=(meas.state?.distances||[]).map(d=>d?.transform?.ref).filter(Boolean);
        for(const ref of after){if(!before.has(ref)){prolifMeasurementRefs.push(ref);added.push(ref);}}
-       return _styleDistanceCells(plugin,added);
-      });
+      }
+      return _styleDistanceCells(plugin,added);
      }).catch(err=>{if(typeof console!=='undefined')console.warn('3D ProLIF distance line failed:',err);});
     }
     return true;

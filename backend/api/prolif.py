@@ -20,6 +20,7 @@ from backend.api.projects import bounded_body, decode_json, get_project, project
 from backend.engine.command import output_path
 from collections import OrderedDict
 from backend.core.compute_scheduler import scheduler
+from backend.core.warm_worker import WarmWorkerError, WarmWorkerTimeout, warm_workers
 from backend.engine.proc import SAFE_PATH
 
 _PROLIF_CACHE: OrderedDict[tuple, dict] = OrderedDict()
@@ -92,7 +93,7 @@ def _decode_structure(obj, role: str, allowed_exts: tuple[str, ...]) -> tuple[st
     return ext, data
 
 
-def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: int | None, timeout: int, work_dir: Path, include_diagrams: bool = True, max_poses: int | None = None) -> dict:
+def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: int | None, timeout: int, work_dir: Path, include_diagrams: bool = True, max_poses: int | None = None, cutoff_angstrom: float | None = None) -> dict:
     argv = [str(python_exe), '-E', '-B', str(WORKER_SCRIPT), '--receptor', str(rec_path), '--ligands', str(lig_path)]
     if pose_index is not None:
         argv += ['--pose-index', str(pose_index)]
@@ -100,13 +101,15 @@ def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: in
         argv += ['--no-diagrams']
     if max_poses is not None:
         argv += ['--max-poses', str(max_poses)]
+    if cutoff_angstrom is not None:
+        argv += ['--cutoff', str(cutoff_angstrom)]
     use_cache = getattr(subprocess.run, '__module__', '') == 'subprocess'
     cache_key = None
     if use_cache:
         try:
             rec_h = hashlib.blake2b(rec_path.read_bytes(), digest_size=16).digest()
             lig_h = hashlib.blake2b(lig_path.read_bytes(), digest_size=16).digest()
-            cache_key = (str(python_exe), rec_h, lig_h, pose_index, bool(include_diagrams), max_poses)
+            cache_key = (str(python_exe), rec_h, lig_h, pose_index, bool(include_diagrams), max_poses, cutoff_angstrom)
             cached = _PROLIF_CACHE.get(cache_key)
             if cached is not None:
                 _PROLIF_CACHE.move_to_end(cache_key)
@@ -114,6 +117,37 @@ def _run_worker(python_exe: Path, rec_path: Path, lig_path: Path, pose_index: in
         except OSError:
             cache_key = None
     env = {'PATH': SAFE_PATH, 'HOME': str(work_dir), 'LANG': 'C.UTF-8'}
+    if use_cache:
+        try:
+            parsed = warm_workers.call(
+                "interactions",
+                python_exe,
+                WORKER_SCRIPT,
+                {
+                    'receptor': str(rec_path),
+                    'ligands': str(lig_path),
+                    'pose_index': pose_index,
+                    'no_diagrams': not include_diagrams,
+                    'max_poses': max_poses,
+                    'cutoff_angstrom': cutoff_angstrom,
+                },
+                env={'PATH': SAFE_PATH, 'LANG': 'C.UTF-8'},
+                timeout=timeout,
+                max_bytes=MAX_STDOUT_BYTES,
+            )
+        except WarmWorkerTimeout:
+            raise HTTPException(504, 'ProLIF interaction analysis timed out') from None
+        except OSError:
+            raise HTTPException(503, 'ProLIF worker could not be started') from None
+        except WarmWorkerError as exc:
+            raise HTTPException(422, f'ProLIF worker error: {exc}') from None
+        if not isinstance(parsed, dict):
+            raise HTTPException(502, 'ProLIF worker returned malformed JSON')
+        if cache_key is not None:
+            _PROLIF_CACHE[cache_key] = parsed
+            if len(_PROLIF_CACHE) > _PROLIF_CACHE_MAX:
+                _PROLIF_CACHE.popitem(last=False)
+        return parsed
     try:
         done = subprocess.run(
             argv,
@@ -180,7 +214,7 @@ async def analyze_prolif(request: Request):
     if not isinstance(payload, dict):
         raise HTTPException(422, 'Request must be a JSON object')
 
-    allowed_keys = {'receptor', 'ligands', 'job_id', 'project_id', 'pose_index', 'include_diagrams', 'max_poses'}
+    allowed_keys = {'receptor', 'ligands', 'job_id', 'project_id', 'pose_index', 'include_diagrams', 'max_poses', 'cutoff_angstrom'}
     if set(payload) - allowed_keys:
         raise HTTPException(422, 'Unsupported field in ProLIF request')
 
@@ -195,6 +229,11 @@ async def analyze_prolif(request: Request):
     if max_poses is not None:
         if isinstance(max_poses, bool) or not isinstance(max_poses, int) or not 1 <= max_poses <= 100:
             raise HTTPException(422, 'max_poses must be an integer between 1 and 100')
+    cutoff_angstrom = payload.get('cutoff_angstrom')
+    if cutoff_angstrom is not None:
+        if isinstance(cutoff_angstrom, bool) or not isinstance(cutoff_angstrom, (int, float)) or not 2.5 <= float(cutoff_angstrom) <= 8.0:
+            raise HTTPException(422, 'cutoff_angstrom must be a number between 2.5 and 8.0')
+        cutoff_angstrom = round(float(cutoff_angstrom), 2)
 
     has_job = payload.get('job_id') is not None
     has_direct = payload.get('receptor') is not None or payload.get('ligands') is not None
@@ -229,7 +268,7 @@ async def analyze_prolif(request: Request):
                 lig_path = _confined_file(job_dir, ('output', output_path(job_dir).name))
                 if hashlib.sha256(lig_path.read_bytes()).hexdigest() != record['output']['sha256']:
                     raise HTTPException(409, 'Docked output archive failed checksum verification')
-                result = _run_worker(python_exe, rec_path, lig_path, pose_index, timeout, work_dir, include_diagrams=include_diagrams, max_poses=max_poses)
+                result = _run_worker(python_exe, rec_path, lig_path, pose_index, timeout, work_dir, include_diagrams=include_diagrams, max_poses=max_poses, cutoff_angstrom=cutoff_angstrom)
                 result['job_id'] = jid
                 result['project_id'] = pid
                 result['association_verified'] = True
@@ -241,6 +280,6 @@ async def analyze_prolif(request: Request):
             lig_path = work_dir / f'ligands{lig_ext}'
             rec_path.write_bytes(rec_bytes)
             lig_path.write_bytes(lig_bytes)
-            return _run_worker(python_exe, rec_path, lig_path, pose_index, timeout, work_dir, include_diagrams=include_diagrams, max_poses=max_poses)
+            return _run_worker(python_exe, rec_path, lig_path, pose_index, timeout, work_dir, include_diagrams=include_diagrams, max_poses=max_poses, cutoff_angstrom=cutoff_angstrom)
 
     return await asyncio.to_thread(_execute)

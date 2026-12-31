@@ -3546,15 +3546,32 @@ async function pollEngineJob(jobId){
   }
  };
  if(typeof EventSource==='function'){
-  let curJob=null, outText='', errText='', prog=null;
-  const renderStream=()=>{
+  let curJob=null, outText='', errText='', prog=null, renderTimer=null, lastRenderAt=0;
+  const renderStream=(immediate=false)=>{
    if(!curJob)return;
-   const combined=[outText,errText].filter(Boolean).join('\n--- stderr ---\n');
-   renderEngineJobModal(curJob,combined,prog);
+   const flush=()=>{
+    renderTimer=null;
+    lastRenderAt=Date.now();
+    if(activeEngineJobId!==jobId&&!immediate)return;
+    const combined=[outText,errText].filter(Boolean).join('\n--- stderr ---\n');
+    renderEngineJobModal(curJob,combined,prog);
+   };
+   if(immediate){
+    if(renderTimer){clearTimeout(renderTimer);renderTimer=null;}
+    flush();
+    return;
+   }
+   const wait=450-(Date.now()-lastRenderAt);
+   if(wait<=0){
+    if(renderTimer){clearTimeout(renderTimer);renderTimer=null;}
+    flush();
+   }else if(!renderTimer){
+    renderTimer=setTimeout(flush,wait);
+   }
   };
   try{
    curJob=await engineAPI('/'+encodeURIComponent(jobId));
-   renderStream();
+   renderStream(true);
   }catch(e){
    toast('Engine monitoring error: '+e.message);
    return;
@@ -3565,18 +3582,18 @@ async function pollEngineJob(jobId){
    if(activeEngineJobId!==jobId)return;
    try{
     const d=JSON.parse(ev.data);
-    if(d.stream==='stdout')outText+=d.text||'';
-    else if(d.stream==='stderr')errText+=d.text||'';
-    renderStream();
+    if(d.stream==='stdout'){outText+=d.text||'';if(outText.length>65536)outText=outText.slice(-65536);}
+    else if(d.stream==='stderr'){errText+=d.text||'';if(errText.length>32768)errText=errText.slice(-32768);}
+    renderStream(false);
    }catch{}
   });
   es.addEventListener('status',ev=>{
    if(activeEngineJobId!==jobId)return;
    try{
     const d=JSON.parse(ev.data);
-    curJob={...(curJob||{id:jobId}),status:d.status,started_at:d.started_at,finished_at:d.finished_at,updated_at:d.updated_at};
+    curJob={...(curJob||{id:jobId}),status:d.status,started_at:d.started_at,finished_at:d.finished_at,updated_at:d.updated_at,...(d.telemetry?{telemetry:d.telemetry}:{})};
     if(Number.isFinite(d.progress_pct))prog=d.progress_pct;
-    renderStream();
+    renderStream(false);
    }catch{}
   });
   es.addEventListener('done',ev=>{

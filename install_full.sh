@@ -37,10 +37,13 @@ if ! conda env list | awk '{print $1}' | grep -qx "$ENV_NAME"; then
 fi
 conda activate "$ENV_NAME"
 
-conda install -c conda-forge -y \
-  rdkit prolif mdanalysis openbabel fastapi uvicorn pymol-open-source
+PKG_MGR="conda"; command -v mamba >/dev/null 2>&1 && PKG_MGR="mamba"
+"$PKG_MGR" install -c conda-forge -y \
+  numpy scipy pandas matplotlib pillow rdkit prolif mdanalysis openbabel \
+  fastapi uvicorn-standard pydantic httpx python-multipart reportlab pymol-open-source
 
 python -m pip install --upgrade pandamap meeko
+python -m pip install --upgrade posebusters atomdockexplain 2>/dev/null || true
 [ -f "$REPO_DIR/requirements.txt" ] && python -m pip install -r "$REPO_DIR/requirements.txt"
 
 echo "==> [3/5] Ensuring GNINA (static v1.3.3) & AutoDock Vina (v1.2.7)..."
@@ -99,7 +102,7 @@ export PATH="$TOOLS_DIR:$PATH"
 "$GNINA_BIN" --version || echo "WARNING: gnina binary failed check (verify download completed)"
 vina --version
 obabel -V
-python -c "import rdkit, prolif, MDAnalysis, pandamap, meeko; print('Python stack: OK')"
+python -c "import fastapi, uvicorn, pydantic, httpx, reportlab, matplotlib, PIL, rdkit, prolif, MDAnalysis, pandamap, meeko; print('Python stack: OK')"
 cd "$REPO_DIR"
 python -c "
 from backend.engine.registry import discover_engines

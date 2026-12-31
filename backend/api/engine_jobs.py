@@ -171,6 +171,20 @@ def _collect_job_telemetry(job_dir: Path, rec: dict, total_hint: int | None = No
             pass
 
     done = len(per_lig)
+    # Fallback when GNINA buffers docked.sdf.gz in memory: count completed score tables in stdout.log
+    stdout_log = job_dir / 'logs' / 'stdout.log'
+    if stdout_log.is_file():
+        try:
+            st_txt = stdout_log.read_text(encoding='utf-8', errors='replace')
+            # Each completed ligand prints a table separator (-----+---) followed by mode rows
+            table_done = len(re.findall(r'(?m)^-{4,}\+-{4,}', st_txt))
+            pose_rows = len(re.findall(r'(?m)^\s*\d+\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?', st_txt))
+            if table_done > done:
+                done = min(total, table_done) if total > 0 else table_done
+            if pose_rows > poses:
+                poses = pose_rows
+        except OSError:
+            pass
     if rec.get('status') == 'succeeded' and done > total:
         total = done
     rem = max(0, total - done)
@@ -218,19 +232,23 @@ def _read_log_chunk(job_dir: Path, stream: str, offset: int) -> tuple[bytes, int
         return None
     try:
         _safe_regular(target)
-        raw = target.read_bytes()
+        total_size = target.stat().st_size
+        with target.open('rb') as fh:
+            if offset > 0:
+                if offset >= total_size:
+                    return b'', total_size, False
+                fh.seek(offset)
+                chunk = fh.read(MAX_LOG_READ_BYTES)
+                next_offset = offset + len(chunk)
+                truncated = (total_size - offset) > MAX_LOG_READ_BYTES
+                return chunk, next_offset, truncated
+            truncated = total_size > MAX_LOG_READ_BYTES
+            if truncated:
+                fh.seek(total_size - MAX_LOG_READ_BYTES)
+            chunk = fh.read(MAX_LOG_READ_BYTES)
+            return chunk, total_size, truncated
     except (OSError, ValueError):
         return None
-    total_size = len(raw)
-    if offset > 0:
-        slice_bytes = raw[offset:]
-        truncated = len(slice_bytes) > MAX_LOG_READ_BYTES
-        chunk = slice_bytes[:MAX_LOG_READ_BYTES]
-        next_offset = min(total_size, offset + len(chunk))
-        return chunk, next_offset, truncated
-    truncated = total_size > MAX_LOG_READ_BYTES
-    chunk = raw[-MAX_LOG_READ_BYTES:]
-    return chunk, total_size, truncated
 
 
 def get_store(request):

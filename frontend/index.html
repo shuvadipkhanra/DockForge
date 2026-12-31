@@ -2046,7 +2046,7 @@ function showNewProject(){
 }
 function modal(title,content){
  navigationGeneration++;$('modalTitle').textContent=title;$('modalBody').replaceChildren(content);
- $('closeModal').disabled=false;if(typeof decorateStudioDialog==='function')decorateStudioDialog(title,content);if(!$('modal').open){const _open=()=>{if(!$('modal').open)$('modal').showModal()};if(typeof document!=='undefined'&&document.startViewTransition&&!(typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){try{document.startViewTransition(_open)}catch{_open()}}else{_open()}}
+ $('closeModal').disabled=false;if(typeof decorateStudioDialog==='function')decorateStudioDialog(title,content);if(!$('modal').open)$('modal').showModal();
 }
 async function showProjects(history=false){
  const owner=p, box=el('div',undefined,'projectlist');let openRequest=0;

@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import Response, APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend.config import ROOT
 from backend.workspace_preferences import WORKSPACE_LOCK, read_selection
@@ -298,13 +298,24 @@ _PROJECT_CACHE_MAX = 16
 
 
 @router.get('/projects/{identifier}')
-def get_project(identifier: str):
+def get_project(identifier: str, request: Request, response: Response):
     pid = project_id(identifier)
     with database() as con:
         row = con.execute('SELECT payload,digest FROM projects WHERE id=?', (pid,)).fetchone()
     if row is None:
         raise HTTPException(404, 'Project not found')
-    key = (pid, str(row[1]))
+    digest = str(row[1])
+    etag = f'W/"{digest}"'
+    headers = {
+        'ETag': etag,
+        'Cache-Control': 'private, no-cache',
+    }
+    inm = request.headers.get('if-none-match', '')
+    if inm and etag in [t.strip() for t in inm.split(',')]:
+        return Response(status_code=304, headers=headers)
+    for hk, hv in headers.items():
+        response.headers[hk] = hv
+    key = (pid, digest)
     cached = _PROJECT_CACHE.get(key)
     if cached is not None:
         _PROJECT_CACHE.move_to_end(key)

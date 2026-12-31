@@ -1834,7 +1834,26 @@ function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('gnina-s
 function req(mode,fn){return new Promise((res,rej)=>{if(!db)return rej(new Error('Local storage unavailable'));const tx=db.transaction('projects',mode),r=fn(tx.objectStore('projects'));tx.oncomplete=()=>res(r.result);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
 function dirty(){ $('saveState').textContent='Unsaved changes' }
 function sync(){p.name=$('jobName').value.trim()||'Untitled project';p.notes=$('notes').value;p.smiles=$('smilesText').value;p.configNotes=$('configNotes').value;$$('[data-setting]').forEach(e=>{if(!e.disabled)p.config[e.dataset.setting]=e.value})}
-async function projectAPI(path='', options={}){const r=await fetch('/api/v1/projects'+path,{cache:'no-store',...options,headers:{'X-Studio-Request':'review-project',...(options.headers||{})}});if(!r.ok){let msg='HTTP '+r.status;try{msg=(await r.json()).detail||msg}catch{}throw Object.assign(Error(msg),{status:r.status})}return r.json()}
+async function projectAPI(path='', options={}){
+ const cache=projectAPI._etagCache||(projectAPI._etagCache=new Map());
+ const clone=v=>typeof structuredClone==='function'?structuredClone(v):JSON.parse(JSON.stringify(v));
+ const method=String(options.method||'GET').toUpperCase();
+ const canCache=method==='GET'&&typeof path==='string'&&path.startsWith('/')&&!path.includes('/backup')&&!path.includes('/archives');
+ if(method!=='GET')cache.clear();
+ const cached=canCache?cache.get(path):null;
+ const reqHeaders={'X-Studio-Request':'review-project',...(options.headers||{})};
+ if(cached?.etag&&!reqHeaders['If-None-Match'])reqHeaders['If-None-Match']=cached.etag;
+ const r=await fetch('/api/v1/projects'+path,{cache:'no-store',...options,headers:reqHeaders});
+ if(r.status===304&&cached)return clone(cached.data);
+ if(!r.ok){let msg='HTTP '+r.status;try{msg=(await r.json()).detail||msg}catch{}throw Object.assign(Error(msg),{status:r.status})}
+ const data=await r.json();
+ const etag=r.headers?.get?.('etag');
+ if(canCache&&etag){
+  cache.set(path,{etag,data:clone(data)});
+  if(cache.size>12)cache.delete(cache.keys().next().value);
+ }
+ return data;
+}
 // A saved-project hint is local navigation metadata, not a project record.
 function rememberStartupProject(identifier){
  try{const location=refreshWorkspace.location;if(typeof location==='string'&&location){localStorage.setItem('gnina-server-last',JSON.stringify({id:identifier,workspace:location}))}else localStorage.removeItem('gnina-server-last')}catch{}
@@ -7752,6 +7771,7 @@ function renderProlifResult(result){
     const svgEl=document.importNode(parsed,true);
     svgEl.querySelectorAll('script').forEach(n=>n.remove());
     svgEl.classList.add('prolif-svg');
+    svgEl.setAttribute('preserveAspectRatio','xMidYMid meet');
     const linesByIdx=new Map();
     svgEl.querySelectorAll('.prolif-line').forEach(l=>{
      const k=l.getAttribute('data-idx');
@@ -9272,26 +9292,30 @@ function _styleDistanceCells(plugin,refs){
  }catch{}
  return Promise.resolve();
 }
+let _prolifFocusGen=0;
 function _findProlifInteractionRecords(spec){
  const list=lastProlifData?.poses?.[0]?.interactions;
  if(!Array.isArray(list)||!spec)return [];
  const matches=list.filter(x=>x&&x.residue===spec.label);
  if(!matches.length)return [];
- const seen=new Set(),deduped=[];
- for(const x of matches){
-  const distKey=typeof x.distance_angstrom==='number'?x.distance_angstrom.toFixed(2):'';
-  const key=(x.type||'')+'|'+distKey;
-  if(seen.has(key))continue;
-  seen.add(key);
-  deduped.push(x);
+ const hasSpecific=matches.some(x=>x.type&&x.type!=='VdWContact');
+ const filtered=(hasSpecific&&spec.type!=='VdWContact')
+  ? matches.filter(x=>x.type!=='VdWContact')
+  : matches;
+ const byType=new Map();
+ for(const x of filtered){
+  const t=x.type||'';
+  const prev=byType.get(t);
+  if(!prev||((x.distance_angstrom??99)<(prev.distance_angstrom??99)))byType.set(t,x);
  }
+ const deduped=[...byType.values()];
  deduped.sort((a,b)=>{
   const pa=(spec.type&&a.type===spec.type)?0:1;
   const pb=(spec.type&&b.type===spec.type)?0:1;
   if(pa!==pb)return pa-pb;
   return (a.distance_angstrom??99)-(b.distance_angstrom??99);
  });
- return deduped.slice(0,6);
+ return deduped.slice(0,2);
 }
 function _findProlifInteractionRecord(spec){
  return _findProlifInteractionRecords(spec)[0]||null;
@@ -9418,17 +9442,23 @@ function applyMolstarResidueFocus(spec){
     const otherStruct=structs.map(s=>s?.cell?.obj?.data).find(d=>d&&d!==structure);
     const pairs=otherStruct?_findContactPairs(structure,elements,otherStruct,spec):[];
     const meas=plugin.managers?.structure?.measurement;
+    const myGen=++_prolifFocusGen;
     if(pairs.length&&typeof meas?.addDistance==='function'){
      clearMolstarMeasurements().then(async()=>{
+      if(myGen!==_prolifFocusGen)return;
       const added=[];
       for(const pair of pairs){
+       if(myGen!==_prolifFocusGen)break;
        const before=new Set((meas.state?.distances||[]).map(d=>d?.transform?.ref).filter(Boolean));
        await Promise.resolve(meas.addDistance(pair.lociA,pair.lociB));
        const after=(meas.state?.distances||[]).map(d=>d?.transform?.ref).filter(Boolean);
        for(const ref of after){if(!before.has(ref)){prolifMeasurementRefs.push(ref);added.push(ref);}}
       }
+      if(myGen!==_prolifFocusGen){await clearMolstarMeasurements();return;}
       return _styleDistanceCells(plugin,added);
      }).catch(err=>{if(typeof console!=='undefined')console.warn('3D ProLIF distance line failed:',err);});
+    }else{
+     clearMolstarMeasurements();
     }
     return true;
    }
@@ -9437,6 +9467,7 @@ function applyMolstarResidueFocus(spec){
  }catch{return false;}
 }
 function clearMolstarResidueFocus(){
+ ++_prolifFocusGen;
  clearMolstarMeasurements();
  if(typeof viewer==='undefined'||!viewer?.plugin)return;
  try{
@@ -9452,8 +9483,8 @@ function clearMolstarResidueFocus(){
 function _ensureProlifFocusChip(){
  if(typeof document==='undefined'||typeof document.createElement!=='function')return null;
  let chip=document.getElementById?.('prolifFocusChip');
- if(chip)return chip;
- const host=document.querySelector?.('.prolif-2d-toolbar,.svg-toolbar,#rdkitSvgToolbar')||null;
+ if(chip&&chip.isConnected!==false)return chip;
+ const host=document.querySelector?.('.prolif-toolbar,.prolif-bar,.prolif-2d-toolbar,.svg-toolbar,#rdkitSvgToolbar')||null;
  if(!host||typeof host.appendChild!=='function')return null;
  chip=document.createElement('span');
  chip.id='prolifFocusChip';

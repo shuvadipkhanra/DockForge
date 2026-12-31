@@ -546,6 +546,35 @@ def _build_2d_diagram(mol_h, interactions: list[dict], pose_num: int, pose_name:
                     items[i]['by'] -= uy * push
                     items[j]['bx'] += ux * push
                     items[j]['by'] += uy * push
+        # Disc-to-other-line clearance: keep leader lines from passing behind another residue disc
+        min_line_clear = DISC_R + 14.0
+        for i in range(n):
+            px, py = items[i]['bx'], items[i]['by']
+            for j in range(n):
+                if i == j:
+                    continue
+                ax, ay = items[j]['anchor']
+                bx, by = items[j]['bx'], items[j]['by']
+                sdx, sdy = bx - ax, by - ay
+                l2 = sdx * sdx + sdy * sdy
+                if l2 < 1e-4:
+                    continue
+                t = ((px - ax) * sdx + (py - ay) * sdy) / l2
+                if 0.06 < t < 0.94:
+                    qx, qy = ax + t * sdx, ay + t * sdy
+                    odx, ody = px - qx, py - qy
+                    od = math.hypot(odx, ody)
+                    if od < min_line_clear:
+                        if od < 1e-3:
+                            ln = math.sqrt(l2)
+                            ux, uy = -sdy / ln, sdx / ln
+                        else:
+                            ux, uy = odx / od, ody / od
+                        push = (min_line_clear - od) * 0.55
+                        items[i]['bx'] += ux * push
+                        items[i]['by'] += uy * push
+                        items[j]['bx'] -= ux * push * 0.45
+                        items[j]['by'] -= uy * push * 0.45
         for c in items:
             for ax, ay in atom_pts:
                 dx = c['bx'] - ax
@@ -592,10 +621,10 @@ def _build_2d_diagram(mol_h, interactions: list[dict], pose_num: int, pose_name:
         min_y = min(min_y, by - pad)
         max_y = max(max_y, by + pad)
 
-    vx = min_x - 16.0
-    vy = min_y - 54.0
-    vw = max(480.0, (max_x + 16.0) - vx)
-    vh = max(360.0, (max_y + 38.0) - vy)
+    vx = min_x - 18.0
+    vy = min_y - 66.0
+    vw = max(480.0, (max_x + 18.0) - vx)
+    vh = max(380.0, (max_y + 52.0) - vy)
     actual_w = (max_x + 16.0) - vx
     if vw > actual_w:
         vx -= (vw - actual_w) / 2.0
@@ -674,23 +703,84 @@ def _build_2d_diagram(mol_h, interactions: list[dict], pose_num: int, pose_name:
                 f'stroke-width="{sw}" stroke-dasharray="{dash}" opacity="{op}"{marker_attr}/>'
             )
 
-            # On-line distance badge for specific (non-VdW) interactions
+            # Collect on-line distance badge candidate for collision-free placement
             if itype != 'VdWContact' and r['dist_str']:
-                t_mid = 0.50 if m_rows == 1 else (0.42 if r_i == 0 else 0.58)
-                mx = round(lx1 + (lx2 - lx1) * t_mid, 1)
-                my = round(ly1 + (ly2 - ly1) * t_mid, 1)
+                t_mid = 0.50 if m_rows == 1 else (0.40 if r_i == 0 else 0.60)
                 dtxt = f"{r['tag']} {r['dist_str']}" if m_rows > 1 else r['dist_str']
                 dw = round(len(dtxt) * 5.2 + 10.0, 1)
-                dist_labels_svg.append(
-                    f'<g class="prolif-dist-lbl" data-idx="{idx}" data-line-id="{line_id}" data-type="{escape(itype)}" data-t="{t_mid:.2f}" transform="translate({mx},{my})">'
-                    f'<rect x="{-dw/2:.1f}" y="-7.5" width="{dw:.1f}" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.94" stroke="{r["color"]}" stroke-width="0.9"/>'
-                    f'<text x="0" y="3.2" text-anchor="middle" font-family="system-ui,sans-serif" font-size="9.0" font-weight="700" fill="{r["color"]}">{escape(dtxt)}</text>'
-                    f'</g>'
-                )
+                dist_labels_svg.append({
+                    'idx': idx, 'line_id': line_id, 'itype': itype, 'color': r['color'],
+                    'dtxt': dtxt, 'dw': dw, 'dh': 15.0,
+                    'lx1': lx1, 'ly1': ly1, 'lx2': lx2, 'ly2': ly2,
+                    't': t_mid,
+                    'mx': lx1 + (lx2 - lx1) * t_mid,
+                    'my': ly1 + (ly2 - ly1) * t_mid,
+                })
+
+    # Collision-free placement for distance pills (avoids stacked pills, discs, and ligand atoms)
+    placed_pills: list[dict] = []
+    for dp in dist_labels_svg:
+        ldx, ldy = dp['lx2'] - dp['lx1'], dp['ly2'] - dp['ly1']
+        llen = math.hypot(ldx, ldy) or 1.0
+        nx, ny = -ldy / llen, ldx / llen
+        t_cands = [dp['t'], 0.36, 0.64, 0.28, 0.72, 0.50]
+        off_cands = [0.0, 11.0, -11.0, 19.0, -19.0]
+        best_cand = (dp['mx'], dp['my'], dp['t'])
+        best_pen = float('inf')
+        for tc in t_cands:
+            for off in off_cands:
+                cx_p = dp['lx1'] + ldx * tc + nx * off
+                cy_p = dp['ly1'] + ldy * tc + ny * off
+                pen = abs(tc - dp['t']) * 18.0 + abs(off) * 1.4
+                for op_item in placed_pills:
+                    ox_ov = (dp['dw'] + op_item['dw']) * 0.5 + 4.0 - abs(cx_p - op_item['mx'])
+                    oy_ov = (dp['dh'] + op_item['dh']) * 0.5 + 3.0 - abs(cy_p - op_item['my'])
+                    if ox_ov > 0 and oy_ov > 0:
+                        pen += 450.0 + ox_ov * oy_ov
+                for c_disc in callouts:
+                    dbx, dby = c_disc['badge']
+                    dd = math.hypot(cx_p - dbx, cy_p - dby)
+                    need = DISC_R + max(dp['dw'] * 0.35, 10.0)
+                    if dd < need:
+                        pen += (need - dd) * 28.0 + 180.0
+                for aax, aay in atom_pts:
+                    da = math.hypot(cx_p - aax, cy_p - aay)
+                    if da < 16.0:
+                        pen += (16.0 - da) * 14.0
+                if pen < best_pen:
+                    best_pen = pen
+                    best_cand = (cx_p, cy_p, tc)
+        dp['mx'], dp['my'], dp['t'] = best_cand
+        placed_pills.append(dp)
+
+    # Short AABB repulsion pass across all distance pills
+    for _ in range(12):
+        for i in range(len(placed_pills)):
+            for j in range(i + 1, len(placed_pills)):
+                a, b = placed_pills[i], placed_pills[j]
+                ox_ov = (a['dw'] + b['dw']) * 0.5 + 3.5 - abs(a['mx'] - b['mx'])
+                oy_ov = (a['dh'] + b['dh']) * 0.5 + 2.5 - abs(a['my'] - b['my'])
+                if ox_ov > 0 and oy_ov > 0:
+                    if oy_ov <= ox_ov:
+                        sgn = -1.0 if a['my'] <= b['my'] else 1.0
+                        a['my'] += sgn * oy_ov * 0.52
+                        b['my'] -= sgn * oy_ov * 0.52
+                    else:
+                        sgn = -1.0 if a['mx'] <= b['mx'] else 1.0
+                        a['mx'] += sgn * ox_ov * 0.52
+                        b['mx'] -= sgn * ox_ov * 0.52
+
+    dist_labels_rendered = [
+        f'<g class="prolif-dist-lbl" data-idx="{dp["idx"]}" data-line-id="{dp["line_id"]}" data-type="{escape(dp["itype"])}" data-t="{dp["t"]:.2f}" transform="translate({dp["mx"]:.1f},{dp["my"]:.1f})">'
+        f'<rect x="{-dp["dw"]/2:.1f}" y="-7.5" width="{dp["dw"]:.1f}" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.94" stroke="{dp["color"]}" stroke-width="0.9"/>'
+        f'<text x="0" y="3.2" text-anchor="middle" font-family="system-ui,sans-serif" font-size="9.0" font-weight="700" fill="{dp["color"]}">{escape(dp["dtxt"])}</text>'
+        f'</g>'
+        for dp in placed_pills
+    ]
 
     svg.append('</g>')
     svg.append(f'<g class="prolif-ligand" transform="translate({ox:.1f},{oy:.1f})">{lig_inner}</g>')
-    svg.append(f'<g class="prolif-dist-labels">{"".join(dist_labels_svg)}</g>')
+    svg.append(f'<g class="prolif-dist-labels">{"".join(dist_labels_rendered)}</g>')
     svg.append('<g class="prolif-contacts">')
     for idx, c in enumerate(callouts):
         ax, ay = c['anchor']

@@ -10,7 +10,20 @@ from backend.auth import (
     reset_current_user,
     set_current_user,
 )
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+
+class _SSESafeGZipMiddleware:
+    def __init__(self, app, minimum_size: int = 1024):
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=minimum_size)
+
+    async def __call__(self, scope, receive, send):
+        if scope.get('type') == 'http' and str(scope.get('path', '')).endswith('/stream'):
+            await self.app(scope, receive, send)
+            return
+        await self.gzip(scope, receive, send)
 from backend.config import APP_NAME, APP_VERSION, API_PREFIX, FRONTEND, ROOT
 from backend.api.health import router
 from backend.api.projects import router as projects_router
@@ -43,6 +56,7 @@ app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=app_lifespan,
               docs_url=None, redoc_url=None,
               openapi_url=None if is_auth_enabled() else '/openapi.json')
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
+app.add_middleware(_SSESafeGZipMiddleware, minimum_size=1024)
 app.include_router(router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(projects_router, prefix=API_PREFIX)

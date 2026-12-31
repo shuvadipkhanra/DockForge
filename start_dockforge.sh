@@ -24,11 +24,16 @@ if [[ -z "${GNINA_STUDIO_GPU_UUID:-}" ]] && command -v nvidia-smi >/dev/null 2>&
 fi
 
 if [[ -z "${GNINA_STUDIO_PROLIF_PYTHON:-}" ]]; then
-  if [[ -n "${CONDA_PREFIX:-}" ]] && [[ -x "$CONDA_PREFIX/bin/python" ]]; then
-    export GNINA_STUDIO_PROLIF_PYTHON="$CONDA_PREFIX/bin/python"
-  elif [[ -x "$HOME/miniconda3/envs/dockforge-sci/bin/python" ]]; then
-    export GNINA_STUDIO_PROLIF_PYTHON="$HOME/miniconda3/envs/dockforge-sci/bin/python"
-  fi
+  for _py in \
+    "${CONDA_PREFIX:+$CONDA_PREFIX/bin/python}" \
+    "$HOME/miniconda3/envs/dockforge-sci/bin/python" \
+    "$HOME/miniconda3/envs/dockforge/bin/python" \
+    "$HOME/miniforge3/envs/dockforge/bin/python"; do
+    if [[ -n "$_py" ]] && [[ -x "$_py" ]] && "$_py" -c "import prolif" >/dev/null 2>&1; then
+      export GNINA_STUDIO_PROLIF_PYTHON="$_py"
+      break
+    fi
+  done
 fi
 
 export DOCKFORGE_AUTH_ENABLED="${DOCKFORGE_AUTH_ENABLED:-1}"

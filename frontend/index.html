@@ -6433,15 +6433,30 @@ function _matchRowToDescriptorFile(row,files){
  }
  return files.length===1?files[0]:null;
 }
+function _normDescName(v){
+ return String(v||'').trim().toLowerCase().replace(/\s*·\s*record\s*\d+.*$/i,'').replace(/\s+/g,' ');
+}
 function applyDescriptorsToResults(owner,descByFileId){
  if(!owner||!descByFileId||typeof descByFileId!=='object')return {updated:0,painsRows:0};
- const files=(owner.files||[]).filter(f=>f&&descByFileId[f.id]&&descByFileId[f.id].ok);
+ const allFiles=(owner.files||[]).filter(Boolean);
+ const files=allFiles.filter(f=>Object.keys(descByFileId).some(k=>k===f.id||k.startsWith(f.id+'#')));
  const addedCols=['MW','cLogP','TPSA','HBD','HBA','RotBonds','QED','Ro5','LE','LLE','PAINS'];
  let updated=0,painsRows=0;
- for(const row of (owner.rows||[])){
-  const nm=String(row.Name||row.Ligand||'').trim().toLowerCase();
-  const f=_matchRowToDescriptorFile(row,files);
-  const d=(nm&&descByFileId['name::'+nm]?.ok)?descByFileId['name::'+nm]:(f&&descByFileId[f.id]?.ok?descByFileId[f.id]:null);
+ for(let i=0;i<(owner.rows||[]).length;i++){
+  const row=owner.rows[i];
+  const rawNm=String(row.Name||row.Ligand||row.Compound||row.Title||'').trim().toLowerCase();
+  const normNm=_normDescName(rawNm);
+  const f=_matchRowToDescriptorFile(row,files.length?files:allFiles);
+  const poseIdx=typeof _extractRowPoseIndex==='function'?_extractRowPoseIndex(row,i):i;
+  const recKey=f?(f.id+'#'+poseIdx):'';
+  const f0Key=f?(f.id+'#0'):'';
+  const isSingleRecordFile=Boolean(f&&descByFileId[f.id]?.ok&&!descByFileId[f.id+'#1']&&Number(row.Record||row.Pose||row.Mode||1)<=1);
+  const d=(rawNm&&descByFileId['name::'+rawNm]?.ok)?descByFileId['name::'+rawNm]
+   :(normNm&&descByFileId['name::'+normNm]?.ok)?descByFileId['name::'+normNm]
+   :(recKey&&descByFileId[recKey]?.ok)?descByFileId[recKey]
+   :(isSingleRecordFile&&descByFileId[f.id]?.ok)?descByFileId[f.id]
+   :(f0Key&&descByFileId[f0Key]?.ok&&poseIdx===0)?descByFileId[f0Key]
+   :null;
   if(!d)continue;
   const energyKey=Object.keys(row).find(k=>/^(energy|affinity|minimizedaffinity|vina)$/i.test(k.trim())||/kcal/i.test(k));
   const cnnAffKey=Object.keys(row).find(k=>/^cnnaffinity$/i.test(k.trim()));
@@ -6525,11 +6540,16 @@ async function runResultsDescriptors(opts={}){
    const ext=(String(f.name||'').split('.').pop()||'sdf').toLowerCase();
    if(!parts.length)continue;
    payloadLigands.push({id:f.id,data:parts[0],ext});
-   for(const blk of parts){
-    const nm=_molNameFromBlock(blk,ext).toLowerCase();
-    if(nm&&!seenNames.has(nm)){
-     seenNames.add(nm);
-     payloadLigands.push({id:'name::'+nm,data:blk,ext});
+   for(let bi=0;bi<parts.length;bi++){
+    const blk=parts[bi];
+    payloadLigands.push({id:f.id+'#'+bi,data:blk,ext});
+    const rawNm=_molNameFromBlock(blk,ext).toLowerCase();
+    const normNm=_normDescName(rawNm);
+    for(const keyNm of [rawNm,normNm]){
+     if(keyNm&&!seenNames.has(keyNm)){
+      seenNames.add(keyNm);
+      payloadLigands.push({id:'name::'+keyNm,data:blk,ext});
+     }
     }
    }
   }

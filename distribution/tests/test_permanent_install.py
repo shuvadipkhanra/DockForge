@@ -26,8 +26,8 @@ class PermanentInstallationTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.data),
                         CONDA_DEFAULT_ENV='gnina-studio', CONDA_PREFIX=sys.prefix,
                         PATH=str(self.bin)+os.pathsep+os.environ['PATH'])
-        self.target = self.data / 'gnina-studio/releases/1.2.1.dev0-GS25A-07'
-        self.menu = self.data / 'applications/gnina-studio-1.2.1.dev0-GS25A-07.desktop'
+        self.target = self.data / 'gnina-studio/releases/1.3.0-GS25A-07'
+        self.menu = self.data / 'applications/gnina-studio-1.3.0-GS25A-07.desktop'
         self.shortcut = self.desktop / self.menu.name
     def run_install(self, *args):
         return subprocess.run(['bash', str(self.source/'distribution/install-permanent.sh'), *map(str,args)],

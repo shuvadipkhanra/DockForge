@@ -46,14 +46,14 @@ class PackagingTests(unittest.TestCase):
         for _ in range(180):
             if p.poll() is not None: self.fail('Launcher exited: '+p.communicate()[0])
             if self.marker.exists():
-                h=json.loads(self.request('api/v1/health')); self.assertEqual(h,dict(status='healthy',application='GNINA Studio',version='1.2.1.dev0',mode='review',engine_execution=False)); return
+                h=json.loads(self.request('api/v1/health')); self.assertEqual(h,dict(status='healthy',application='DockForge',version='1.3.0',mode='review',engine_execution=False)); return
             time.sleep(.1)
         self.fail('Browser opener not called')
     def test_desktop_entry_spaces_and_no_overwrite(self):
         self.ws.mkdir(); sentinel=self.ws/'keep.txt'; sentinel.write_bytes(b'existing inert data')
         r=self.install(self.ws); self.assertEqual(r.returncode,0,r.stdout+r.stderr)
         text=self.desktop.read_text(); self.assertIn('Exec=/bin/bash "'+str(self.dist/'launch-review.sh')+'" "'+sys.prefix+'" "'+str(self.ws)+'"',text)
-        self.assertIn('Name=GNINA Studio 1.2.1.dev0 (Review)',text); self.assertIn('Icon='+str(self.app/'frontend/favicon.svg'),text); self.assertIn('Terminal=true',text)
+        self.assertIn('Name=DockForge 1.3.0 (Review)',text); self.assertIn('Icon='+str(self.app/'frontend/favicon.svg'),text); self.assertIn('Terminal=true',text)
         self.assertEqual(sentinel.read_bytes(),b'existing inert data'); self.assertNotEqual(self.install(self.ws).returncode,0); self.assertEqual(self.desktop.read_text(),text)
     def test_default_workspace_separate(self):
         r=self.install(); self.assertEqual(r.returncode,0,r.stdout+r.stderr)

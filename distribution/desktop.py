@@ -16,7 +16,7 @@ import urllib.request
 
 APP = Path(__file__).resolve().parents[1]
 URL = 'http://127.0.0.1:8505/'
-EXPECTED = dict(status='healthy', application='GNINA Studio', version='1.2.1.dev0',
+EXPECTED = dict(status='healthy', application='DockForge', version='1.3.0',
                 mode='review', engine_execution=False)
 
 
@@ -73,7 +73,7 @@ def install(args):
         raise RuntimeError('Default workspace already contains files. Explicitly select it or choose a separate directory.')
     workspace = workspace_path(workspace, create=True)
     directory(shortcut.parent, create=True)
-    text = ('[Desktop Entry]\nType=Application\nName=GNINA Studio 1.2.1.dev0 (Review)\n'
+    text = ('[Desktop Entry]\nType=Application\nName=DockForge 1.3.0 (Review)\n'
             'Comment=Start the local review and visualization application\n'
             f'Exec=/bin/bash "{launcher}" "{prefix}" "{workspace}"\nIcon={icon}\n'
             'Terminal=true\nCategories=Education;Science;\nStartupNotify=false\n')

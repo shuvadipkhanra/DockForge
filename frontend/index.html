@@ -1837,12 +1837,77 @@ function req(mode,fn){return new Promise((res,rej)=>{if(!db)return rej(new Error
 function dirty(){ $('saveState').textContent='Unsaved changes' }
 function sync(){p.name=$('jobName').value.trim()||'Untitled project';p.notes=$('notes').value;p.smiles=$('smilesText').value;p.configNotes=$('configNotes').value;$$('[data-setting]').forEach(e=>{if(!e.disabled)p.config[e.dataset.setting]=e.value})}
 async function projectAPI(path='', options={}){
+ /* DOCKFORGE_IDB_PREFETCH_V1 */
  const cache=projectAPI._etagCache||(projectAPI._etagCache=new Map());
+ const idb=projectAPI._idb||(projectAPI._idb=(()=>{
+  const DB_NAME='dockforge-api-cache-v1', STORE='etag_entries', MAX_ENTRIES=8;
+  let dbPromise=null;
+  const supported=()=>Boolean(typeof indexedDB!=='undefined'&&indexedDB&&indexedDB.open);
+  function getDb(){
+   if(!supported())return Promise.resolve(null);
+   if(!dbPromise){
+    dbPromise=new Promise(resolve=>{
+     try{
+      const req=indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'key'});};
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>resolve(null);
+     }catch{resolve(null);}
+    });
+   }
+   return dbPromise;
+  }
+  async function get(key){
+   const d=await getDb();if(!d)return null;
+   return new Promise(resolve=>{
+    try{const r=d.transaction(STORE,'readonly').objectStore(STORE).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>resolve(null);}catch{resolve(null);}
+   });
+  }
+  async function set(key,workspace,etag,data){
+   const d=await getDb();if(!d)return;
+   return new Promise(resolve=>{
+    try{
+     const tx=d.transaction(STORE,'readwrite'),st=tx.objectStore(STORE);
+     st.put({key,workspace,etag,data,ts:Date.now()});
+     const allReq=st.getAll();
+     allReq.onsuccess=()=>{
+      const rows=Array.isArray(allReq.result)?allReq.result:[];
+      if(rows.length>MAX_ENTRIES){rows.sort((a,b)=>(a.ts||0)-(b.ts||0));for(let i=0;i<rows.length-MAX_ENTRIES;i++)st.delete(rows[i].key);}
+     };
+     tx.oncomplete=()=>resolve();tx.onerror=()=>resolve();
+    }catch{resolve();}
+   });
+  }
+  async function clearWorkspace(workspace){
+   const d=await getDb();if(!d)return;
+   return new Promise(resolve=>{
+    try{
+     const tx=d.transaction(STORE,'readwrite'),st=tx.objectStore(STORE);
+     const allReq=st.getAll();
+     allReq.onsuccess=()=>{for(const row of (allReq.result||[])){if(!workspace||row.workspace===workspace)st.delete(row.key);}};
+     tx.oncomplete=()=>resolve();tx.onerror=()=>resolve();
+    }catch{resolve();}
+   });
+  }
+  return {supported,get,set,clearWorkspace};
+ })());
  const clone=v=>typeof structuredClone==='function'?structuredClone(v):JSON.parse(JSON.stringify(v));
  const method=String(options.method||'GET').toUpperCase();
+ const wsLoc=(typeof refreshWorkspace==='function'&&typeof refreshWorkspace.location==='string'&&refreshWorkspace.location)?refreshWorkspace.location:'';
+ const cacheKey=wsLoc?(wsLoc+'::'+path):path;
  const canCache=method==='GET'&&typeof path==='string'&&path.startsWith('/')&&!path.includes('/backup')&&!path.includes('/archives');
- if(method!=='GET')cache.clear();
- const cached=canCache?cache.get(path):null;
+ if(method!=='GET'){
+  cache.clear();
+  if(idb.supported())void idb.clearWorkspace(wsLoc);
+ }
+ let cached=canCache?cache.get(cacheKey):null;
+ if(canCache&&!cached&&wsLoc&&idb.supported()){
+  const diskEntry=await idb.get(cacheKey);
+  if(diskEntry&&diskEntry.workspace===wsLoc&&diskEntry.etag&&diskEntry.data){
+   cached={etag:diskEntry.etag,data:diskEntry.data};
+   cache.set(cacheKey,cached);
+  }
+ }
  const reqHeaders={'X-Studio-Request':'review-project',...(options.headers||{})};
  if(cached?.etag&&!reqHeaders['If-None-Match'])reqHeaders['If-None-Match']=cached.etag;
  const r=await fetch('/api/v1/projects'+path,{cache:'no-store',...options,headers:reqHeaders});
@@ -1851,8 +1916,10 @@ async function projectAPI(path='', options={}){
  const data=await r.json();
  const etag=r.headers?.get?.('etag');
  if(canCache&&etag){
-  cache.set(path,{etag,data:clone(data)});
+  const snap=clone(data);
+  cache.set(cacheKey,{etag,data:snap});
   if(cache.size>12)cache.delete(cache.keys().next().value);
+  if(wsLoc&&idb.supported())void idb.set(cacheKey,wsLoc,etag,snap);
  }
  return data;
 }
@@ -1950,6 +2017,28 @@ async function showProjects(history=false){
      });
     }catch(e){if(current())toast(e.message)}
    });open.title='Project ID: '+q.id;
+   if(open&&open.addEventListener){
+    let _pfTimer=0;
+    const _pfCancel=()=>{if(_pfTimer){clearTimeout(_pfTimer);_pfTimer=0;}};
+    const _pfStart=()=>{
+     _pfCancel();
+     _pfTimer=setTimeout(()=>{
+      _pfTimer=0;
+      if(!open.isConnected||!active()||pendingProjectWrites.size>0||p?.id===q.id)return;
+      const pfPath='/'+encodeURIComponent(q.id);
+      const wsLoc=(typeof refreshWorkspace==='function'&&typeof refreshWorkspace.location==='string'&&refreshWorkspace.location)?refreshWorkspace.location:'';
+      const pfKey=wsLoc?(wsLoc+'::'+pfPath):pfPath;
+      const inflight=projectAPI._prefetchInFlight||(projectAPI._prefetchInFlight=new Set());
+      if(projectAPI._etagCache?.has(pfKey)||inflight.has(pfKey))return;
+      inflight.add(pfKey);
+      projectAPI(pfPath).catch(()=>{}).finally(()=>inflight.delete(pfKey));
+     },150);
+    };
+    open.addEventListener('mouseenter',_pfStart,{passive:true});
+    open.addEventListener('focus',_pfStart,{passive:true});
+    open.addEventListener('mouseleave',_pfCancel,{passive:true});
+    open.addEventListener('blur',_pfCancel,{passive:true});
+   }
    line.append(open,button('View archives',()=>{if(active()){$('modal').close();return showArchives(q.id)}}),button('Delete',()=>{
     if(!active())return;$('modal').close();
     confirmInApp('Delete saved project','Remove this server snapshot and all its review archives? Export backups first if needed.',async()=>{
@@ -9202,7 +9291,8 @@ async function runProlifAnalysis(opts={}){
  const cutKey=(typeof prolifCutoffAngstrom==='number'&&Number.isFinite(prolifCutoffAngstrom))?prolifCutoffAngstrom.toFixed(1):'all';
  const cacheKey=[p.id,rec.id,lig.id,poseIndex,cutKey].join('|');
  if(typeof workspaceSubsection!=='undefined'&&workspaceSubsection==='pose')void runPoseQcAnalysis({force:Boolean(opts.force)});
- if(!opts.force&&prolifCache.has(cacheKey)){const c=prolifCache.get(cacheKey);renderProlifResult(c);return c;}
+ if(typeof _cancelNextPoseProlifPrefetch==='function')_cancelNextPoseProlifPrefetch();
+ if(!opts.force&&prolifCache.has(cacheKey)){const c=prolifCache.get(cacheKey);renderProlifResult(c);if(typeof _scheduleNextPoseProlifPrefetch==='function')_scheduleNextPoseProlifPrefetch(p.id,rec,lig,poseIndex,cutKey);return c;}
  const seq=++prolifReqSeq,reqPid=p.id,btn=$('prolifAnalyzeBtn'),status=$('figureStatus');
  if(btn)btn.disabled=true;
  if(status)status.textContent='Analyzing ProLIF interactions for '+lig.name+' (Pose '+poseIndex+')…';
@@ -9229,7 +9319,10 @@ async function runProlifAnalysis(opts={}){
   const data=await r.json();
   if(!r.ok)throw Error(data?.detail||('HTTP '+r.status));
   if(seq!==prolifReqSeq||p.id!==reqPid)return null;
-  prolifCache.set(cacheKey,data);renderProlifResult(data);
+  prolifCache.set(cacheKey,data);
+  if(prolifCache.size>24)prolifCache.delete(prolifCache.keys().next().value);
+  renderProlifResult(data);
+  if(typeof _scheduleNextPoseProlifPrefetch==='function')_scheduleNextPoseProlifPrefetch(reqPid,rec,lig,poseIndex,cutKey);
   if(!opts.silent)toast('ProLIF detected '+(data.poses?.[0]?.interaction_count??0)+' interaction(s).');
   return data;
  }catch(e){
@@ -9243,6 +9336,46 @@ async function runProlifAnalysis(opts={}){
  }finally{if(btn)btn.disabled=false;}
 }
 
+let _prolifPrefetchAbort=null,_prolifPrefetchTimer=0;
+function _cancelNextPoseProlifPrefetch(){
+ if(_prolifPrefetchTimer){clearTimeout(_prolifPrefetchTimer);_prolifPrefetchTimer=0;}
+ if(_prolifPrefetchAbort){try{_prolifPrefetchAbort.abort();}catch{}_prolifPrefetchAbort=null;}
+}
+function _scheduleNextPoseProlifPrefetch(reqPid,rec,lig,currentPoseIndex,cutKey){
+ _cancelNextPoseProlifPrefetch();
+ if(!prolifConfigured||!reqPid||!rec||!lig)return;
+ const sel=$('poseSelect');
+ if(!sel||!sel.options)return;
+ const nextZeroIdx=currentPoseIndex;
+ const nextVal=lig.id+'|'+nextZeroIdx;
+ const hasNext=Array.from(sel.options).some(o=>o.value===nextVal);
+ if(!hasNext)return;
+ const nextPoseIndex=currentPoseIndex+1;
+ const nextKey=[reqPid,rec.id,lig.id,nextPoseIndex,cutKey].join('|');
+ if(prolifCache.has(nextKey))return;
+ const run=()=>{
+  _prolifPrefetchTimer=0;
+  if(!prolifConfigured||typeof p==='undefined'||p?.id!==reqPid||prolifCache.has(nextKey))return;
+  const ac=typeof AbortController==='function'?new AbortController():null;
+  _prolifPrefetchAbort=ac;
+  fetch('/api/v1/prolif/analyze',{
+   method:'POST',cache:'no-store',
+   ...(ac?{signal:ac.signal}:{}),
+   headers:{'Content-Type':'application/json','X-Studio-Request':'review-project'},
+   body:JSON.stringify({
+    receptor:{name:rec.name,data_base64:bytesToBase64(new TextEncoder().encode(rec.data))},
+    ligands:{name:lig.name,data_base64:bytesToBase64(new TextEncoder().encode(lig.data))},
+    pose_index:nextPoseIndex,
+    ...(prolifCutoffAngstrom!=null?{cutoff_angstrom:prolifCutoffAngstrom}:{}),
+   }),
+  }).then(r=>r.ok?r.json():null).then(data=>{
+   if(!data||(ac&&ac.signal.aborted)||typeof p==='undefined'||p?.id!==reqPid)return;
+   prolifCache.set(nextKey,data);
+   if(prolifCache.size>24)prolifCache.delete(prolifCache.keys().next().value);
+  }).catch(()=>{}).finally(()=>{if(_prolifPrefetchAbort===ac)_prolifPrefetchAbort=null;});
+ };
+ _prolifPrefetchTimer=setTimeout(run,300);
+}
 let focusedProlifResidue=null,pendingMolstarFocus=null,prolifMeasurementRefs=[];
 function parseResidueSpec(raw,extra={}){
  const txt=String(raw||'').trim();

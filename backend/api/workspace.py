@@ -6,12 +6,21 @@ from contextlib import contextmanager
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
-from .projects import db_path, check_workspace, check_database_files, write_guard
+from .projects import db_path, workspace_root, check_workspace, check_database_files, write_guard
 from backend.engine.store import EngineStoreError
 
 from backend.config import ROOT
-from backend.workspace_preferences import (WORKSPACE_LOCK, WORKSPACE_ENV,
-                                           read_selection, staged_selection)
+from backend.workspace_preferences import (
+    AUTH_DIR_ENV,
+    PINNED_AUTH_ENV,
+    WORKSPACE_ENV,
+    WORKSPACE_LOCK,
+    clear_selection,
+    default_user_data_dir,
+    default_workspace_dir,
+    read_selection,
+    staged_selection,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -60,18 +69,30 @@ def _check_writable_directory(target):
         os.unlink(name)
 
 
-def _restore_environment(previous):
+def _restore_env_var(key, previous):
     if previous is None:
-        os.environ.pop(WORKSPACE_ENV, None)
+        os.environ.pop(key, None)
     else:
-        os.environ[WORKSPACE_ENV] = previous
+        os.environ[key] = previous
+
+
+def _restore_environment(previous):
+    _restore_env_var(WORKSPACE_ENV, previous)
+
+
+def _pin_auth_root_if_needed(initial_env_ws):
+    if not os.environ.get(AUTH_DIR_ENV) and os.environ.get(PINNED_AUTH_ENV) is None:
+        auth_root = Path(initial_env_ws).expanduser().absolute() if initial_env_ws else default_user_data_dir()
+        os.environ[PINNED_AUTH_ENV] = str(auth_root)
 
 
 @contextmanager
 def workspace_preference_lifespan():
     """Restore the selected directory before other application components start."""
     previous = os.environ.get(WORKSPACE_ENV)
+    previous_pinned_auth = os.environ.get(PINNED_AUTH_ENV)
     try:
+        _pin_auth_root_if_needed(previous or os.environ.get('DOCKFORGE_STORAGE_DIR'))
         selected = read_selection()
         if selected is not None:
             # Do not silently recreate a disappeared selection or use a different workspace.
@@ -82,23 +103,29 @@ def workspace_preference_lifespan():
             _check_writable_directory(selected)
             os.environ[WORKSPACE_ENV] = str(selected)
     except (OSError, ValueError, RuntimeError, HTTPException):
+        _restore_env_var(PINNED_AUTH_ENV, previous_pinned_auth)
         raise RuntimeError('Saved workspace unavailable or configuration invalid. Restore the selected directory or explicitly move the workspace preference file aside before restarting.') from None
     try:
         yield
     finally:
-        _restore_environment(previous)
+        _restore_env_var(WORKSPACE_ENV, previous)
+        _restore_env_var(PINNED_AUTH_ENV, previous_pinned_auth)
 
 
 @router.get('/workspace')
 def workspace_status():
     with WORKSPACE_LOCK:
-        status = _workspace_status(db_path().absolute())
+        root = workspace_root()
+        status = _workspace_status(root / 'projects.sqlite3')
+        active_db = db_path().absolute()
+        if active_db.parent != root:
+            _workspace_status(active_db)
         try:
             selected = read_selection()
         except (OSError, ValueError):
             raise HTTPException(503, 'Workspace configuration unavailable or invalid') from None
         if selected is not None:
-            if selected != db_path().absolute().parent or status['state'] != 'accessible':
+            if selected != root or status['state'] != 'accessible':
                 raise HTTPException(503, 'Saved workspace unavailable; restart or restore the selected directory')
             status['configuration_persisted'] = True
         return status
@@ -112,7 +139,8 @@ def switch_workspace(payload: WorkspaceSwitchPayload, request: Request):
         raise HTTPException(400, 'Workspace path is required')
     with WORKSPACE_LOCK:
         previous = os.environ.get(WORKSPACE_ENV)
-        old_target = db_path().absolute().parent
+        previous_pinned_auth = os.environ.get(PINNED_AUTH_ENV)
+        old_target = workspace_root()
         if payload.expected_location is not None and payload.expected_location != str(old_target):
             raise HTTPException(409, 'Active workspace changed; refresh workspace status before retrying')
         try:
@@ -143,6 +171,7 @@ def switch_workspace(payload: WorkspaceSwitchPayload, request: Request):
                     store.switch_workspace(target)
                     switched = True
                 publish()
+                _pin_auth_root_if_needed(previous or os.environ.get('DOCKFORGE_STORAGE_DIR'))
                 os.environ[WORKSPACE_ENV] = str(target)
         except EngineStoreError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -153,6 +182,52 @@ def switch_workspace(payload: WorkspaceSwitchPayload, request: Request):
                 except Exception:
                     LOGGER.exception('Existing workspace callback rollback failed; restart required')
             _restore_environment(previous)
+            _restore_env_var(PINNED_AUTH_ENV, previous_pinned_auth)
             raise HTTPException(503, 'Workspace preference could not be saved; previous project workspace retained') from None
         status['configuration_persisted'] = True
+        return status
+
+
+@router.delete('/workspace')
+def reset_workspace(request: Request):
+    """Clear custom workspace preference and revert to default DockForge user-data storage."""
+    write_guard(request)
+    with WORKSPACE_LOCK:
+        previous = os.environ.get(WORKSPACE_ENV)
+        previous_pinned_auth = os.environ.get(PINNED_AUTH_ENV)
+        old_target = workspace_root()
+        target = default_workspace_dir()
+        try:
+            target.mkdir(parents=True, exist_ok=True, mode=0o700)
+            status = _workspace_status(target / 'projects.sqlite3')
+            _check_writable_directory(target)
+        except HTTPException:
+            raise
+        except (OSError, ValueError, RuntimeError):
+            raise HTTPException(503, 'Default workspace directory unavailable; check permissions') from None
+
+        store = getattr(request.app.state, 'engine_jobs', None)
+        switched = False
+        try:
+            if store is not None and target != old_target:
+                store.switch_workspace(target)
+                switched = True
+            clear_selection()
+            _pin_auth_root_if_needed(previous or os.environ.get('DOCKFORGE_STORAGE_DIR'))
+            if os.environ.get('DOCKFORGE_STORAGE_DIR'):
+                os.environ[WORKSPACE_ENV] = str(target)
+            else:
+                os.environ.pop(WORKSPACE_ENV, None)
+        except EngineStoreError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, ValueError, RuntimeError):
+            if switched:
+                try:
+                    store.switch_workspace(old_target)
+                except Exception:
+                    LOGGER.exception('Existing workspace callback rollback failed; restart required')
+            _restore_environment(previous)
+            _restore_env_var(PINNED_AUTH_ENV, previous_pinned_auth)
+            raise HTTPException(503, 'Could not reset workspace preference; previous project workspace retained') from None
+        status['configuration_persisted'] = False
         return status

@@ -53,12 +53,21 @@ def project_id(value):
     return value
 
 
+def workspace_root():
+    from backend.workspace_preferences import WORKSPACE_ENV, default_workspace_dir
+    raw = os.environ.get(WORKSPACE_ENV) or os.environ.get('DOCKFORGE_STORAGE_DIR')
+    if raw:
+        return Path(raw).expanduser().absolute()
+    return default_workspace_dir()
+
+
 def db_path():
-    from backend.auth import get_current_user
+    from backend.auth import get_current_user, normalize_user_id
     user = get_current_user()
+    root = workspace_root()
     if user is not None:
-        return user.workspace_dir / 'projects.sqlite3'
-    return Path(os.environ.get('DOCKFORGE_STORAGE_DIR') or os.environ.get('GNINA_STUDIO_WORKSPACE') or str(ROOT / 'workspace')) / 'projects.sqlite3'
+        return root / 'users' / normalize_user_id(user.user_id) / 'projects.sqlite3'
+    return root / 'projects.sqlite3'
 
 
 def check_workspace(workspace, *, allow_missing=False):
@@ -98,10 +107,13 @@ def database(*, unavailable_detail='Project storage unavailable'):
 @contextmanager
 def _database(*, unavailable_detail):
     try:
+        from backend.auth import get_current_user, normalize_user_id
+        user = get_current_user()
         path = db_path().absolute()
         selected = read_selection()
         if selected is not None:
-            if selected != path.parent:
+            expected_dir = (selected / 'users' / normalize_user_id(user.user_id)) if user is not None else selected
+            if path.parent != expected_dir:
                 raise OSError("Active workspace differs from saved selection")
             check_workspace(selected)
         check_workspace(path.parent, allow_missing=True)

@@ -64,7 +64,23 @@ def is_auth_enabled() -> bool:
 
 
 def base_workspace_root() -> Path:
-    return Path(os.environ.get('DOCKFORGE_STORAGE_DIR') or os.environ.get('GNINA_STUDIO_WORKSPACE') or str(ROOT / 'workspace')).absolute()
+    from backend.workspace_preferences import WORKSPACE_ENV, default_workspace_dir
+    raw = os.environ.get(WORKSPACE_ENV) or os.environ.get('DOCKFORGE_STORAGE_DIR')
+    if raw:
+        return Path(raw).expanduser().absolute()
+    return default_workspace_dir()
+
+
+def auth_storage_root() -> Path:
+    """Independent root for .auth/auth.db so switching project folders never breaks login state."""
+    from backend.workspace_preferences import AUTH_DIR_ENV, PINNED_AUTH_ENV, WORKSPACE_ENV, default_user_data_dir
+    override = os.environ.get(AUTH_DIR_ENV) or os.environ.get(PINNED_AUTH_ENV)
+    if override:
+        return Path(override).expanduser().absolute()
+    env_ws = os.environ.get(WORKSPACE_ENV) or os.environ.get('DOCKFORGE_STORAGE_DIR')
+    if env_ws:
+        return Path(env_ws).expanduser().absolute()
+    return default_user_data_dir()
 
 
 def get_current_user() -> AuthUser | None:
@@ -210,9 +226,10 @@ def check_guest_rate_limit(client_key: str) -> None:
 
 
 class AuthStore:
-    def __init__(self, workspace_root: Path | None = None):
+    def __init__(self, workspace_root: Path | None = None, auth_root: Path | None = None):
         self.workspace_root = (workspace_root or base_workspace_root()).absolute()
-        self.auth_dir = self.workspace_root / '.auth'
+        self.auth_root = (auth_root or self.workspace_root).absolute()
+        self.auth_dir = self.auth_root / '.auth'
         self.db_file = self.auth_dir / 'auth.db'
         self._init_lock = threading.Lock()
         self._initialized = False
@@ -734,4 +751,4 @@ class AuthStore:
 
 
 def get_auth_store() -> AuthStore:
-    return AuthStore(base_workspace_root())
+    return AuthStore(workspace_root=base_workspace_root(), auth_root=auth_storage_root())

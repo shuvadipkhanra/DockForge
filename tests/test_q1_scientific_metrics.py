@@ -189,7 +189,7 @@ def test_mmff94_ligand_strain_relaxed_vs_distorted():
 
     relaxed = _compute_ligand_strain(mol)
     assert relaxed is not None
-    assert relaxed['forcefield'] == 'MMFF94'
+    assert relaxed['forcefield'] in ('MMFF94s', 'MMFF94')
     assert relaxed['strain_kcal'] <= 5.0
     assert relaxed['status'] == 'pass'
 

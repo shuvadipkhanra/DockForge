@@ -13,6 +13,28 @@ from backend.config import ROOT
 WORKSPACE_LOCK = RLock()
 CONFIG_ENV = 'GNINA_STUDIO_WORKSPACE_CONFIG'
 WORKSPACE_ENV = 'GNINA_STUDIO_WORKSPACE'
+USER_DATA_ENV = 'DOCKFORGE_USER_DATA_DIR'
+AUTH_DIR_ENV = 'DOCKFORGE_AUTH_DIR'
+PINNED_AUTH_ENV = 'DOCKFORGE_PINNED_AUTH_ROOT'
+
+
+def default_user_data_dir() -> Path:
+    """Stable per-user DockForge data root outside the application directory."""
+    override = (os.environ.get(USER_DATA_ENV) or '').strip()
+    if override:
+        return Path(override).expanduser().absolute()
+    if os.name == 'nt':
+        base = Path(os.environ.get('LOCALAPPDATA') or (Path.home() / 'AppData' / 'Local'))
+        return (base / 'DockForge').expanduser().absolute()
+    xdg_raw = (os.environ.get('XDG_DATA_HOME') or '').strip()
+    xdg_path = Path(xdg_raw).expanduser() if xdg_raw else None
+    base = xdg_path if (xdg_path is not None and xdg_path.is_absolute()) else (Path.home() / '.local' / 'share')
+    return (base / 'dockforge').absolute()
+
+
+def default_workspace_dir() -> Path:
+    """Default persistent project workspace under DockForge user data."""
+    return default_user_data_dir() / 'workspace'
 
 
 def config_path():
@@ -87,3 +109,15 @@ def staged_selection(target):
             os.unlink(temporary)
         except FileNotFoundError:
             pass
+
+
+def clear_selection() -> bool:
+    """Remove the saved custom workspace preference so DockForge uses default user-data storage."""
+    path = config_path()
+    if not _check_path(path):
+        return False
+    try:
+        os.unlink(path)
+        return True
+    except FileNotFoundError:
+        return False

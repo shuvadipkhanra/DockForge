@@ -61,7 +61,7 @@ test('Stage 6 v1.2.0: Scientific mode, auto-ProLIF 2D view, Interactions data ta
   await ctx.runProlifAnalysis();
   await ctx.runProlifAnalysis();
   assert.equal(analyzeCalls, 1);
-  assert.equal(nodes.figureCanvas.children[0].children[0].children.map((b) => b.id).join(','), ',,prolifOpenTable');
+  assert.equal(nodes.figureCanvas.children[0].children[0].children.map((b) => b.id).join(','), ',,,prolifOpenTable');
   ctx.activateInteractionsView();
   assert.equal(visualPanels.dataset.mode, 'interactions');
   assert.equal(nodes.interactionsPanel.hidden, false);

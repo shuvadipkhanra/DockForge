@@ -31,7 +31,7 @@ test('Settings is a conventional outlined cog with retained accessibility and ha
  const button=html.match(/<button\b[^>]*id="studioSettingsBtn"[^>]*>[\s\S]*?<\/button>/)?.[0];assert.ok(button);
  assert.match(button,/aria-label="Settings"/);assert.match(button,/title="Settings"/);assert.match(button,/<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false">/);
  assert.match(button,/<circle cx="12" cy="12" r="3"\/>/);
- assert.match(button,/<path d="M10 2h4[^"<>]+Z"\/>/);assert.doesNotMatch(button,/M12 2v4m0 12v4/);
+ assert.match(button,/<path d="M(?:10 2h4|12\.22 2h-\.44)[^"<>]+[Zz]"\/>/);assert.doesNotMatch(button,/M12 2v4m0 12v4/);
  assert.match(html,/\$\('studioSettingsBtn'\)\.onclick=openStudioSettings;/);
  assert.match(css,/#studioSettingsBtn:active/);assert.match(css,/body:has\(#modal\[open\] #modalBody > \.studio-settings\) #studioSettingsBtn/);
  assert.match(css,/#studioSettingsBtn:focus-visible/);
